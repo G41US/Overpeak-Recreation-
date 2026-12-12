@@ -1,61 +1,25 @@
-# Phase 1 — Unity setup and first playable scene
+# Phase 1 — Test scene and Android verification
 
-## 1. Create the scene
+## Generate the scene
 
-Create `Assets/Scenes/Bootstrap.unity` and save it.
+In Unity, select OverPeak > Phase 1 > Create Playable Test Scene. This generates Assets/Scenes/Bootstrap.unity with a player capsule, CharacterController, third-person camera, ground, obstacles, directional light, EventSystem and touch controls.
 
-## 2. Configure project settings
+## Controls
 
-- Active Input Handling: Input System Package (New) or Both.
-- Player > Active Input Handling must match the Input System package.
-- Orientation: Landscape Left and Landscape Right.
-- Scripting Backend: IL2CPP for Android release builds.
-- API Compatibility: .NET Standard 2.1 (Unity default for this baseline).
-- Minimum Android API: choose based on the oldest target device after compatibility testing.
+Editor: WASD to move, mouse to orbit camera, Space to jump.
 
-## 3. Create the player
+Android: left virtual joystick to move, drag the right-side area to orbit, Jump button to jump.
 
-1. Create a Capsule named `Player`.
-2. Add `CharacterController`.
-3. Set Center to `(0, 1, 0)`, Height to `2`, Radius to `0.35`.
-4. Add `PlayerInputReader`.
-5. Add `ThirdPersonMotor`.
-6. Create a child or separate camera rig with a Camera.
-7. Add `ThirdPersonCamera` to the camera rig.
-8. Assign the player Transform and PlayerInputReader references.
-9. Assign the camera Transform to ThirdPersonMotor.
+## Verification checklist
 
-## 4. Create a test environment
+- [ ] Unity opens the project without package errors.
+- [ ] Scene generator completes without console errors.
+- [ ] Player moves in all directions and faces movement direction.
+- [ ] Camera follows and orbits smoothly.
+- [ ] Jump works only while grounded; mid-air presses are not queued.
+- [ ] Obstacles collide with the player.
+- [ ] Android joystick, look area and jump button work.
+- [ ] APK installs and runs on a physical Android device.
+- [ ] No missing scripts, unassigned references or recurring runtime exceptions.
 
-- Add a Plane at `(0, 0, 0)`.
-- Add a few Cubes as obstacles.
-- Add directional light.
-- Add an EventSystem with InputSystemUIInputModule.
-- Add a Canvas set to Screen Space - Overlay.
-
-## 5. Add Android touch controls
-
-- Create a left-side joystick background and child handle.
-- Add `VirtualJoystick` to the background and assign both RectTransforms.
-- Create a transparent right-side UI panel and add `TouchLookArea`.
-- Create a Jump UI button and add `JumpButton`.
-- Ensure UI raycast targets do not block each other.
-
-## 6. Test checklist
-
-- [ ] Player moves forward/back/left/right.
-- [ ] Movement is camera-relative.
-- [ ] Player rotates toward movement direction.
-- [ ] Player cannot jump repeatedly while airborne.
-- [ ] Gravity and ground contact work.
-- [ ] Camera follows and orbits the player.
-- [ ] Touch joystick works on device.
-- [ ] Touch look area rotates camera.
-- [ ] Jump button works on device.
-- [ ] No missing script references or console errors.
-
-## 7. Android build
-
-Use File > Build Profiles > Android, switch platform, configure package identifier (for example `com.independent.overpeakrecreation`), then build an APK for internal testing.
-
-Do not mark Phase 1 complete until the scene has been opened in the pinned Unity Editor version, built for Android, installed on a physical device and the checklist passed.
+A Unity Editor compile, Android build and physical-device test are required before Phase 1 is considered complete.
