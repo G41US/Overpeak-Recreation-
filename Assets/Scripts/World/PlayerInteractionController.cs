@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using OverPeakRecreation.Missions;
+using OverPeakRecreation.NPC;
 
 namespace OverPeakRecreation.World
 {
@@ -31,6 +32,9 @@ namespace OverPeakRecreation.World
 
             var missionGiver = hit.collider.GetComponentInParent<MissionGiverInteractable>();
             if (missionGiver != null && missionGiver.Interact(transform)) return true;
+
+            var civilian = hit.collider.GetComponentInParent<CivilianRescueController>();
+            if (civilian != null && civilian.Interact(transform)) return true;
 
             var npc = hit.collider.GetComponentInParent<NPCDialogueInteractable>();
             if (npc != null && npc.Interact(transform)) return true;
