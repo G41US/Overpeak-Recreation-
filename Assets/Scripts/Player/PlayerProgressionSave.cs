@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace OverPeak.Player
@@ -18,7 +19,7 @@ namespace OverPeak.Player
         public void AddCredits(int amount)
         {
             if (amount <= 0) return;
-            Credits = Mathf.Min(int.MaxValue, Credits + amount);
+            Credits = (int)Math.Min(int.MaxValue, (long)Credits + amount);
             PlayerPrefs.SetInt(CreditsKey, Credits);
             PlayerPrefs.Save();
         }
@@ -27,7 +28,7 @@ namespace OverPeak.Player
         {
             if (string.IsNullOrWhiteSpace(missionId)) return false;
             string[] ids = PlayerPrefs.GetString(CompletedKey, "").Split('|');
-            foreach (string id in ids) if (id == missionId) return true;
+            foreach (string id in ids) if (string.Equals(id, missionId, StringComparison.Ordinal)) return true;
             return false;
         }
 
