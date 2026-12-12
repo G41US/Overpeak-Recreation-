@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace OverPeakRecreation.Combat
@@ -9,15 +10,19 @@ namespace OverPeakRecreation.Combat
         [SerializeField] private bool destroyOnZero = true;
         private float health;
         public float Health => health;
+        public event Action Died;
 
         private void Awake() => health = maxHealth;
 
         public void TakeDamage(float amount, Vector3 hitPoint, Vector3 hitDirection)
         {
-            if (health <= 0f) return;
-            health = Mathf.Max(0f, health - Mathf.Max(0f, amount));
-            if (health <= 0f && destroyOnZero)
-                Destroy(gameObject);
+            if (health <= 0f || amount <= 0f) return;
+            health = Mathf.Max(0f, health - amount);
+            if (health <= 0f)
+            {
+                Died?.Invoke();
+                if (destroyOnZero) Destroy(gameObject);
+            }
         }
     }
 }
