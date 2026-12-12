@@ -10,6 +10,7 @@ using OverPeak.Input;
 using OverPeak.Player;
 using OverPeak.UI;
 using OverPeakRecreation.Combat;
+using OverPeakRecreation.Character;
 
 namespace OverPeak.EditorTools
 {
@@ -64,6 +65,7 @@ namespace OverPeak.EditorTools
         {
             var obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
             obj.name = name; obj.transform.position = position; obj.transform.localScale = scale;
+            return obj;
         }
         private static void CreateMobileControls(HeroAbilityController abilities)
         {
