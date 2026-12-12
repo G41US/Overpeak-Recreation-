@@ -15,7 +15,6 @@ namespace OverPeakRecreation.AI
         [SerializeField] private float turnSpeed = 8f;
         [SerializeField] private float attackDamage = 8f;
         [SerializeField] private float attackCooldown = 1.4f;
-        [SerializeField] private float targetHeight = 1f;
         private float nextAttackTime;
 
         private void Update()
