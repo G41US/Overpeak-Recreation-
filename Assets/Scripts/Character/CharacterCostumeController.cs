@@ -83,7 +83,7 @@ namespace OverPeakRecreation.Character
                 var slots = renderer.sharedMaterials;
                 for (int i = 0; i < slots.Length && i < materials.Length; i++)
                     if (materials[i] != null) slots[i] = materials[i];
-                renderer.materials = slots;
+                renderer.sharedMaterials = slots;
             }
         }
     }
