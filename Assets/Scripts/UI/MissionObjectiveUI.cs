@@ -33,24 +33,22 @@ namespace OverPeak.UI
         {
             if (missionTitle != null) missionTitle.text = mission.Title;
             if (missionBriefing != null) missionBriefing.text = mission.Briefing;
-            if (objectiveList != null)
-            {
-                objectiveList.text = "";
-                foreach (var objective in mission.Objectives)
-                    if (objective != null) objectiveList.text += "• " + objective.Title + " 0/" + objective.RequiredCount + "\n";
-            }
+            RefreshObjectives();
         }
 
-        private void OnObjectiveProgress(MissionObjective changed, int current, int required)
+        private void OnObjectiveProgress(MissionObjective changed, int current, int required) => RefreshObjectives();
+
+        private void RefreshObjectives()
         {
             if (objectiveList == null || missionProgress == null || missionProgress.ActiveMission == null) return;
             objectiveList.text = "";
-            for (int i = 0; i < missionProgress.ActiveMission.Objectives.Length; i++)
+            var objectives = missionProgress.ActiveMission.Objectives;
+            for (int i = 0; i < objectives.Length; i++)
             {
-                var objective = missionProgress.ActiveMission.Objectives[i];
+                var objective = objectives[i];
                 if (objective == null) continue;
                 int value = missionProgress.GetObjectiveProgress(i);
-                objectiveList.text += "• " + objective.Title + " " + value + "/" + objective.RequiredCount + "\\n";
+                objectiveList.text += "• " + objective.Title + " " + value + "/" + objective.RequiredCount + "\n";
             }
         }
 
