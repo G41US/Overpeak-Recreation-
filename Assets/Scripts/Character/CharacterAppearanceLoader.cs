@@ -3,9 +3,8 @@ using UnityEngine;
 namespace OverPeakRecreation.Character
 {
     /// <summary>
-    /// Spawns a licensed/original character prefab under a stable visual anchor.
-    /// Keep gameplay movement on the root object; imported model scale and rig offsets
-    /// should be corrected on the prefab, not by changing the CharacterController.
+    /// Spawns an original/licensed character prefab under the visual anchor.
+    /// Gameplay movement remains on the player root.
     /// </summary>
     public sealed class CharacterAppearanceLoader : MonoBehaviour
     {
@@ -14,7 +13,6 @@ namespace OverPeakRecreation.Character
         [SerializeField] private bool loadOnStart = true;
 
         private GameObject currentInstance;
-
         public GameObject CurrentInstance => currentInstance;
 
         private void Start()
@@ -40,18 +38,24 @@ namespace OverPeakRecreation.Character
             if (currentInstance != null)
                 Destroy(currentInstance);
 
-            currentInstance = Instantiate(
-                definition.CharacterPrefab,
-                visualAnchor,
-                false);
-
+            currentInstance = Instantiate(definition.CharacterPrefab, visualAnchor, false);
             currentInstance.transform.localPosition = Vector3.zero;
             currentInstance.transform.localRotation = Quaternion.identity;
             currentInstance.transform.localScale = Vector3.one;
 
-            var animator = currentInstance.GetComponentInChildren<Animator>(true);
-            if (animator != null && definition.AnimatorController != null)
+            Animator animator = currentInstance.GetComponentInChildren<Animator>(true);
+            if (animator == null)
+            {
+                Debug.LogWarning("Character prefab has no Animator; movement will remain unanimated.", currentInstance);
+                return;
+            }
+
+            if (definition.AnimatorController != null)
                 animator.runtimeAnimatorController = definition.AnimatorController;
+
+            CharacterAnimationDriver driver = animator.GetComponent<CharacterAnimationDriver>();
+            if (driver == null)
+                driver = animator.gameObject.AddComponent<CharacterAnimationDriver>();
         }
     }
 }
