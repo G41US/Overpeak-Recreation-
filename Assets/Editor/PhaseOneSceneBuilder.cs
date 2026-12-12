@@ -9,6 +9,7 @@ using OverPeak.Core;
 using OverPeak.Input;
 using OverPeak.Player;
 using OverPeak.UI;
+using OverPeakRecreation.Combat;
 
 namespace OverPeak.EditorTools
 {
@@ -38,23 +39,33 @@ namespace OverPeak.EditorTools
             cameraObject.transform.position = new Vector3(0f, 3f, -4.2f);
             cameraObject.AddComponent<Camera>(); cameraObject.AddComponent<AudioListener>();
             var cameraRig = cameraObject.AddComponent<ThirdPersonCamera>();
+            var laserObject = new GameObject("Hero Laser");
+            var laser = laserObject.AddComponent<LineRenderer>();
+            laser.positionCount = 2; laser.startWidth = 0.08f; laser.endWidth = 0.025f;
+            var abilities = player.AddComponent<HeroAbilityController>();
+            SetReference(abilities, "aimCamera", cameraObject.GetComponent<Camera>());
+            SetReference(abilities, "abilityOrigin", cameraObject.transform);
+            SetReference(abilities, "laserLine", laser);
+            SetReference(abilities, "animationDriver", null);
+            laserObject.transform.SetParent(player.transform, false);
+            CreateObstacle("Ability Test Target", new Vector3(0f, 1f, 8f), new Vector3(1f, 2f, 1f)).AddComponent<SimpleDamageable>();
             SetReference(motor, "input", input); SetReference(motor, "cameraTransform", cameraObject.transform);
             SetReference(cameraRig, "target", player.transform); SetReference(cameraRig, "input", input);
             var lightObject = new GameObject("Directional Light");
             var light = lightObject.AddComponent<Light>(); light.type = LightType.Directional; light.intensity = 1.2f;
             lightObject.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
-            CreateMobileControls();
+            CreateMobileControls(abilities);
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
             Selection.activeObject = AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath);
             Debug.Log("OverPeak Phase 1 scene created at " + ScenePath);
         }
-        private static void CreateObstacle(string name, Vector3 position, Vector3 scale)
+        private static GameObject CreateObstacle(string name, Vector3 position, Vector3 scale)
         {
             var obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
             obj.name = name; obj.transform.position = position; obj.transform.localScale = scale;
         }
-        private static void CreateMobileControls()
+        private static void CreateMobileControls(HeroAbilityController abilities)
         {
             var eventSystem = new GameObject("EventSystem");
             eventSystem.AddComponent<EventSystem>(); eventSystem.AddComponent<InputSystemUIInputModule>();
@@ -83,6 +94,21 @@ namespace OverPeak.EditorTools
             var boost = Panel(canvasObject.transform, "Boost Button", new Vector2(0.88f, 0.57f), new Vector2(0.88f, 0.57f), new Vector2(150f, 110f));
             boost.AddComponent<FlightBoostButton>();
             AddLabel(boost.transform, "BOOST");
+
+            CreateAbilityButton(canvasObject.transform, abilities, "PUNCH", HeroAbilityButton.ActionType.ChargePunch, new Vector2(0.72f, 0.2f));
+            CreateAbilityButton(canvasObject.transform, abilities, "LASER", HeroAbilityButton.ActionType.ToggleLaser, new Vector2(0.72f, 0.36f));
+            CreateAbilityButton(canvasObject.transform, abilities, "GRAB", HeroAbilityButton.ActionType.ToggleTelekinesis, new Vector2(0.72f, 0.52f));
+            CreateAbilityButton(canvasObject.transform, abilities, "THROW", HeroAbilityButton.ActionType.ThrowTelekinesis, new Vector2(0.72f, 0.68f));
+        }
+        private static void CreateAbilityButton(Transform parent, HeroAbilityController abilities, string label, HeroAbilityButton.ActionType action, Vector2 anchor)
+        {
+            var button = Panel(parent, label + " Button", anchor, anchor, new Vector2(130f, 90f));
+            var component = button.AddComponent<HeroAbilityButton>();
+            var serialized = new SerializedObject(component);
+            serialized.FindProperty("abilities").objectReferenceValue = abilities;
+            serialized.FindProperty("action").enumValueIndex = (int)action;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            AddLabel(button.transform, label);
         }
         private static void AddLabel(Transform parent, string caption)
         {
