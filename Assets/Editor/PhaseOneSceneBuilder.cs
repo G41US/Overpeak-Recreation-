@@ -11,6 +11,7 @@ using OverPeak.Player;
 using OverPeak.UI;
 using OverPeakRecreation.Combat;
 using OverPeakRecreation.Character;
+using OverPeakRecreation.World;
 
 namespace OverPeak.EditorTools
 {
@@ -32,6 +33,8 @@ namespace OverPeak.EditorTools
             var player = new GameObject("Player");
             player.tag = "Player";
             player.AddComponent<HeroHealth>();
+            player.AddComponent<HeroRespawnController>();
+            player.AddComponent<PlayerInteractionController>();
             player.transform.position = new Vector3(0f, 1.05f, 0f);
             var controller = player.AddComponent<CharacterController>();
             controller.center = Vector3.zero; controller.height = 2f; controller.radius = 0.35f;
