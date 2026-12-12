@@ -8,20 +8,18 @@ namespace OverPeak.Input
         public static Vector2 Move { get; set; }
         public static Vector2 Look { get; set; }
         public static bool JumpPressed { get; private set; }
+        public static bool FlightTogglePressed { get; private set; }
+        public static bool BoostHeld { get; set; }
 
         public static void PressJump() => JumpPressed = true;
-        public static bool ConsumeJump()
-        {
-            bool pressed = JumpPressed;
-            JumpPressed = false;
-            return pressed;
-        }
+        public static void PressFlightToggle() => FlightTogglePressed = true;
+        public static bool ConsumeJump() { bool v = JumpPressed; JumpPressed = false; return v; }
+        public static bool ConsumeFlightToggle() { bool v = FlightTogglePressed; FlightTogglePressed = false; return v; }
 
         public static void ResetAll()
         {
-            Move = Vector2.zero;
-            Look = Vector2.zero;
-            JumpPressed = false;
+            Move = Vector2.zero; Look = Vector2.zero;
+            JumpPressed = false; FlightTogglePressed = false; BoostHeld = false;
         }
     }
 }
