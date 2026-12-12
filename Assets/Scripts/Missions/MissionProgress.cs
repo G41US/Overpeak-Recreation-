@@ -10,6 +10,7 @@ namespace OverPeakRecreation.Missions
         public event Action<MissionDefinition> MissionCompleted;
 
         public MissionDefinition ActiveMission { get; private set; }
+        public int GetObjectiveProgress(int index) => counts != null && index >= 0 && index < counts.Length ? counts[index] : 0;
         private int[] counts;
         private bool completed;
 
