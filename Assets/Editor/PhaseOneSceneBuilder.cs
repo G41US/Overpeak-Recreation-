@@ -64,7 +64,16 @@ namespace OverPeak.EditorTools
             Selection.activeObject = AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath);
             Debug.Log("OverPeak Phase 1 scene created at " + ScenePath);
         }
-        private static void CreatePrototypeEnemy()\n        {\n            var enemy = GameObject.CreatePrimitive(PrimitiveType.Capsule);\n            enemy.name = "Prototype Enemy";\n            enemy.transform.position = new Vector3(5f, 1f, 8f);\n            enemy.AddComponent<OverPeakRecreation.AI.EnemyChaseController>();\n            enemy.AddComponent<SimpleDamageable>();\n        }\n\n        private static GameObject CreateObstacle(string name, Vector3 position, Vector3 scale)
+        private static void CreatePrototypeEnemy()
+        {
+            var enemy = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            enemy.name = "Prototype Enemy";
+            enemy.transform.position = new Vector3(5f, 1f, 8f);
+            enemy.AddComponent<OverPeakRecreation.AI.EnemyChaseController>();
+            enemy.AddComponent<SimpleDamageable>();
+        }
+
+        private static GameObject CreateObstacle(string name, Vector3 position, Vector3 scale)
         {
             var obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
             obj.name = name; obj.transform.position = position; obj.transform.localScale = scale;
