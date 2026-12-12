@@ -30,6 +30,8 @@ namespace OverPeak.EditorTools
             CreateObstacle("Obstacle A", new Vector3(3f, 0.75f, 4f), new Vector3(1.5f, 1.5f, 1.5f));
             CreateObstacle("Obstacle B", new Vector3(-4f, 1f, 7f), new Vector3(2f, 2f, 2f));
             var player = new GameObject("Player");
+            player.tag = "Player";
+            player.AddComponent<HeroHealth>();
             player.transform.position = new Vector3(0f, 1.05f, 0f);
             var controller = player.AddComponent<CharacterController>();
             controller.center = Vector3.zero; controller.height = 2f; controller.radius = 0.35f;
@@ -55,13 +57,14 @@ namespace OverPeak.EditorTools
             var lightObject = new GameObject("Directional Light");
             var light = lightObject.AddComponent<Light>(); light.type = LightType.Directional; light.intensity = 1.2f;
             lightObject.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+            CreatePrototypeEnemy();
             CreateMobileControls(abilities);
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
             Selection.activeObject = AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath);
             Debug.Log("OverPeak Phase 1 scene created at " + ScenePath);
         }
-        private static GameObject CreateObstacle(string name, Vector3 position, Vector3 scale)
+        private static void CreatePrototypeEnemy()\n        {\n            var enemy = GameObject.CreatePrimitive(PrimitiveType.Capsule);\n            enemy.name = "Prototype Enemy";\n            enemy.transform.position = new Vector3(5f, 1f, 8f);\n            enemy.AddComponent<OverPeakRecreation.AI.EnemyChaseController>();\n            enemy.AddComponent<SimpleDamageable>();\n        }\n\n        private static GameObject CreateObstacle(string name, Vector3 position, Vector3 scale)
         {
             var obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
             obj.name = name; obj.transform.position = position; obj.transform.localScale = scale;
