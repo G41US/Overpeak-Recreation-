@@ -4,6 +4,7 @@ using UnityEngine.UI;
 namespace OverPeakRecreation.Character
 {
     /// <summary>Small runtime wardrobe panel. Assign a catalog, costume controller and UI container.</summary>
+    [DefaultExecutionOrder(100)]
     public sealed class CharacterWardrobeUI : MonoBehaviour
     {
         [SerializeField] private CharacterCostumeCatalog catalog;
@@ -50,8 +51,8 @@ namespace OverPeakRecreation.Character
 
         private void Select(CharacterCostumeDefinition costume)
         {
-            if (saveData != null && !saveData.SetEquipped(costume.CostumeId)) return;
             if (!costumeController.Apply(costume)) return;
+            if (saveData != null && !saveData.SetEquipped(costume.CostumeId)) return;
             if (selectedCostumeLabel != null)
                 selectedCostumeLabel.text = "Equipped: " + costume.DisplayName;
         }
