@@ -71,7 +71,7 @@ namespace OverPeak.EditorTools
             jump.AddComponent<JumpButton>();
             var label = new GameObject("Label", typeof(RectTransform), typeof(Text)); label.transform.SetParent(jump.transform, false);
             var text = label.GetComponent<Text>(); text.text = "JUMP"; text.alignment = TextAnchor.MiddleCenter;
-            text.font = Resources.GetBuiltinResource<Font>("Arial.ttf"); text.color = Color.white;
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); text.color = Color.white;
             var rect = label.GetComponent<RectTransform>(); rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
             rect.offsetMin = Vector2.zero; rect.offsetMax = Vector2.zero;
         }
