@@ -16,6 +16,9 @@ namespace OverPeakRecreation.Missions
         public bool StartMission(MissionDefinition mission)
         {
             if (mission == null || mission.Objectives == null || mission.Objectives.Length == 0) return false;
+            for (int i = 0; i < mission.Objectives.Length; i++)
+                if (mission.Objectives[i] == null || string.IsNullOrWhiteSpace(mission.Objectives[i].ObjectiveId) || mission.Objectives[i].RequiredCount < 1)
+                    return false;
             ActiveMission = mission;
             counts = new int[mission.Objectives.Length];
             completed = false;
