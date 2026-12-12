@@ -33,8 +33,6 @@ namespace OverPeak.EditorTools
             var player = new GameObject("Player");
             player.tag = "Player";
             player.AddComponent<HeroHealth>();
-            player.AddComponent<HeroRespawnController>();
-            player.AddComponent<PlayerInteractionController>();
             player.transform.position = new Vector3(0f, 1.05f, 0f);
             var controller = player.AddComponent<CharacterController>();
             controller.center = Vector3.zero; controller.height = 2f; controller.radius = 0.35f;
@@ -49,6 +47,9 @@ namespace OverPeak.EditorTools
             var laser = laserObject.AddComponent<LineRenderer>();
             laser.positionCount = 2; laser.startWidth = 0.08f; laser.endWidth = 0.025f;
             var abilities = player.AddComponent<HeroAbilityController>();
+            player.AddComponent<HeroRespawnController>();
+            var interaction = player.AddComponent<PlayerInteractionController>();
+            SetReference(interaction, "viewCamera", cameraObject.GetComponent<Camera>());
             SetReference(abilities, "aimCamera", cameraObject.GetComponent<Camera>());
             SetReference(abilities, "abilityOrigin", cameraObject.transform);
             SetReference(abilities, "laserLine", laser);
