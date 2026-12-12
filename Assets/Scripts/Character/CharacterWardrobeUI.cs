@@ -8,6 +8,7 @@ namespace OverPeakRecreation.Character
     {
         [SerializeField] private CharacterCostumeCatalog catalog;
         [SerializeField] private CharacterCostumeController costumeController;
+        [SerializeField] private CharacterWardrobeSaveData saveData;
         [SerializeField] private Transform buttonContainer;
         [SerializeField] private Button buttonPrefab;
         [SerializeField] private Text selectedCostumeLabel;
@@ -15,6 +16,11 @@ namespace OverPeakRecreation.Character
         private void Start()
         {
             Rebuild();
+            if (saveData != null && catalog != null && costumeController != null)
+            {
+                var saved = catalog.Find(saveData.EquippedCostumeId);
+                if (saved != null && saveData.IsUnlocked(saved.CostumeId)) Select(saved);
+            }
         }
 
         public void Rebuild()
@@ -33,6 +39,8 @@ namespace OverPeakRecreation.Character
             {
                 if (costume == null) continue;
                 var button = Instantiate(buttonPrefab, buttonContainer);
+                bool unlocked = saveData == null || saveData.IsUnlocked(costume.CostumeId);
+                button.interactable = unlocked;
                 var label = button.GetComponentInChildren<Text>();
                 if (label != null) label.text = costume.DisplayName;
                 CharacterCostumeDefinition selected = costume;
@@ -42,6 +50,7 @@ namespace OverPeakRecreation.Character
 
         private void Select(CharacterCostumeDefinition costume)
         {
+            if (saveData != null && !saveData.SetEquipped(costume.CostumeId)) return;
             if (!costumeController.Apply(costume)) return;
             if (selectedCostumeLabel != null)
                 selectedCostumeLabel.text = "Equipped: " + costume.DisplayName;
