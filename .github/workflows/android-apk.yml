@@ -1,0 +1,59 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ci/android-apk-build]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          swap-storage: false
+
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-OverPeak-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-OverPeak-Android-
+
+      - name: Build
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: Android
+          unityVersion: 6000.0.32f1
+          buildMethod: OverPeak.EditorTools.OverPeakBuild.Android
+          buildName: OverPeak-Recreation
+
+      - name: Collect APK
+        run: cp "$(find build -name '*.apk' | head -1)" OverPeak-Recreation.apk
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: overpeak-recreation-v0.1.${{ github.run_number }}
+          name: OverPeak Recreation 0.1.${{ github.run_number }}
+          body: ""
+          files: OverPeak-Recreation.apk
+          make_latest: true
