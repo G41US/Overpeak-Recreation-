@@ -1,0 +1,50 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace OverPeakRecreation.Character
+{
+    /// <summary>Small runtime wardrobe panel. Assign a catalog, costume controller and UI container.</summary>
+    public sealed class CharacterWardrobeUI : MonoBehaviour
+    {
+        [SerializeField] private CharacterCostumeCatalog catalog;
+        [SerializeField] private CharacterCostumeController costumeController;
+        [SerializeField] private Transform buttonContainer;
+        [SerializeField] private Button buttonPrefab;
+        [SerializeField] private Text selectedCostumeLabel;
+
+        private void Start()
+        {
+            Rebuild();
+        }
+
+        public void Rebuild()
+        {
+            if (catalog == null || costumeController == null || buttonContainer == null || buttonPrefab == null)
+            {
+                Debug.LogWarning("Wardrobe UI is not fully configured.", this);
+                return;
+            }
+
+            for (int i = buttonContainer.childCount - 1; i >= 0; i--)
+                Destroy(buttonContainer.GetChild(i).gameObject);
+
+            if (catalog.Costumes == null) return;
+            foreach (var costume in catalog.Costumes)
+            {
+                if (costume == null) continue;
+                var button = Instantiate(buttonPrefab, buttonContainer);
+                var label = button.GetComponentInChildren<Text>();
+                if (label != null) label.text = costume.DisplayName;
+                CharacterCostumeDefinition selected = costume;
+                button.onClick.AddListener(() => Select(selected));
+            }
+        }
+
+        private void Select(CharacterCostumeDefinition costume)
+        {
+            if (!costumeController.Apply(costume)) return;
+            if (selectedCostumeLabel != null)
+                selectedCostumeLabel.text = "Equipped: " + costume.DisplayName;
+        }
+    }
+}
