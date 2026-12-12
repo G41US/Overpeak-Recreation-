@@ -17,18 +17,28 @@ namespace OverPeakRecreation.World
 
         private void Update()
         {
-            if (Keyboard.current == null || !Keyboard.current[interactionKey].wasPressedThisFrame || viewCamera == null) return;
+            if (Keyboard.current != null && Keyboard.current[interactionKey].wasPressedThisFrame)
+                InteractNow();
+        }
+
+        /// <summary>Call from a mobile interaction button or an input action.</summary>
+        public bool InteractNow()
+        {
+            if (viewCamera == null) return false;
             Ray ray = new Ray(viewCamera.transform.position, viewCamera.transform.forward);
-            if (!Physics.Raycast(ray, out RaycastHit hit, interactDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
+            if (!Physics.Raycast(ray, out RaycastHit hit, interactDistance,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
 
             var missionGiver = hit.collider.GetComponentInParent<MissionGiverInteractable>();
-            if (missionGiver != null && missionGiver.Interact(transform)) return;
+            if (missionGiver != null && missionGiver.Interact(transform)) return true;
 
             var npc = hit.collider.GetComponentInParent<NPCDialogueInteractable>();
-            if (npc != null && npc.Interact(transform)) return;
+            if (npc != null && npc.Interact(transform)) return true;
 
             var interactable = hit.collider.GetComponentInParent<InteractableObject>();
-            if (interactable != null) interactable.Interact(transform);
+            return interactable != null && interactable.Interact(transform);
         }
+
+        public void SetViewCamera(Camera camera) => viewCamera = camera;
     }
 }
