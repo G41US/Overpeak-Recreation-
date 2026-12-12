@@ -5,10 +5,7 @@ using OverPeakRecreation.Combat;
 
 namespace OverPeak.Player
 {
-    /// <summary>
-    /// Prototype hero abilities: short-range charge strike, sustained laser ray,
-    /// and a physics-based telekinesis grab/throw. Bind the public methods to UI buttons.
-    /// </summary>
+    /// <summary>Prototype punch, laser and telekinesis abilities. Public methods can be bound to touch UI.</summary>
     public sealed class HeroAbilityController : MonoBehaviour
     {
         [Header("References")]
@@ -50,18 +47,31 @@ namespace OverPeak.Player
             if (animationDriver == null) animationDriver = GetComponentInChildren<CharacterAnimationDriver>(true);
             laserEnergy = laserEnergySeconds;
             if (laserLine != null) laserLine.enabled = false;
+
+            punchAction = new InputAction("Punch", InputActionType.Button);
+            punchAction.AddBinding("<Keyboard>/1");
+            punchAction.AddBinding("<Mouse>/leftButton");
+            laserAction = new InputAction("Laser", InputActionType.Button, "<Keyboard>/2");
+            telekinesisAction = new InputAction("Telekinesis", InputActionType.Button, "<Keyboard>/3");
+            throwAction = new InputAction("Throw", InputActionType.Button, "<Keyboard>/4");
+            punchAction.performed += _ => ChargePunch();
+            laserAction.performed += _ => ToggleLaser();
+            telekinesisAction.performed += _ => ToggleTelekinesis();
+            throwAction.performed += _ => ThrowTelekinesisObject();
+        }
+
+        private void OnEnable()
+        {
+            punchAction?.Enable();
+            laserAction?.Enable();
+            telekinesisAction?.Enable();
+            throwAction?.Enable();
         }
 
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.Alpha1)) ChargePunch();
-            if (Input.GetKeyDown(KeyCode.Alpha2)) ToggleLaser();
-            if (Input.GetKeyDown(KeyCode.Alpha3)) ToggleTelekinesis();
-            if (Input.GetMouseButtonDown(0)) ChargePunch();
-
             if (laserActive) TickLaser();
             else laserEnergy = Mathf.Min(laserEnergySeconds, laserEnergy + laserRechargePerSecond * Time.deltaTime);
-
             if (heldBody != null) MoveHeldBody();
         }
 
@@ -70,17 +80,12 @@ namespace OverPeak.Player
             if (Time.time < nextPunchTime || aimCamera == null) return;
             nextPunchTime = Time.time + punchCooldown;
             if (animationDriver != null) animationDriver.TriggerAttack(1);
-
             Ray ray = new Ray(aimCamera.transform.position, aimCamera.transform.forward);
-            if (!Physics.SphereCast(ray, 0.45f, out RaycastHit hit, punchRange, laserMask, QueryTriggerInteraction.Ignore))
-                return;
-
+            if (!Physics.SphereCast(ray, 0.45f, out RaycastHit hit, punchRange, laserMask, QueryTriggerInteraction.Ignore)) return;
             IDamageable target = hit.collider.GetComponentInParent<IDamageable>();
             if (target != null) target.TakeDamage(punchDamage, hit.point, ray.direction);
-
             Rigidbody body = hit.collider.attachedRigidbody;
-            if (body != null && !body.isKinematic)
-                body.AddForceAtPosition(ray.direction * 7f, hit.point, ForceMode.Impulse);
+            if (body != null && !body.isKinematic) body.AddForceAtPosition(ray.direction * 7f, hit.point, ForceMode.Impulse);
         }
 
         public void ToggleLaser()
@@ -98,7 +103,6 @@ namespace OverPeak.Player
                 if (laserLine != null) laserLine.enabled = false;
                 return;
             }
-
             float dt = Time.deltaTime;
             laserEnergy = Mathf.Max(0f, laserEnergy - dt);
             Ray ray = new Ray(aimCamera.transform.position, aimCamera.transform.forward);
@@ -107,10 +111,8 @@ namespace OverPeak.Player
             {
                 end = hit.point;
                 IDamageable target = hit.collider.GetComponentInParent<IDamageable>();
-                if (target != null)
-                    target.TakeDamage(laserDamagePerSecond * dt, hit.point, ray.direction);
+                if (target != null) target.TakeDamage(laserDamagePerSecond * dt, hit.point, ray.direction);
             }
-
             if (laserLine != null)
             {
                 laserLine.SetPosition(0, abilityOrigin != null ? abilityOrigin.position : ray.origin);
@@ -126,16 +128,11 @@ namespace OverPeak.Player
                 heldBody = null;
                 return;
             }
-
             if (aimCamera == null) return;
             Ray ray = new Ray(aimCamera.transform.position, aimCamera.transform.forward);
-            if (!Physics.SphereCast(ray, 0.35f, out RaycastHit hit, telekinesisRange,
-                    telekinesisMask, QueryTriggerInteraction.Ignore))
-                return;
-
+            if (!Physics.SphereCast(ray, 0.35f, out RaycastHit hit, telekinesisRange, telekinesisMask, QueryTriggerInteraction.Ignore)) return;
             Rigidbody body = hit.rigidbody;
             if (body == null || body.isKinematic || body.mass > maxHeldMass) return;
-
             heldBody = body;
             heldBody.useGravity = false;
             heldBody.velocity = Vector3.zero;
@@ -160,13 +157,21 @@ namespace OverPeak.Player
 
         private void OnDisable()
         {
+            punchAction?.Disable();
+            laserAction?.Disable();
+            telekinesisAction?.Disable();
+            throwAction?.Disable();
             laserActive = false;
             if (laserLine != null) laserLine.enabled = false;
-            if (heldBody != null)
-            {
-                heldBody.useGravity = true;
-                heldBody = null;
-            }
+            if (heldBody != null) { heldBody.useGravity = true; heldBody = null; }
+        }
+
+        private void OnDestroy()
+        {
+            punchAction?.Dispose();
+            laserAction?.Dispose();
+            telekinesisAction?.Dispose();
+            throwAction?.Dispose();
         }
     }
 }
