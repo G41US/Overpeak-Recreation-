@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using OverPeakRecreation.Missions;
 
 namespace OverPeakRecreation.World
 {
@@ -19,6 +20,9 @@ namespace OverPeakRecreation.World
             if (Keyboard.current == null || !Keyboard.current[interactionKey].wasPressedThisFrame || viewCamera == null) return;
             Ray ray = new Ray(viewCamera.transform.position, viewCamera.transform.forward);
             if (!Physics.Raycast(ray, out RaycastHit hit, interactDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
+
+            var missionGiver = hit.collider.GetComponentInParent<MissionGiverInteractable>();
+            if (missionGiver != null && missionGiver.Interact(transform)) return;
 
             var npc = hit.collider.GetComponentInParent<NPCDialogueInteractable>();
             if (npc != null && npc.Interact(transform)) return;
