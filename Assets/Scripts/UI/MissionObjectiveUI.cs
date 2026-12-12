@@ -45,13 +45,13 @@ namespace OverPeak.UI
         {
             if (objectiveList == null || missionProgress == null || missionProgress.ActiveMission == null) return;
             objectiveList.text = "";
-            foreach (var objective in missionProgress.ActiveMission.Objectives)
+            for (int i = 0; i < missionProgress.ActiveMission.Objectives.Length; i++)
             {
+                var objective = missionProgress.ActiveMission.Objectives[i];
                 if (objective == null) continue;
-                int value = objective == changed ? current : 0;
-                objectiveList.text += "• " + objective.Title + " " + value + "/" + objective.RequiredCount + "\n";
-            }
-        }
+                int value = missionProgress.GetObjectiveProgress(i);
+                objectiveList.text += "• " + objective.Title + " " + value + "/" + objective.RequiredCount + "\\n";
+            }        }
 
         private void OnMissionCompleted(MissionDefinition mission)
         {
