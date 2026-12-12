@@ -51,7 +51,8 @@ namespace OverPeak.UI
                 if (objective == null) continue;
                 int value = missionProgress.GetObjectiveProgress(i);
                 objectiveList.text += "• " + objective.Title + " " + value + "/" + objective.RequiredCount + "\\n";
-            }        }
+            }
+        }
 
         private void OnMissionCompleted(MissionDefinition mission)
         {
