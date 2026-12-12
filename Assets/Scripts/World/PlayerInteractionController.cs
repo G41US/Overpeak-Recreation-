@@ -19,6 +19,10 @@ namespace OverPeakRecreation.World
             if (Keyboard.current == null || !Keyboard.current[interactionKey].wasPressedThisFrame || viewCamera == null) return;
             Ray ray = new Ray(viewCamera.transform.position, viewCamera.transform.forward);
             if (!Physics.Raycast(ray, out RaycastHit hit, interactDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
+
+            var npc = hit.collider.GetComponentInParent<NPCDialogueInteractable>();
+            if (npc != null && npc.Interact(transform)) return;
+
             var interactable = hit.collider.GetComponentInParent<InteractableObject>();
             if (interactable != null) interactable.Interact(transform);
         }
