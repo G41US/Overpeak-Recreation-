@@ -1,4 +1,5 @@
-using UnityEngine;\nusing UnityEngine.InputSystem;
+using UnityEngine;
+using UnityEngine.InputSystem;
 using OverPeakRecreation.Character;
 using OverPeakRecreation.Combat;
 
@@ -39,7 +40,8 @@ namespace OverPeak.Player
         private float nextPunchTime;
         private float laserEnergy;
         private Rigidbody heldBody;
-        private bool laserActive;\n        private InputAction punchAction, laserAction, telekinesisAction, throwAction;
+        private bool laserActive;
+        private InputAction punchAction, laserAction, telekinesisAction, throwAction;
 
         private void Awake()
         {
