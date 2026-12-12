@@ -8,6 +8,7 @@ using UnityEngine.UI;
 using OverPeak.Core;
 using OverPeak.Input;
 using OverPeak.Player;
+using OverPeak.UI;
 
 namespace OverPeak.EditorTools
 {
@@ -73,6 +74,25 @@ namespace OverPeak.EditorTools
             var text = label.GetComponent<Text>(); text.text = "JUMP"; text.alignment = TextAnchor.MiddleCenter;
             text.font = Resources.GetBuiltinResource<Font>("Arial.ttf"); text.color = Color.white;
             var rect = label.GetComponent<RectTransform>(); rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero; rect.offsetMax = Vector2.zero;
+
+            var flight = Panel(canvasObject.transform, "Flight Button", new Vector2(0.88f, 0.42f), new Vector2(0.88f, 0.42f), new Vector2(150f, 110f));
+            flight.AddComponent<FlightToggleButton>();
+            AddLabel(flight.transform, "FLY");
+
+            var boost = Panel(canvasObject.transform, "Boost Button", new Vector2(0.88f, 0.57f), new Vector2(0.88f, 0.57f), new Vector2(150f, 110f));
+            boost.AddComponent<FlightBoostButton>();
+            AddLabel(boost.transform, "BOOST");
+        }
+        private static void AddLabel(Transform parent, string caption)
+        {
+            var label = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            label.transform.SetParent(parent, false);
+            var text = label.GetComponent<Text>();
+            text.text = caption; text.alignment = TextAnchor.MiddleCenter;
+            text.font = Resources.GetBuiltinResource<Font>("Arial.ttf"); text.color = Color.white;
+            var rect = label.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
             rect.offsetMin = Vector2.zero; rect.offsetMax = Vector2.zero;
         }
         private static GameObject Panel(Transform parent, string name, Vector2 min, Vector2 max, Vector2 size)
