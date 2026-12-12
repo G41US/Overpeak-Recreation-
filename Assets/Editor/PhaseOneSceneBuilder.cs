@@ -8,6 +8,7 @@ using UnityEngine.UI;
 using OverPeak.Core;
 using OverPeak.Input;
 using OverPeak.Player;
+using OverPeak.UI;
 
 namespace OverPeak.EditorTools
 {
@@ -71,6 +72,29 @@ namespace OverPeak.EditorTools
             jump.AddComponent<JumpButton>();
             var label = new GameObject("Label", typeof(RectTransform), typeof(Text)); label.transform.SetParent(jump.transform, false);
             var text = label.GetComponent<Text>(); text.text = "JUMP"; text.alignment = TextAnchor.MiddleCenter;
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); text.color = Color.white;
+            var rect = label.GetComponent<RectTransform>(); rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero; rect.offsetMax = Vector2.zero;
+            CreateSettings(canvasObject.transform);
+        }
+        private static void CreateSettings(Transform canvas)
+        {
+            var settings = Panel(canvas, "Settings Panel", new Vector2(0.3f, 0.3f), new Vector2(0.7f, 0.7f), Vector2.zero);
+            settings.SetActive(false);
+            var update = Panel(settings.transform, "Check For Update", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(480f, 140f));
+            update.AddComponent<UpdateButton>();
+            AddLabel(update, "CHECK FOR UPDATE");
+            var gear = Panel(canvas, "Settings Button", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(170f, 80f));
+            gear.GetComponent<RectTransform>().pivot = new Vector2(1f, 1f);
+            gear.GetComponent<RectTransform>().anchoredPosition = new Vector2(-40f, -60f); // clear of the status bar and camera cutout
+            var toggle = gear.AddComponent<SettingsToggle>();
+            SetReference(toggle, "panel", settings);
+            AddLabel(gear, "SETTINGS");
+        }
+        private static void AddLabel(GameObject parent, string value)
+        {
+            var label = new GameObject("Label", typeof(RectTransform), typeof(Text)); label.transform.SetParent(parent.transform, false);
+            var text = label.GetComponent<Text>(); text.text = value; text.alignment = TextAnchor.MiddleCenter;
             text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); text.color = Color.white;
             var rect = label.GetComponent<RectTransform>(); rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
             rect.offsetMin = Vector2.zero; rect.offsetMax = Vector2.zero;
