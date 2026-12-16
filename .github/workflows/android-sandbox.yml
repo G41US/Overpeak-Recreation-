@@ -42,6 +42,13 @@ jobs:
           fi
       - name: Verify Unity container access
         run: docker pull unityci/editor:ubuntu-6000.0.32f1-android-3
+      - name: Cache Unity imported assets and build intermediates
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: unity-6000.0.32f1-android-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/**', 'Assets/**') }}
+          restore-keys: |
+            unity-6000.0.32f1-android-
       - name: Build Unity Android APK
         uses: game-ci/unity-builder@v4
         env:
@@ -56,6 +63,15 @@ jobs:
           buildsPath: Build
           buildName: PeakSandbox
           allowDirtyBuild: true
+      - name: Preserve Gradle diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GradleDiagnostics
+          path: |
+            Library/Bee/Android/Prj/IL2CPP/Gradle/settings.gradle
+            Library/Bee/Android/Prj/IL2CPP/Gradle/build.gradle
+          if-no-files-found: ignore
       - name: Verify APK exists
         run: test -s Build/Android/PeakSandbox.apk
       - uses: actions/upload-artifact@v4

@@ -20,7 +20,7 @@ PlayerSettings:
   overrideDefaultApplicationIdentifier: 1
   AndroidBundleVersionCode: 1
   AndroidMinSdkVersion: 26
-  AndroidTargetSdkVersion: 0
+  AndroidTargetSdkVersion: 34
   AndroidTargetArchitectures: 2
   androidUseCustomKeystore: 0
   AndroidIsGame: 1
