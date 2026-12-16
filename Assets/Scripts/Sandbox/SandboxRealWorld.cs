@@ -1,0 +1,207 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Xml.Linq;
+using UnityEngine;
+
+namespace OverPeak.Sandbox
+{
+    public sealed partial class SandboxGame
+    {
+        [Header("Real-world assets")]
+        public bool preferRealMap=true;
+        public bool preferImportedHumanoids=true;
+        public TextAsset osmOverride;
+        public GameObject heroPrefabOverride, enemyPrefabOverride;
+        private bool hasRealMap;
+        private float mapExtent, tallestMapBuilding;
+        private readonly List<Vector3> roadSpawns=new List<Vector3>();
+        private Renderer[] prototypeRenderers;
+        private GameObject importedHero;
+        private Animator heroAnimator;
+        private string loadedHeroKey;
+        private readonly Dictionary<string,AnimatorControllerParameterType> animationParams=new Dictionary<string,AnimatorControllerParameterType>();
+        private float WorldExtent=>hasRealMap?mapExtent:cityRadius*24+20;
+        private class MapWay { public List<Vector3> points=new List<Vector3>(); public Dictionary<string,string> tags=new Dictionary<string,string>(); }
+        private static float Number(string value,float fallback)
+        {
+            if(string.IsNullOrWhiteSpace(value))return fallback;
+            var token=value.Trim().Split(' ')[0];
+            return float.TryParse(token,NumberStyles.Float,CultureInfo.InvariantCulture,out float f)?f:fallback;
+        }
+        private bool TryBuildRealMap()
+        {
+            if(!preferRealMap)return false;
+            var file=osmOverride!=null?osmOverride:Resources.Load<TextAsset>("RealWorld/City");
+            if(file==null)return false;
+            Transform root=null;
+            try
+            {
+                var xml=XDocument.Parse(file.text);var osm=xml.Root;
+                if(osm==null||osm.Name.LocalName!="osm")return false;
+                var raw=new Dictionary<string,Vector2>();double latSum=0,lonSum=0;int count=0;
+                foreach(var node in osm.Elements("node"))
+                {
+                    var id=(string)node.Attribute("id");
+                    if(id==null)continue;
+                    float lat=Number((string)node.Attribute("lat"),float.NaN),lon=Number((string)node.Attribute("lon"),float.NaN);
+                    if(float.IsNaN(lat)||float.IsNaN(lon))continue;
+                    raw[id]=new Vector2(lon,lat);latSum+=lat;lonSum+=lon;count++;
+                }
+                if(count<3)return false;
+                double centerLat=latSum/count,centerLon=lonSum/count;
+                var nodes=new Dictionary<string,Vector3>();
+                foreach(var pair in raw)nodes[pair.Key]=new Vector3((float)((pair.Value.x-centerLon)*111320*Math.Cos(centerLat*Math.PI/180)),0,(float)((pair.Value.y-centerLat)*110540));
+                var ways=new List<MapWay>();Vector3 origin=Vector3.zero;float nearest=float.MaxValue;
+                foreach(var way in osm.Elements("way"))
+                {
+                    var w=new MapWay();
+                    foreach(var tag in way.Elements("tag")){var key=(string)tag.Attribute("k");if(key!=null)w.tags[key]=(string)tag.Attribute("v")??"";}
+                    bool street=w.tags.ContainsKey("highway"),building=w.tags.ContainsKey("building")&&w.tags["building"]!="no";
+                    if(!street&&!building)continue;
+                    bool complete=true;
+                    foreach(var nd in way.Elements("nd")){if(nodes.TryGetValue((string)nd.Attribute("ref")??"",out var point))w.points.Add(point);else complete=false;}
+                    if(!complete||w.points.Count<2)continue;
+                    if(street&&!building)
+                    {
+                        for(int i=1;i<w.points.Count;i++)
+                        {var a=w.points[i-1];var b=w.points[i];var d=b-a;if(d.sqrMagnitude<1)continue;var q=a+d*Mathf.Clamp01(-Vector3.Dot(a,d)/d.sqrMagnitude);if(q.sqrMagnitude<nearest){nearest=q.sqrMagnitude;origin=q;}}
+                    }
+                    ways.Add(w);
+                }
+                if(nearest==float.MaxValue)return false;
+                root=new GameObject("OpenStreetMap City").transform;
+                var roadMat=Mat(new Color(.15f,.16f,.18f));var groundMat=Mat(new Color(.38f,.4f,.36f));var buildingMat=Mat(new Color(.53f,.56f,.6f));
+                float extent=80;int buildings=0;
+                foreach(var w in ways)
+                {
+                    for(int i=0;i<w.points.Count;i++)w.points[i]-=origin;
+                    bool building=w.tags.ContainsKey("building")&&w.tags["building"]!="no";
+                    if(building)
+                    {
+                        if(w.points.Count<4||(w.points[0]-w.points[w.points.Count-1]).sqrMagnitude>.01f)continue;
+                        w.points.RemoveAt(w.points.Count-1);
+                        float h=w.tags.TryGetValue("height",out var hstr)?Number(hstr,12):w.tags.TryGetValue("building:levels",out var lv)?Number(lv,4)*3:12;
+                        h=Mathf.Clamp(h,3,140);
+                        if(BuildFootprint(root,w.points,h,buildingMat)){buildings++;tallestMapBuilding=Mathf.Max(h,tallestMapBuilding);}
+                    }
+                    else
+                    {
+                        float width=6;
+                        if(w.tags.TryGetValue("highway",out var kind)){if(kind=="footway"||kind=="path"||kind=="steps")width=2;else if(kind=="primary"||kind=="secondary"||kind=="trunk")width=11;}
+                        for(int i=1;i<w.points.Count;i++)
+                        {
+                            var a=w.points[i-1];var b=w.points[i];float length=Vector3.Distance(a,b);if(length<.2f)continue;
+                            var obj=Shape("Mapped street",PrimitiveType.Cube,(a+b)/2+Vector3.up*.025f,new Vector3(width,.05f,length+.15f),roadMat,root,false);
+                            obj.transform.rotation=Quaternion.LookRotation(b-a);
+                            int samples=Mathf.Clamp(Mathf.CeilToInt(length/8),1,100);
+                            for(int j=0;j<=samples;j++)roadSpawns.Add(Vector3.Lerp(a,b,j/(float)samples));
+                        }
+                    }
+                    foreach(var pt in w.points)extent=Mathf.Max(extent,Mathf.Abs(pt.x),Mathf.Abs(pt.z));
+                }
+                if(buildings==0||roadSpawns.Count==0)throw new InvalidOperationException("No supported buildings or roads");
+                mapExtent=Mathf.Clamp(extent+25,100,1800);
+                Shape("Map ground",PrimitiveType.Cube,new Vector3(0,-.5f,0),new Vector3(mapExtent*2,1,mapExtent*2),groundMat,root);
+                RenderSettings.ambientLight=new Color(.55f,.58f,.65f);RenderSettings.fog=true;RenderSettings.fogMode=FogMode.Linear;RenderSettings.fogColor=new Color(.55f,.67f,.78f);RenderSettings.fogStartDistance=140;RenderSettings.fogEndDistance=380;
+                var sun=new GameObject("Sun").AddComponent<Light>();sun.transform.SetParent(root);sun.type=LightType.Directional;sun.intensity=1.25f;sun.transform.rotation=Quaternion.Euler(48,-35,0);
+                hasRealMap=true;Physics.SyncTransforms();Debug.Log("OSM imported: "+buildings+" buildings. © OpenStreetMap contributors, ODbL");return true;
+            }
+            catch(Exception ex){if(root!=null){root.gameObject.SetActive(false);Destroy(root.gameObject);}roadSpawns.Clear();Debug.LogWarning("OSM fallback: "+ex.Message);return false;}
+        }
+        private static float Cross(Vector3 a,Vector3 b,Vector3 c)=>(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x);
+        private static bool InTriangle(Vector3 p,Vector3 a,Vector3 b,Vector3 c)=>Cross(a,b,p)>=-0.0001f&&Cross(b,c,p)>=-0.0001f&&Cross(c,a,p)>=-0.0001f;
+        private bool BuildFootprint(Transform root,List<Vector3> p,float h,Material mat)
+        {
+            for(int i=p.Count-1;i>=0&&p.Count>2;i--){if((p[i]-p[(i+1)%p.Count]).sqrMagnitude<.0001f)p.RemoveAt(i);}
+            int n=p.Count;if(n<3||n>2000)return false;
+            float area=0;for(int i=0;i<n;i++)area+=p[i].x*p[(i+1)%n].z-p[(i+1)%n].x*p[i].z;
+            if(Mathf.Abs(area)<.01f)return false;if(area<0)p.Reverse();
+            var idx=new List<int>();for(int i=0;i<n;i++)idx.Add(i);
+            var triangles=new List<int>();int guard=n*n;
+            while(idx.Count>2&&guard-->0)
+            {
+                bool found=false;
+                for(int j=0;j<idx.Count;j++)
+                {
+                    int a=idx[(j+idx.Count-1)%idx.Count],b=idx[j],c=idx[(j+1)%idx.Count];
+                    if(Cross(p[a],p[b],p[c])<=.0001f)continue;
+                    bool inside=false;foreach(int k in idx){if(k!=a&&k!=b&&k!=c&&InTriangle(p[k],p[a],p[b],p[c])){inside=true;break;}}
+                    if(inside)continue;
+                    triangles.AddRange(new[]{a,c,b});idx.RemoveAt(j);found=true;break;
+                }
+                if(!found)return false;
+            }
+            var verts=new List<Vector3>();foreach(var pt in p)verts.Add(pt+Vector3.up*h);
+            for(int i=0;i<n;i++)
+            {
+                int j=(i+1)%n,k=verts.Count;verts.AddRange(new[]{p[i],p[j],p[j]+Vector3.up*h,p[i]+Vector3.up*h});
+                triangles.AddRange(new[]{k,k+1,k+2,k,k+2,k+3});
+            }
+            var mesh=new Mesh{name="OSM building footprint"};mesh.SetVertices(verts);mesh.SetTriangles(triangles,0);mesh.RecalculateNormals();mesh.RecalculateBounds();
+            var obj=new GameObject("Mapped building",typeof(MeshFilter),typeof(MeshRenderer),typeof(MeshCollider));obj.transform.SetParent(root,false);
+            obj.GetComponent<MeshFilter>().sharedMesh=mesh;obj.GetComponent<MeshRenderer>().sharedMaterial=mat;obj.GetComponent<MeshCollider>().sharedMesh=mesh;
+            return true;
+        }
+        private Vector3 EnemySpawnPoint(Vector3 fallback,int index)
+        {
+            if(!hasRealMap)return fallback;
+            int found=0;foreach(var p in roadSpawns)
+            {
+                if(p.sqrMagnitude<49||p.sqrMagnitude>1600)continue;
+                if(Physics.CheckCapsule(p+Vector3.up*.45f,p+Vector3.up*1.4f,.37f))continue;
+                if(found++==index)return p+Vector3.up*.15f;
+            }
+            return fallback;
+        }
+        private Vector3 RealMapBeacon(int index)
+        {
+            if(roadSpawns.Count==0)return Vector3.up*60;
+            var p=roadSpawns[(int)((long)index*137%roadSpawns.Count)];
+            p.x=Mathf.Clamp(p.x,-mapExtent+10,mapExtent-10);p.z=Mathf.Clamp(p.z,-mapExtent+10,mapExtent-10);p.y=Mathf.Clamp(tallestMapBuilding+8,35,165);return p;
+        }
+        private void CapturePrototypeRenderers(){prototypeRenderers=hero.GetComponentsInChildren<Renderer>(true);}
+        private GameObject SpawnVisual(GameObject prefab,Transform owner)
+        {
+            if(prefab==null)return null;
+            var obj=Instantiate(prefab,owner,false);
+            obj.transform.localPosition=Vector3.zero;obj.transform.localRotation=Quaternion.identity;
+            foreach(var c in obj.GetComponentsInChildren<Collider>(true))c.enabled=false;
+            foreach(var rb in obj.GetComponentsInChildren<Rigidbody>(true)){rb.isKinematic=true;rb.detectCollisions=false;}
+            foreach(var a in obj.GetComponentsInChildren<Animator>(true))a.applyRootMotion=false;
+            var rs=obj.GetComponentsInChildren<Renderer>();if(rs.Length==0){Destroy(obj);return null;}
+            Bounds b=rs[0].bounds;foreach(var r in rs)b.Encapsulate(r.bounds);
+            if(b.size.y<.001f){Destroy(obj);return null;}
+            float factor=2f/b.size.y;obj.transform.localScale*=factor;
+            obj.transform.position+=owner.position-owner.up*((b.min.y-owner.position.y)*factor)-owner.position;
+            return obj;
+        }
+        private void LoadHumanVisual()
+        {
+            if(!preferImportedHumanoids)return;
+            string key=heroPrefabOverride!=null?"override":"Hero"+costume;
+            var prefab=heroPrefabOverride!=null?heroPrefabOverride:Resources.Load<GameObject>("RealWorld/"+key);
+            if(prefab==null){key="Hero";prefab=Resources.Load<GameObject>("RealWorld/Hero");}
+            if(key==loadedHeroKey&&importedHero!=null)return;
+            if(prefab==null)return;
+            var candidate=SpawnVisual(prefab,hero);if(candidate==null)return;
+            if(importedHero!=null)Destroy(importedHero);importedHero=candidate;loadedHeroKey=key;
+            foreach(var r in prototypeRenderers)if(r!=null)r.enabled=false;
+            heroAnimator=importedHero.GetComponentInChildren<Animator>();animationParams.Clear();
+            if(heroAnimator!=null&&heroAnimator.runtimeAnimatorController!=null)foreach(var a in heroAnimator.parameters)animationParams[a.name]=a.type;
+        }
+        private bool TryBuildImportedEnemy(Transform owner)
+        {
+            if(!preferImportedHumanoids)return false;
+            var p=enemyPrefabOverride!=null?enemyPrefabOverride:Resources.Load<GameObject>("RealWorld/Enemy");
+            return SpawnVisual(p,owner)!=null;
+        }
+        private void AnimateHuman(float speed,bool boost)
+        {
+            if(heroAnimator==null||heroAnimator.runtimeAnimatorController==null)return;
+            if(animationParams.TryGetValue("Speed",out var speedType)&&speedType==AnimatorControllerParameterType.Float)heroAnimator.SetFloat("Speed",speed*(boost?1.75f:1));
+            SetHumanBool("Flying",flying);SetHumanBool("Grounded",motor.isGrounded);SetHumanBool("Attacking",attackAnim>0);
+        }
+        private void SetHumanBool(string name,bool value){if(animationParams.TryGetValue(name,out var t)&&t==AnimatorControllerParameterType.Bool)heroAnimator.SetBool(name,value);}
+    }
+}

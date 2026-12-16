@@ -144,9 +144,9 @@ namespace OverPeak.Sandbox
             launchSound=Tone("Launch",.22f,100,520,.06f);landSound=Tone("Land",.18f,180,60,.1f);
             punchSound=Tone("Punch",.13f,150,45,.2f);beamSound=Tone("Beam",.4f,680,120,.04f);rewardSound=Tone("Reward",.45f,440,880,.01f);breakSound=Tone("Break",.3f,200,40,.3f);
             var crateMat=Mat(new Color(.62f,.39f,.17f));
-            for(int i=0;i<12;i++){float angle=i*Mathf.PI/6;var p=new Vector3(Mathf.Cos(angle)*7,.5f,Mathf.Sin(angle)*7);breakables.Add(Shape("Breakable supply crate",PrimitiveType.Cube,p,Vector3.one,crateMat));}
+            for(int i=0;i<(hasRealMap?0:12);i++){float angle=i*Mathf.PI/6;var p=new Vector3(Mathf.Cos(angle)*7,.5f,Mathf.Sin(angle)*7);breakables.Add(Shape("Breakable supply crate",PrimitiveType.Cube,p,Vector3.one,crateMat));}
             var vehicleMat=Mat(new Color(.7f,.12f,.16f));
-            for(int i=0;i<6;i++)
+            for(int i=0;i<(hasRealMap?0:6);i++)
             {
                 var root=new GameObject("City traffic").transform;root.position=new Vector3((i-3)*24+12,.35f,-60+i*17);
                 Part("Chassis",PrimitiveType.Cube,root,new Vector3(0,.2f,0),new Vector3(1.7f,.65f,3.2f),vehicleMat);
@@ -178,7 +178,7 @@ namespace OverPeak.Sandbox
             int ring=Mathf.Max(1,cityRadius-1);float angle=checkpoints*2.39996f;
             int x=Mathf.Clamp(Mathf.RoundToInt(Mathf.Cos(angle)*ring),-ring,ring);
             int z=Mathf.Clamp(Mathf.RoundToInt(Mathf.Sin(angle)*ring),-ring,ring);
-            beaconPoint=new Vector3(x*24,58,z*24);
+            beaconPoint=hasRealMap?RealMapBeacon(checkpoints):new Vector3(x*24,58,z*24);
             beacon=Shape("Aerial checkpoint",PrimitiveType.Sphere,beaconPoint,Vector3.one*2,accentMat,null,false);
         }
         private void UpdateExpansion(float dt,float motion,bool boost)
