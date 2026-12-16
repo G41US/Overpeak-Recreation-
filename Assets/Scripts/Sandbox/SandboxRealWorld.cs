@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections;
 using System.Globalization;
 using System.Xml.Linq;
 using UnityEngine;
@@ -29,16 +30,16 @@ namespace OverPeak.Sandbox
             var token=value.Trim().Split(' ')[0];
             return float.TryParse(token,NumberStyles.Float,CultureInfo.InvariantCulture,out float f)?f:fallback;
         }
-        private bool TryBuildRealMap()
+        private Transform mapBuildRoot;
+        private IEnumerator BuildRealMapSteps()
         {
-            if(!preferRealMap)return false;
+            if(!preferRealMap)yield break;
             var file=osmOverride!=null?osmOverride:Resources.Load<TextAsset>("RealWorld/City");
-            if(file==null)return false;
+            if(file==null)yield break;
             Transform root=null;
-            try
             {
                 var xml=XDocument.Parse(file.text);var osm=xml.Root;
-                if(osm==null||osm.Name.LocalName!="osm")return false;
+                if(osm==null||osm.Name.LocalName!="osm")yield break;
                 var raw=new Dictionary<string,Vector2>();double latSum=0,lonSum=0;int count=0;
                 foreach(var node in osm.Elements("node"))
                 {
@@ -48,7 +49,7 @@ namespace OverPeak.Sandbox
                     if(float.IsNaN(lat)||float.IsNaN(lon))continue;
                     raw[id]=new Vector2(lon,lat);latSum+=lat;lonSum+=lon;count++;
                 }
-                if(count<3)return false;
+                if(count<3)yield break;
                 double centerLat=latSum/count,centerLon=lonSum/count;
                 var nodes=new Dictionary<string,Vector3>();
                 foreach(var pair in raw)nodes[pair.Key]=new Vector3((float)((pair.Value.x-centerLon)*111320*Math.Cos(centerLat*Math.PI/180)),0,(float)((pair.Value.y-centerLat)*110540));
@@ -69,12 +70,13 @@ namespace OverPeak.Sandbox
                     }
                     ways.Add(w);
                 }
-                if(nearest==float.MaxValue)return false;
-                root=new GameObject("OpenStreetMap City").transform;
+                if(nearest==float.MaxValue)yield break;
+                root=new GameObject("OpenStreetMap City").transform;mapBuildRoot=root;
                 var roadMat=Mat(new Color(.15f,.16f,.18f));var groundMat=Mat(new Color(.38f,.4f,.36f));var buildingMat=Mat(new Color(.53f,.56f,.6f));
-                float extent=80;int buildings=0;
+                float extent=80;int buildings=0;int processed=0,segments=0;
                 foreach(var w in ways)
                 {
+                    if(++processed%24==0){Stage("Building city "+processed+" / "+ways.Count);yield return null;}
                     for(int i=0;i<w.points.Count;i++)w.points[i]-=origin;
                     bool building=w.tags.ContainsKey("building")&&w.tags["building"]!="no";
                     if(building)
@@ -91,6 +93,7 @@ namespace OverPeak.Sandbox
                         if(w.tags.TryGetValue("highway",out var kind)){if(kind=="footway"||kind=="path"||kind=="steps")width=2;else if(kind=="primary"||kind=="secondary"||kind=="trunk")width=11;}
                         for(int i=1;i<w.points.Count;i++)
                         {
+                            if(++segments%64==0)yield return null;
                             var a=w.points[i-1];var b=w.points[i];float length=Vector3.Distance(a,b);if(length<.2f)continue;
                             var obj=Shape("Mapped street",PrimitiveType.Cube,(a+b)/2+Vector3.up*.025f,new Vector3(width,.05f,length+.15f),roadMat,root,false);
                             obj.transform.rotation=Quaternion.LookRotation(b-a);
@@ -105,9 +108,8 @@ namespace OverPeak.Sandbox
                 Shape("Map ground",PrimitiveType.Cube,new Vector3(0,-.5f,0),new Vector3(mapExtent*2,1,mapExtent*2),groundMat,root);
                 RenderSettings.ambientLight=new Color(.55f,.58f,.65f);RenderSettings.fog=true;RenderSettings.fogMode=FogMode.Linear;RenderSettings.fogColor=new Color(.55f,.67f,.78f);RenderSettings.fogStartDistance=140;RenderSettings.fogEndDistance=380;
                 var sun=new GameObject("Sun").AddComponent<Light>();sun.transform.SetParent(root);sun.type=LightType.Directional;sun.intensity=1.25f;sun.transform.rotation=Quaternion.Euler(48,-35,0);
-                hasRealMap=true;Physics.SyncTransforms();Debug.Log("OSM imported: "+buildings+" buildings. © OpenStreetMap contributors, ODbL");return true;
+                Physics.SyncTransforms();hasRealMap=true;Debug.Log("OSM imported: "+buildings+" buildings. © OpenStreetMap contributors, ODbL");yield break;
             }
-            catch(Exception ex){if(root!=null){root.gameObject.SetActive(false);Destroy(root.gameObject);}roadSpawns.Clear();Debug.LogWarning("OSM fallback: "+ex.Message);return false;}
         }
         private static float Cross(Vector3 a,Vector3 b,Vector3 c)=>(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x);
         private static bool InTriangle(Vector3 p,Vector3 a,Vector3 b,Vector3 c)=>Cross(a,b,p)>=-0.0001f&&Cross(b,c,p)>=-0.0001f&&Cross(c,a,p)>=-0.0001f;

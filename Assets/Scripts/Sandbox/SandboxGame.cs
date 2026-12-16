@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
@@ -32,17 +33,92 @@ namespace OverPeak.Sandbox
         [Serializable] private class SaveData { public int version = 1, wave = 1, score, costume; public float x, y = 2, z, health = 100; }
         private class Enemy { public GameObject obj; public CharacterController motor; public float hp = 60, hitTimer; }
         private const string SaveKey = "overpeak.sandbox.v1";
-        private void Start()
+        private bool startupReady, startupFailed;
+        private string startupStage="Starting game...";
+        private string startupError="";
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void EnsureGame()
         {
-            Application.targetFrameRate = 60;
-            QualitySettings.vSyncCount = 0;
-            health = maxHealth;
-            if(!TryBuildRealMap()) BuildCity(); BuildHero(); BuildCamera(); BuildUI(); InitExpansion(); Load(); SpawnWave(); RestoreExpansion(); RefreshHud();
+            if(FindFirstObjectByType<SandboxGame>()==null)
+                new GameObject("Sandbox Game (recovery)").AddComponent<SandboxGame>();
+        }
+        private void Awake()
+        {
+            Application.targetFrameRate=30;
+            QualitySettings.vSyncCount=0;
+            var cam=Camera.main;
+            if(cam==null){cam=new GameObject("Orbit Camera").AddComponent<Camera>();cam.tag="MainCamera";}
+            cam.clearFlags=CameraClearFlags.SolidColor;
+            cam.backgroundColor=new Color(.07f,.12f,.20f);
+            cameraRig=cam.transform;
+            Debug.Log("PeakStartup: Awake; graphics="+SystemInfo.graphicsDeviceType);
+        }
+        private IEnumerator Start()
+        {
+            health=maxHealth;
+            Stage("Preparing city...");
+            yield return null;
+            yield return null;
+            var map=BuildRealMapSteps();
+            bool mapOk=true;
+            while(true)
+            {
+                bool more=false;
+                try{more=map.MoveNext();}
+                catch(Exception ex){mapOk=false;Debug.LogException(ex);break;}
+                if(!more)break;
+                yield return map.Current;
+            }
+            if(!mapOk||!hasRealMap)
+            {
+                if(mapBuildRoot!=null){mapBuildRoot.gameObject.SetActive(false);Destroy(mapBuildRoot.gameObject);}
+                hasRealMap=false;roadSpawns.Clear();
+                Stage("Preparing fallback city...");
+                yield return null;
+                if(!RunStage("Build fallback city",BuildCity))yield break;
+            }
+            Stage("Loading hero...");
+            yield return null;
+            if(!RunStage("Load hero",BuildHero))yield break;
+            if(!RunStage("Set up camera",BuildCamera))yield break;
+            Stage("Loading controls...");
+            yield return null;
+            if(!RunStage("Set up controls",BuildUI))yield break;
+            Stage("Preparing gameplay...");
+            yield return null;
+            if(!RunStage("Set up gameplay",InitExpansion))yield break;
+            if(!RunStage("Restore save",Load))yield break;
+            if(!RunStage("Spawn enemies",SpawnWave))yield break;
+            if(!RunStage("Restore missions",RestoreExpansion))yield break;
+            startupReady=true;
+            RefreshHud();
+            Debug.Log("PeakStartup: READY");
+        }
+        private void Stage(string value){startupStage=value;Debug.Log("PeakStartup: "+value);}
+        private bool RunStage(string name,Action action)
+        {
+            try{action();return true;}
+            catch(Exception ex){startupFailed=true;startupStage=name+" failed";startupError=ex.GetType().Name+": "+ex.Message;Debug.LogException(ex);return false;}
+        }
+        private void OnGUI()
+        {
+            if(startupReady)return;
+            var previous=GUI.color;
+            GUI.color=new Color(.06f,.10f,.17f,.98f);
+            GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture);
+            GUI.color=Color.white;
+            var style=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,wordWrap=true,fontSize=Mathf.Clamp(Screen.height/22,18,42)};
+            GUI.Label(new Rect(Screen.width*.07f,Screen.height*.25f,Screen.width*.86f,Screen.height*.22f),"PEAK SANDBOX",style);
+            style.fontSize=Mathf.Clamp(Screen.height/33,15,28);
+            GUI.Label(new Rect(Screen.width*.08f,Screen.height*.49f,Screen.width*.84f,Screen.height*.30f),startupStage+(startupFailed?"\n"+startupError:""),style);
+            GUI.color=previous;
         }
         private Material Mat(Color color)
         {
             var shader = Shader.Find("Universal Render Pipeline/Lit");
             if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline == null || shader == null) shader = Shader.Find("Standard");
+            if(shader==null)shader=Shader.Find("Sprites/Default");
+            if(shader==null)throw new InvalidOperationException("Required runtime shader missing");
             var m = new Material(shader); m.color = color; return m;
         }
         private GameObject Shape(string label, PrimitiveType type, Vector3 position, Vector3 scale, Material material, Transform parent = null, bool solid = true)
@@ -95,9 +171,9 @@ namespace OverPeak.Sandbox
         }
         private void BuildCamera()
         {
-            var cam = new GameObject("Orbit Camera").AddComponent<Camera>(); cam.tag="MainCamera"; cam.nearClipPlane=.1f; cam.farClipPlane=300;
+            var cam = cameraRig!=null ? cameraRig.GetComponent<Camera>() : new GameObject("Orbit Camera").AddComponent<Camera>(); cam.tag="MainCamera"; cam.nearClipPlane=.1f; cam.farClipPlane=300;
             cam.clearFlags=CameraClearFlags.SolidColor; cam.backgroundColor=RenderSettings.fogColor;
-            cam.gameObject.AddComponent<AudioListener>(); cameraRig=cam.transform;
+            if(cam.GetComponent<AudioListener>()==null)cam.gameObject.AddComponent<AudioListener>(); cameraRig=cam.transform;
             cameraRig.position=hero.position+new Vector3(0,3,-6);
         }
         private RectTransform Panel(string name, Vector2 anchor, Vector2 size, Vector2 offset, Color color)
@@ -193,7 +269,7 @@ namespace OverPeak.Sandbox
         }
         private void Update()
         {
-            if(hero==null)return;
+            if(!startupReady||hero==null)return;
             var k=Keyboard.current;
             if(k!=null&&k.escapeKey.wasPressedThisFrame)TogglePause();
             if(paused)return;
@@ -234,7 +310,7 @@ namespace OverPeak.Sandbox
         }
         private void LateUpdate()
         {
-            if(hero==null)return;
+            if(!startupReady||hero==null)return;
             var rotation=Quaternion.Euler(pitch,yaw,0);var focus=hero.position+Vector3.up*1.5f;var dir=-(rotation*Vector3.forward);float distance=flying?9:5.5f;
             if(Physics.SphereCast(focus,.18f,dir,out var hit,distance)&&hit.collider.gameObject!=hero.gameObject)distance=Mathf.Max(.5f,hit.distance-.2f);
             cameraRig.position=Vector3.Lerp(cameraRig.position,focus+dir*distance,1-Mathf.Exp(-16*Time.deltaTime));cameraRig.rotation=rotation;

@@ -15,6 +15,8 @@ namespace OverPeak.EditorTools
             PrepareProject();
             Directory.CreateDirectory("Assets/Scenes");
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var camera=new GameObject("Startup Camera").AddComponent<Camera>();
+            camera.tag="MainCamera";camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=new Color(.07f,.12f,.20f);
             new GameObject("Sandbox Game").AddComponent<SandboxGame>();
             if (!EditorSceneManager.SaveScene(scene, ScenePath)) throw new System.Exception("Could not save sandbox scene");
             EditorBuildSettings.scenes = new[]{new EditorBuildSettingsScene(ScenePath,true)};
@@ -44,7 +46,7 @@ namespace OverPeak.EditorTools
         {
             PrepareProject();
             GeneratedHumanoidSetup.Prepare();
-            if (!File.Exists(ScenePath)) CreateScene();
+            CreateScene();
             PlayerSettings.companyName="G41US";
             PlayerSettings.productName="Peak Sandbox";
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android,"com.g41us.peaksandbox");
@@ -53,6 +55,10 @@ namespace OverPeak.EditorTools
             PlayerSettings.Android.targetSdkVersion=(AndroidSdkVersions)34;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android,false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,new[]{UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3});
+            PlayerSettings.bundleVersion="0.1.1";
+            PlayerSettings.Android.bundleVersionCode=2;
             EditorUserBuildSettings.buildAppBundle=false;
             Directory.CreateDirectory("Build/Android");
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{ScenePath},locationPathName="Build/Android/PeakSandbox.apk",target=BuildTarget.Android,options=BuildOptions.None});
