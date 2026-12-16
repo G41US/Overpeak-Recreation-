@@ -30,18 +30,25 @@ namespace OverPeak.EditorTools
             importer.avatarSetup=ModelImporterAvatarSetup.CreateFromThisModel;
             importer.importAnimation=true;
             importer.SaveAndReimport();
+            Debug.Log("Animation import (humanoid) "+role+": "+importer.defaultClipAnimations.Length+" takes.");
+            if(importer.defaultClipAnimations.Length==0)
+            {
+                importer.animationType=ModelImporterAnimationType.Generic;
+                importer.SaveAndReimport();
+                Debug.Log("Animation import (generic) "+role+": "+importer.defaultClipAnimations.Length+" takes.");
+            }
             var takes=importer.defaultClipAnimations;
             if(takes.Length>0){foreach(var take in takes){string n=take.name.ToLowerInvariant();take.loopTime=n.Contains("idle")||n.Contains("walk")||n.Contains("run")||n.Contains("skydive");take.lockRootRotation=true;take.lockRootHeightY=true;take.lockRootPositionXZ=true;}importer.clipAnimations=takes;importer.SaveAndReimport();}
             var clips=AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>().Where(c=>!c.name.StartsWith("__preview__")).ToArray();
-            if(clips.Length==0)throw new Exception("No imported animation clips: "+path);
+            if(clips.Length==0)throw new Exception("No imported animation clips after Blender FBX conversion: "+path);
             var model=AssetDatabase.LoadAssetAtPath<GameObject>(path);
             if(model==null)throw new Exception("Model import failed: "+path);
             var obj=UnityEngine.Object.Instantiate(model);
             try
             {
                 var animator=obj.GetComponentInChildren<Animator>();
-                if(animator==null||animator.avatar==null||!animator.avatar.isValid||!animator.avatar.isHuman)
-                    throw new Exception("Invalid humanoid avatar: "+path);
+                if(animator==null||animator.avatar==null||!animator.avatar.isValid)
+                    throw new Exception("Invalid animation avatar: "+path);
                 string controllerPath=Root+"/"+role+".controller";
                 var controller=AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
                 if(controller==null)

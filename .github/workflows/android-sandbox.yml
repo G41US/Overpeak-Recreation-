@@ -19,6 +19,10 @@ jobs:
           node-version: '22'
       - name: Prepare real map and rigged assets
         run: python3 Tools/prepare_real_assets.py all
+      - name: Install Blender for Unity-compatible animation export
+        run: sudo apt-get update && sudo apt-get install -y blender
+      - name: Normalize rigged FBX files
+        run: python3 Tools/normalize_fbx.py
       - name: Upload generated assets
         uses: actions/upload-artifact@v4
         with:

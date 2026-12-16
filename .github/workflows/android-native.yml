@@ -16,6 +16,8 @@ jobs:
           node-version: '22'
       - name: Generate assets
         run: python Tools/prepare_real_assets.py all
+      - name: Normalize FBX files (Blender must be on PATH)
+        run: python Tools/normalize_fbx.py
       - name: Build using installed Unity
         shell: pwsh
         run: |
