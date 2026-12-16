@@ -10,7 +10,7 @@ using OverPeak.Input;
 namespace OverPeak.Sandbox
 {
     // Original, editable implementation. Procedural assets are placeholders.
-    public sealed class SandboxGame : MonoBehaviour
+    public sealed partial class SandboxGame : MonoBehaviour
     {
         [Header("Movement")] public float walkSpeed = 7, flightSpeed = 28, jumpHeight = 2, gravity = 24;
         [Header("Combat")] public float punchRange = 3.5f, beamRange = 55, maxHealth = 100;
@@ -37,7 +37,7 @@ namespace OverPeak.Sandbox
             Application.targetFrameRate = 60;
             QualitySettings.vSyncCount = 0;
             health = maxHealth;
-            BuildCity(); BuildHero(); BuildCamera(); BuildUI(); Load(); SpawnWave(); RefreshHud();
+            BuildCity(); BuildHero(); BuildCamera(); BuildUI(); InitExpansion(); Load(); SpawnWave(); RestoreExpansion(); RefreshHud();
         }
         private Material Mat(Color color)
         {
@@ -68,9 +68,10 @@ namespace OverPeak.Sandbox
                 if (x == 0 && z == 0) continue;
                 float px=x*24,pz=z*24,h=8+rng.Next(5,42);
                 Shape("Block",PrimitiveType.Cube,new Vector3(px,.12f,pz),new Vector3(18,.24f,18),concrete,root);
-                if(rng.Next(7)==0) { Shape("Park",PrimitiveType.Cube,new Vector3(px,.35f,pz),new Vector3(15,.3f,15),green,root); continue; }
+                if(rng.Next(7)==0) { Shape("Park",PrimitiveType.Cube,new Vector3(px,.35f,pz),new Vector3(15,.3f,15),green,root); DetailPark(root,px,pz); continue; }
                 Shape("Tower",PrimitiveType.Cube,new Vector3(px,h/2+.25f,pz),new Vector3(13,h,13),glass,root);
                 Shape("Roof",PrimitiveType.Cube,new Vector3(px,h+.45f,pz),new Vector3(14,.4f,14),roof,root);
+                DetailTower(root, px, pz, h, x, z);
             }
             for(int i=-cityRadius;i<=cityRadius;i++)
             {
@@ -88,14 +89,7 @@ namespace OverPeak.Sandbox
             motor = hero.gameObject.AddComponent<CharacterController>(); motor.height=2; motor.radius=.38f; motor.center=Vector3.up;
             input = hero.gameObject.AddComponent<PlayerInputReader>();
             suitMat = Mat(Suits[0]); capeMat = Mat(Color.red); var skin = Mat(new Color(.7f,.48f,.34f)); var dark = Mat(new Color(.09f,.1f,.15f));
-            suit = Shape("Torso",PrimitiveType.Capsule,new Vector3(0,1.28f,0),new Vector3(.7f,.45f,.42f),suitMat,hero,false).transform;
-            Shape("Head",PrimitiveType.Sphere,new Vector3(0,1.9f,0),Vector3.one*.43f,skin,hero,false);
-            Shape("Mask",PrimitiveType.Cube,new Vector3(0,1.94f,.17f),new Vector3(.38f,.12f,.1f),dark,hero,false);
-            leftArm=Shape("Left arm",PrimitiveType.Capsule,new Vector3(-.46f,1.27f,0),new Vector3(.21f,.4f,.21f),suitMat,hero,false).transform;
-            rightArm=Shape("Right arm",PrimitiveType.Capsule,new Vector3(.46f,1.27f,0),new Vector3(.21f,.4f,.21f),suitMat,hero,false).transform;
-            leftLeg=Shape("Left leg",PrimitiveType.Capsule,new Vector3(-.2f,.48f,0),new Vector3(.27f,.46f,.27f),suitMat,hero,false).transform;
-            rightLeg=Shape("Right leg",PrimitiveType.Capsule,new Vector3(.2f,.48f,0),new Vector3(.27f,.46f,.27f),suitMat,hero,false).transform;
-            cape=Shape("Cape",PrimitiveType.Cube,new Vector3(0,1,-.26f),new Vector3(.7f,1.25f,.06f),capeMat,hero,false).transform;
+            BuildDetailedHero(skin,dark);
             enemyMat=Mat(new Color(.78f,.19f,.1f));
         }
         private void BuildCamera()
@@ -147,16 +141,18 @@ namespace OverPeak.Sandbox
             Button("PUNCH",Vector2.right,new Vector2(-65,185),()=>Attack(false));
             Button("BEAM",Vector2.right,new Vector2(-180,185),()=>Attack(true));
             hud=Label(Panel("HUD",new Vector2(.5f,1),new Vector2(660,58),new Vector2(0,-39),new Color(.03f,.07f,.12f,.8f)),"",24);
-            notice=Label(Panel("Mission",new Vector2(.5f,1),new Vector2(560,48),new Vector2(0,-96),new Color(.03f,.07f,.12f,.65f)),"",20);
+            notice=Label(Panel("Mission",new Vector2(.5f,1),new Vector2(700,76),new Vector2(0,-96),new Color(.03f,.07f,.12f,.65f)),"",20);
             Button("SUIT",Vector2.up,new Vector2(62,-42),NextCostume);
             Button("SAVE",Vector2.up,new Vector2(177,-42),Save);
             Button("PAUSE",Vector2.one,new Vector2(-62,-42),TogglePause);
+            Button("SOUND",Vector2.one,new Vector2(-177,-42),ToggleAudio);
+            Button("DAY/NIGHT",Vector2.up,new Vector2(292,-42),ToggleTime);
         }
         private void ResetTouch(){touchMove=Vector2.zero; if(knob!=null)knob.anchoredPosition=Vector2.zero;}
-        private void ToggleFlight(){if(paused)return; flying=!flying;vertical=0;flightLabel.text=flying?"LAND":"FLY";}
+        private void ToggleFlight(){if(paused)return; flying=!flying;vertical=0;flightLabel.text=flying?"LAND":"FLY"; PlaySound(flying?launchSound:landSound);}
         private void TogglePause(){paused=!paused;ResetTouch();ascend=descend=sprint=false;touchLook=Vector2.zero;RefreshHud();}
         private void NextCostume(){costume=(costume+1)%Suits.Length;ApplyCostume();Save();}
-        private void ApplyCostume(){suitMat.color=Suits[costume];capeMat.color=costume==1?Color.gray:Color.red;cape.gameObject.SetActive(costume!=2);}
+        private void ApplyCostume(){suitMat.color=Suits[costume];capeMat.color=costume==1?Color.gray:Color.red;cape.gameObject.SetActive(costume!=2); ApplyOutfitDetails();}
         private void SpawnWave()
         {
             int count=Mathf.Min(3+wave,12);
@@ -167,14 +163,14 @@ namespace OverPeak.Sandbox
                 var pos=direction*9+new Vector3(0,.2f,0);
                 var obj=new GameObject("Hostile "+i);obj.transform.position=pos;
                 var cc=obj.AddComponent<CharacterController>();cc.height=1.8f;cc.radius=.35f;cc.center=Vector3.up*.9f;
-                Shape("Body",PrimitiveType.Capsule,Vector3.up*.9f,new Vector3(.65f,.8f,.65f),enemyMat,obj.transform,false);
+                BuildEnemyVisual(obj.transform,i);
                 enemies.Add(new Enemy{obj=obj,motor=cc,hp=60+Mathf.Min(wave,20)*5});
             }
         }
         private void Attack(bool beam)
         {
             if(paused||cooldown>0||health<=0)return;
-            cooldown=beam ? .9f : .38f; attackAnim=.25f;
+            cooldown=beam ? .9f : .38f; attackAnim=.25f; PlaySound(beam?beamSound:punchSound);
             Enemy best=null;float bestDistance=beam?beamRange:punchRange;
             Vector3 origin=hero.position+Vector3.up;Vector3 forward=beam?cameraRig.forward:hero.forward;
             foreach(var e in enemies)
@@ -190,8 +186,8 @@ namespace OverPeak.Sandbox
                 var obj=new GameObject("Energy flash");var line=obj.AddComponent<LineRenderer>();line.positionCount=2;line.SetPosition(0,origin);line.SetPosition(1,end);
                 line.startWidth=.16f;line.endWidth=.05f;line.material=new Material(Shader.Find("Sprites/Default"));line.startColor=Color.cyan;line.endColor=Color.white;effects.Add(obj);Destroy(line.material,.2f);Destroy(obj,.15f);
             }
-            if(best==null)return;
-            best.hp-=beam?55:35;if(best.hp<=0){Destroy(best.obj);enemies.Remove(best);score+=100;}
+            if(best==null){TryBreakProp(origin,forward,beam?beamRange:punchRange);return;}
+            best.hp-=beam?55:35;if(best.hp<=0){Destroy(best.obj);enemies.Remove(best);score+=100;PlaySound(rewardSound);}
         }
         private void Update()
         {
@@ -205,6 +201,8 @@ namespace OverPeak.Sandbox
                 if(k.qKey.wasPressedThisFrame)Attack(false);
                 if(k.eKey.wasPressedThisFrame)Attack(true);
                 if(k.cKey.wasPressedThisFrame)NextCostume();
+                if(k.mKey.wasPressedThisFrame)ToggleAudio();
+                if(k.hKey.wasPressedThisFrame)ToggleTime();
             }
             float dt=Time.deltaTime;cooldown=Mathf.Max(0,cooldown-dt);
             var look=input.Look+touchLook;touchLook=Vector2.zero;yaw+=look.x*.13f;pitch=Mathf.Clamp(pitch-look.y*.13f,-40,75);
@@ -214,7 +212,7 @@ namespace OverPeak.Sandbox
             if(motion.sqrMagnitude>.002f)hero.rotation=Quaternion.Slerp(hero.rotation,Quaternion.LookRotation(motion),dt*13);
             bool jump=input.ConsumeJump();
             if(flying) vertical=((ascend||(k!=null&&k.spaceKey.isPressed)?1:0)-(descend||(k!=null&&k.leftCtrlKey.isPressed)?1:0))*flightSpeed*.6f;
-            else{if(motor.isGrounded){vertical=-2;if(jump)vertical=Mathf.Sqrt(2*gravity*jumpHeight);}vertical-=gravity*dt;}
+            else{if(motor.isGrounded){vertical=-2;if(jump){vertical=Mathf.Sqrt(2*gravity*jumpHeight);PlaySound(launchSound);}}vertical-=gravity*dt;}
             motor.Move((motion*(flying?flightSpeed:walkSpeed)*(boost?1.75f:1)+Vector3.up*vertical)*dt);
             if(hero.position.y < -12 || hero.position.y > 180 || Mathf.Abs(hero.position.x)>cityRadius*24+20 || Mathf.Abs(hero.position.z)>cityRadius*24+20)Teleport(new Vector3(0,2,0));
             gait+=dt*axes.magnitude*10;float swing=Mathf.Sin(gait)*axes.magnitude*35;attackAnim=Mathf.Max(0,attackAnim-dt);
@@ -229,7 +227,7 @@ namespace OverPeak.Sandbox
             if(health<=0){health=maxHealth;flying=false;vertical=0;flightLabel.text="FLY";Teleport(new Vector3(0,2,0));}
             if(enemies.Count==0){wave++;health=maxHealth;SpawnWave();Save();}
             timeSinceSave+=dt;if(timeSinceSave>30){timeSinceSave=0;Save();}
-            effects.RemoveAll(o=>o==null);RefreshHud();
+            UpdateExpansion(dt,axes.magnitude,boost); effects.RemoveAll(o=>o==null);RefreshHud();
         }
         private void LateUpdate()
         {
@@ -238,9 +236,9 @@ namespace OverPeak.Sandbox
             if(Physics.SphereCast(focus,.18f,dir,out var hit,distance)&&hit.collider.gameObject!=hero.gameObject)distance=Mathf.Max(.5f,hit.distance-.2f);
             cameraRig.position=Vector3.Lerp(cameraRig.position,focus+dir*distance,1-Mathf.Exp(-16*Time.deltaTime));cameraRig.rotation=rotation;
         }
-        private void RefreshHud(){if(hud==null)return;hud.text=$"HP {Mathf.CeilToInt(health)}   |   SCORE {score}   |   WAVE {wave}";notice.text=paused?"PAUSED — tap PAUSE to resume":$"Defeat the hostiles at the central plaza: {enemies.Count} remaining";}
+        private void RefreshHud(){if(hud==null)return;hud.text=$"HP {Mathf.CeilToInt(health)}   |   SCORE {score}   |   WAVE {wave}";notice.text=paused?"PAUSED — tap PAUSE to resume":$"Defeat the hostiles at the central plaza: {enemies.Count} remaining"+MissionStatus();}
         private void Teleport(Vector3 p){motor.enabled=false;hero.position=p;motor.enabled=true;vertical=0;}
-        private void Save(){if(hero==null)return;var p=hero.position;PlayerPrefs.SetString(SaveKey,JsonUtility.ToJson(new SaveData{wave=wave,score=score,costume=costume,x=p.x,y=p.y,z=p.z,health=health}));PlayerPrefs.Save();}
+        private void Save(){if(hero==null)return;var p=hero.position;PlayerPrefs.SetString(SaveKey,JsonUtility.ToJson(new SaveData{wave=wave,score=score,costume=costume,x=p.x,y=p.y,z=p.z,health=health}));SaveExpansion();PlayerPrefs.Save();}
         private void Load()
         {
             if(!PlayerPrefs.HasKey(SaveKey))return;
