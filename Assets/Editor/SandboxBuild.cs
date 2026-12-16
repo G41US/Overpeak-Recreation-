@@ -26,7 +26,16 @@ namespace OverPeak.EditorTools
         {
             // Retain dynamically selected shaders in Android player builds.
             Directory.CreateDirectory("Assets/Resources/SandboxShaders");
+            Directory.CreateDirectory("Assets/Resources/SandboxPrimitives");
             AssetDatabase.Refresh();
+            foreach(PrimitiveType type in System.Enum.GetValues(typeof(PrimitiveType)))
+            {
+                string path="Assets/Resources/SandboxPrimitives/"+type+".asset";
+                if(AssetDatabase.LoadAssetAtPath<Mesh>(path)!=null)continue;
+                var primitive=GameObject.CreatePrimitive(type);
+                try{var mesh=Object.Instantiate(primitive.GetComponent<MeshFilter>().sharedMesh);mesh.name=type.ToString();AssetDatabase.CreateAsset(mesh,path);}
+                finally{Object.DestroyImmediate(primitive);}
+            }
             string[] shaderNames = {"Standard","Sprites/Default","Universal Render Pipeline/Lit"};
             for (int i=0;i<shaderNames.Length;i++)
             {
@@ -57,8 +66,9 @@ namespace OverPeak.EditorTools
             PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android,false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,new[]{UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3});
-            PlayerSettings.bundleVersion="0.1.1";
-            PlayerSettings.Android.bundleVersionCode=2;
+            PlayerSettings.bundleVersion="0.1.2";
+            PlayerSettings.Android.bundleVersionCode=3;
+            PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.Android,ManagedStrippingLevel.Minimal);
             EditorUserBuildSettings.buildAppBundle=false;
             Directory.CreateDirectory("Build/Android");
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{ScenePath},locationPathName="Build/Android/PeakSandbox.apk",target=BuildTarget.Android,options=BuildOptions.None});

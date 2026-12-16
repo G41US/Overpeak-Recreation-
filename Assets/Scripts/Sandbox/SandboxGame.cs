@@ -35,7 +35,7 @@ namespace OverPeak.Sandbox
         private const string SaveKey = "overpeak.sandbox.v1";
         private bool startupReady, startupFailed;
         private string startupStage="Starting game...";
-        private string startupError="";
+        private string startupError="", mapStartupError="";
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void EnsureGame()
         {
@@ -65,7 +65,7 @@ namespace OverPeak.Sandbox
             {
                 bool more=false;
                 try{more=map.MoveNext();}
-                catch(Exception ex){mapOk=false;Debug.LogException(ex);break;}
+                catch(Exception ex){mapOk=false;mapStartupError=ex.ToString();Debug.LogException(ex);break;}
                 if(!more)break;
                 yield return map.Current;
             }
@@ -98,7 +98,7 @@ namespace OverPeak.Sandbox
         private bool RunStage(string name,Action action)
         {
             try{action();return true;}
-            catch(Exception ex){startupFailed=true;startupStage=name+" failed";startupError=ex.GetType().Name+": "+ex.Message;Debug.LogException(ex);return false;}
+            catch(Exception ex){startupFailed=true;startupStage=name+" failed";startupError=ex.ToString()+(string.IsNullOrEmpty(mapStartupError)?"":"\nMap: "+mapStartupError);Debug.LogException(ex);return false;}
         }
         private void OnGUI()
         {
@@ -123,11 +123,14 @@ namespace OverPeak.Sandbox
         }
         private GameObject Shape(string label, PrimitiveType type, Vector3 position, Vector3 scale, Material material, Transform parent = null, bool solid = true)
         {
-            var obj = GameObject.CreatePrimitive(type); obj.name = label;
+            var obj = new GameObject(label,typeof(MeshFilter),typeof(MeshRenderer));
+            var mesh=Resources.Load<Mesh>("SandboxPrimitives/"+type);
+            if(mesh==null)throw new InvalidOperationException("Missing baked primitive mesh: "+type);
+            obj.GetComponent<MeshFilter>().sharedMesh=mesh;
+            if(solid){if(type==PrimitiveType.Sphere)obj.AddComponent<SphereCollider>();else if(type==PrimitiveType.Capsule||type==PrimitiveType.Cylinder)obj.AddComponent<CapsuleCollider>();else obj.AddComponent<BoxCollider>();}
             if (parent != null) obj.transform.SetParent(parent, false);
             obj.transform.localPosition = position; obj.transform.localScale = scale;
-            obj.GetComponent<Renderer>().sharedMaterial = material;
-            if (!solid) { var c = obj.GetComponent<Collider>(); c.enabled = false; Destroy(c); }
+            obj.GetComponent<MeshRenderer>().sharedMaterial = material;
             return obj;
         }
         private void BuildCity()
