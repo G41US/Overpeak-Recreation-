@@ -12,6 +12,7 @@ namespace OverPeak.EditorTools
         [MenuItem("OverPeak/Create Playable Sandbox")]
         public static void CreateScene()
         {
+            PrepareProject();
             Directory.CreateDirectory("Assets/Scenes");
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             new GameObject("Sandbox Game").AddComponent<SandboxGame>();
@@ -19,9 +20,32 @@ namespace OverPeak.EditorTools
             EditorBuildSettings.scenes = new[]{new EditorBuildSettingsScene(ScenePath,true)};
             AssetDatabase.SaveAssets();
         }
+        private static void PrepareProject()
+        {
+            // Retain dynamically selected shaders in Android player builds.
+            Directory.CreateDirectory("Assets/Resources/SandboxShaders");
+            AssetDatabase.Refresh();
+            string[] shaderNames = {"Standard","Sprites/Default","Universal Render Pipeline/Lit"};
+            for (int i=0;i<shaderNames.Length;i++)
+            {
+                string path = "Assets/Resources/SandboxShaders/Shader"+i+".mat";
+                var shader = Shader.Find(shaderNames[i]);
+                if(shader!=null && AssetDatabase.LoadAssetAtPath<Material>(path)==null)
+                    AssetDatabase.CreateAsset(new Material(shader),path);
+            }
+            var settings=AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
+            if(settings.Length>0)
+            {
+                var so=new SerializedObject(settings[0]);
+                var handler=so.FindProperty("activeInputHandler");
+                if(handler!=null && handler.intValue==0){handler.intValue=2;so.ApplyModifiedPropertiesWithoutUndo();}
+            }
+            AssetDatabase.SaveAssets();
+        }
         [MenuItem("OverPeak/Build Android APK")]
         public static void BuildAndroid()
         {
+            PrepareProject();
             if (!File.Exists(ScenePath)) CreateScene();
             PlayerSettings.companyName="G41US";
             PlayerSettings.productName="Peak Sandbox";

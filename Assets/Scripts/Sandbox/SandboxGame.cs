@@ -174,13 +174,13 @@ namespace OverPeak.Sandbox
         private void Attack(bool beam)
         {
             if(paused||cooldown>0||health<=0)return;
-            cooldown=beam?.9f:.38f; attackAnim=.25f;
+            cooldown=beam ? .9f : .38f; attackAnim=.25f;
             Enemy best=null;float bestDistance=beam?beamRange:punchRange;
             Vector3 origin=hero.position+Vector3.up;Vector3 forward=beam?cameraRig.forward:hero.forward;
             foreach(var e in enemies)
             {
                 var delta=e.obj.transform.position+Vector3.up-origin;float d=delta.magnitude;
-                if(d>=bestDistance||Vector3.Dot(forward,delta.normalized)<(beam?.75f:-.15f))continue;
+                if(d>=bestDistance||Vector3.Dot(forward,delta.normalized)<(beam ? .75f : -.15f))continue;
                 if(Physics.Linecast(origin+hero.forward*.55f,e.obj.transform.position+Vector3.up,out var hit)&&hit.collider.gameObject!=e.obj)continue;
                 best=e;bestDistance=d;
             }

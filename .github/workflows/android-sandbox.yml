@@ -1,0 +1,35 @@
+name: Android sandbox build
+on:
+  workflow_dispatch:
+  push:
+    branches: [development/playable-sandbox]
+    paths: ['Assets/**','Packages/**','ProjectSettings/**','.github/workflows/android-sandbox.yml']
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Unity Android APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          unityVersion: 6000.0.32f1
+          targetPlatform: Android
+          buildMethod: OverPeak.EditorTools.SandboxBuild.BuildAndroid
+          buildsPath: Build
+          buildName: PeakSandbox
+          allowDirtyBuild: true
+      - name: Verify APK exists
+        run: test -s Build/Android/PeakSandbox.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PeakSandbox-Android
+          path: Build/Android/PeakSandbox.apk
+          if-no-files-found: error
