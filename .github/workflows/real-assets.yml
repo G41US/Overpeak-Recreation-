@@ -29,7 +29,9 @@ jobs:
         with:
           node-version: '22'
       - run: python3 Tools/prepare_real_assets.py models
-      - run: sudo apt-get update && sudo apt-get install -y blender
+      - run: sudo apt-get update && sudo apt-get install -y blender python3-numpy
+      - name: Verify Blender Python dependencies
+        run: /usr/bin/blender -b --python-exit-code 1 --python-expr "import numpy; print('Blender NumPy:', numpy.__version__)"
       - run: python3 Tools/normalize_fbx.py
       - uses: actions/upload-artifact@v4
         with:

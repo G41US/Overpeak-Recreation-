@@ -20,7 +20,9 @@ jobs:
       - name: Prepare real map and rigged assets
         run: python3 Tools/prepare_real_assets.py all
       - name: Install Blender for Unity-compatible animation export
-        run: sudo apt-get update && sudo apt-get install -y blender
+        run: sudo apt-get update && sudo apt-get install -y blender python3-numpy
+      - name: Verify Blender Python dependencies
+        run: /usr/bin/blender -b --python-exit-code 1 --python-expr "import numpy; print('Blender NumPy:', numpy.__version__)"
       - name: Normalize rigged FBX files
         run: python3 Tools/normalize_fbx.py
       - name: Upload generated assets
