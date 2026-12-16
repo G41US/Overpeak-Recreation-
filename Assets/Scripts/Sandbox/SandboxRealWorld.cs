@@ -72,7 +72,7 @@ namespace OverPeak.Sandbox
                 }
                 if(nearest==float.MaxValue)yield break;
                 root=new GameObject("OpenStreetMap City").transform;mapBuildRoot=root;
-                var roadMat=Mat(new Color(.15f,.16f,.18f));var groundMat=Mat(new Color(.38f,.4f,.36f));var buildingMat=Mat(new Color(.53f,.56f,.6f));
+                var roadMat=Surface(new Color(.24f,.26f,.28f),false);var groundMat=Surface(new Color(.43f,.44f,.40f),false);var buildingMat=Surface(new Color(.66f,.71f,.75f),true);
                 float extent=80;int buildings=0;int processed=0,segments=0;
                 foreach(var w in ways)
                 {
@@ -97,6 +97,7 @@ namespace OverPeak.Sandbox
                             var a=w.points[i-1];var b=w.points[i];float length=Vector3.Distance(a,b);if(length<.2f)continue;
                             var obj=Shape("Mapped street",PrimitiveType.Cube,(a+b)/2+Vector3.up*.025f,new Vector3(width,.05f,length+.15f),roadMat,root,false);
                             obj.transform.rotation=Quaternion.LookRotation(b-a);
+                            AddStreetDetails(root,a,b,width,segments);
                             int samples=Mathf.Clamp(Mathf.CeilToInt(length/8),1,100);
                             for(int j=0;j<=samples;j++)roadSpawns.Add(Vector3.Lerp(a,b,j/(float)samples));
                         }
@@ -140,9 +141,9 @@ namespace OverPeak.Sandbox
                 int j=(i+1)%n,k=verts.Count;verts.AddRange(new[]{p[i],p[j],p[j]+Vector3.up*h,p[i]+Vector3.up*h});
                 triangles.AddRange(new[]{k,k+1,k+2,k,k+2,k+3});
             }
-            var mesh=new Mesh{name="OSM building footprint"};mesh.SetVertices(verts);mesh.SetTriangles(triangles,0);mesh.RecalculateNormals();mesh.RecalculateBounds();
+            var mesh=new Mesh{name="OSM building footprint"};mesh.SetVertices(verts);var uv=new List<Vector2>();for(int k=0;k<n;k++)uv.Add(new Vector2(p[k].x/4,p[k].z/3));for(int k=0;k<n;k++){float u=Vector3.Distance(p[k],p[(k+1)%n])/4;uv.AddRange(new[]{Vector2.zero,new Vector2(u,0),new Vector2(u,h/3),new Vector2(0,h/3)});}mesh.SetUVs(0,uv);mesh.SetTriangles(triangles,0);mesh.RecalculateNormals();mesh.RecalculateBounds();
             var obj=new GameObject("Mapped building",typeof(MeshFilter),typeof(MeshRenderer),typeof(MeshCollider));obj.transform.SetParent(root,false);
-            obj.GetComponent<MeshFilter>().sharedMesh=mesh;obj.GetComponent<MeshRenderer>().sharedMaterial=mat;obj.GetComponent<MeshCollider>().sharedMesh=mesh;
+            obj.GetComponent<MeshFilter>().sharedMesh=mesh;obj.GetComponent<MeshRenderer>().sharedMaterial=mat;obj.GetComponent<MeshCollider>().sharedMesh=mesh;AddFacadeVariation(obj.GetComponent<MeshRenderer>(),p[0]);
             return true;
         }
         private Vector3 EnemySpawnPoint(Vector3 fallback,int index)
@@ -173,9 +174,9 @@ namespace OverPeak.Sandbox
             foreach(var a in obj.GetComponentsInChildren<Animator>(true))a.applyRootMotion=false;
             var rs=obj.GetComponentsInChildren<Renderer>();if(rs.Length==0){Destroy(obj);return null;}
             Bounds b=rs[0].bounds;foreach(var r in rs)b.Encapsulate(r.bounds);
-            if(b.size.y<.001f){Destroy(obj);return null;}
+            if(!float.IsFinite(b.size.y)||b.size.y<.001f){Destroy(obj);return null;}
             float factor=2f/b.size.y;obj.transform.localScale*=factor;
-            obj.transform.position+=owner.position-owner.up*((b.min.y-owner.position.y)*factor)-owner.position;
+            obj.transform.position-=owner.up*((b.min.y-owner.position.y)*factor);
             return obj;
         }
         private void LoadHumanVisual()

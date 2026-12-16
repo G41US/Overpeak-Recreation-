@@ -2,7 +2,7 @@ name: Android sandbox build
 on:
   workflow_dispatch:
   push:
-    branches: [development/playable-sandbox]
+    branches: [development/playable-sandbox, development/visual-overhaul]
     paths: ['Assets/**','Packages/**','ProjectSettings/**','.github/workflows/android-sandbox.yml']
 permissions:
   contents: read

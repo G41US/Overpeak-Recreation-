@@ -90,6 +90,7 @@ namespace OverPeak.Sandbox
             if(!RunStage("Restore save",Load))yield break;
             if(!RunStage("Spawn enemies",SpawnWave))yield break;
             if(!RunStage("Restore missions",RestoreExpansion))yield break;
+            if(!RunStage("Prepare visual polish",PrepareVisualPolish))yield break;
             startupReady=true;
             RefreshHud();
             Debug.Log("PeakStartup: READY");
@@ -136,7 +137,7 @@ namespace OverPeak.Sandbox
         private void BuildCity()
         {
             var root = new GameObject("Generated City").transform;
-            var road = Mat(new Color(.12f,.15f,.19f)); var concrete = Mat(new Color(.32f,.36f,.4f));
+            var road = Surface(new Color(.23f,.25f,.27f),false); var concrete = Mat(new Color(.32f,.36f,.4f));
             var glass = Mat(new Color(.16f,.29f,.42f)); var roof = Mat(new Color(.52f,.55f,.58f));
             var green = Mat(new Color(.15f,.35f,.21f)); var paint = Mat(new Color(.9f,.75f,.3f));
             float side = (cityRadius * 2 + 2) * 24;
@@ -194,6 +195,7 @@ namespace OverPeak.Sandbox
         private Text Button(string value,Vector2 anchor,Vector2 offset,Action action,Action release=null,Vector2? dimensions=null)
         {
             var p=Panel(value,anchor,dimensions??new Vector2(104,66),offset,new Color(.07f,.13f,.22f,.86f));
+            if(value=="FLY"||value=="PUNCH"||value=="BEAM"||value=="DOWN"||value=="BOOST"||value=="JUMP / UP"){p.GetComponent<Image>().sprite=RoundSprite();p.GetComponent<Image>().color=new Color(.08f,.17f,.24f,.8f);}
             if(release==null) p.gameObject.AddComponent<Button>().onClick.AddListener(()=>action());
             else { Hook(p,EventTriggerType.PointerDown,_=>action()); Hook(p,EventTriggerType.PointerUp,_=>release()); }
             return Label(p,value,20);
@@ -211,7 +213,7 @@ namespace OverPeak.Sandbox
             var look=Panel("Look surface",new Vector2(.75f,.5f),new Vector2(640,720),Vector2.zero,Color.clear);
             Hook(look,EventTriggerType.Drag,e=>{if(!paused) touchLook+=e.delta;});
             var joy=Panel("Move joystick",Vector2.zero,new Vector2(166,166),new Vector2(120,120),new Color(.13f,.2f,.3f,.5f));
-            knob=Panel("Stick",Vector2.zero,new Vector2(64,64),Vector2.zero,new Color(.75f,.85f,1,.85f));knob.SetParent(joy,false);knob.anchorMin=knob.anchorMax=new Vector2(.5f,.5f);knob.anchoredPosition=Vector2.zero;knob.GetComponent<Image>().raycastTarget=false;
+            knob=Panel("Stick",Vector2.zero,new Vector2(64,64),Vector2.zero,new Color(.75f,.85f,1,.85f));knob.SetParent(joy,false);knob.anchorMin=knob.anchorMax=new Vector2(.5f,.5f);knob.anchoredPosition=Vector2.zero;knob.GetComponent<Image>().raycastTarget=false;joy.GetComponent<Image>().sprite=RoundSprite();knob.GetComponent<Image>().sprite=RoundSprite();
             Action<PointerEventData> move=e=>{if(paused)return; if(RectTransformUtility.ScreenPointToLocalPointInRectangle(joy,e.position,e.pressEventCamera,out var local)){touchMove=Vector2.ClampMagnitude(local/70,1);knob.anchoredPosition=touchMove*50;}};
             Hook(joy,EventTriggerType.PointerDown,move);Hook(joy,EventTriggerType.Drag,move);Hook(joy,EventTriggerType.PointerUp,_=>ResetTouch());
             flightLabel=Button("FLY",Vector2.right,new Vector2(-65,105),ToggleFlight);
@@ -226,7 +228,7 @@ namespace OverPeak.Sandbox
             Button("SAVE",Vector2.up,new Vector2(177,-42),Save);
             Button("PAUSE",Vector2.one,new Vector2(-62,-42),TogglePause);
             Button("SOUND",Vector2.one,new Vector2(-177,-42),ToggleAudio);
-            Button("DAY/NIGHT",Vector2.up,new Vector2(292,-42),ToggleTime);
+            Button("TIME",Vector2.up,new Vector2(292,-42),ToggleTime);
             if(hasRealMap) Label(Panel("Map credit",new Vector2(.5f,0),new Vector2(460,28),new Vector2(0,18),new Color(0,0,0,.65f)),"© OpenStreetMap contributors — ODbL",15);
         }
         private void ResetTouch(){touchMove=Vector2.zero; if(knob!=null)knob.anchoredPosition=Vector2.zero;}
@@ -267,6 +269,7 @@ namespace OverPeak.Sandbox
                 var obj=new GameObject("Energy flash");var line=obj.AddComponent<LineRenderer>();line.positionCount=2;line.SetPosition(0,origin);line.SetPosition(1,end);
                 line.startWidth=.16f;line.endWidth=.05f;line.material=new Material(Shader.Find("Sprites/Default"));line.startColor=Color.cyan;line.endColor=Color.white;effects.Add(obj);Destroy(line.material,.2f);Destroy(obj,.15f);
             }
+            if(best!=null)ImpactFlash(best.obj.transform.position+Vector3.up,beam);
             if(best==null){TryBreakProp(origin,forward,beam?beamRange:punchRange);return;}
             best.hp-=beam?55:35;if(best.hp<=0){enemyAnimators.Remove(best.obj.GetInstanceID());Destroy(best.obj);enemies.Remove(best);score+=100;PlaySound(rewardSound);}
         }
@@ -276,6 +279,7 @@ namespace OverPeak.Sandbox
             var k=Keyboard.current;
             if(k!=null&&k.escapeKey.wasPressedThisFrame)TogglePause();
             if(paused)return;
+            TickVisualPolish();
             if(k!=null)
             {
                 if(k.fKey.wasPressedThisFrame)ToggleFlight();
@@ -314,9 +318,10 @@ namespace OverPeak.Sandbox
         private void LateUpdate()
         {
             if(!startupReady||hero==null)return;
-            var rotation=Quaternion.Euler(pitch,yaw,0);var focus=hero.position+Vector3.up*1.5f;var dir=-(rotation*Vector3.forward);float distance=flying?9:5.5f;
-            if(Physics.SphereCast(focus,.18f,dir,out var hit,distance)&&hit.collider.gameObject!=hero.gameObject)distance=Mathf.Max(.5f,hit.distance-.2f);
+            var rotation=Quaternion.Euler(pitch,yaw,0);var focus=hero.position+Vector3.up*1.5f;var dir=-(rotation*Vector3.forward);float distance=flying?8.5f:4.8f;
+            foreach(var hit in Physics.SphereCastAll(focus,.18f,dir,distance)){if(hit.collider.transform.IsChildOf(hero))continue;distance=Mathf.Min(distance,Mathf.Max(.65f,hit.distance-.2f));}
             cameraRig.position=Vector3.Lerp(cameraRig.position,focus+dir*distance,1-Mathf.Exp(-16*Time.deltaTime));cameraRig.rotation=rotation;
+            var cam=cameraRig.GetComponent<Camera>();cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,flying?76:62,Time.deltaTime*4);
         }
         private void RefreshHud(){if(hud==null)return;hud.text=$"HP {Mathf.CeilToInt(health)}   |   SCORE {score}   |   WAVE {wave}";notice.text=paused?"PAUSED — tap PAUSE to resume":$"Defeat the hostiles at the central plaza: {enemies.Count} remaining"+MissionStatus();}
         private void Teleport(Vector3 p){motor.enabled=false;hero.position=p;motor.enabled=true;vertical=0;}

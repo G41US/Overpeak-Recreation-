@@ -144,7 +144,7 @@ namespace OverPeak.Sandbox
             launchSound=Tone("Launch",.22f,100,520,.06f);landSound=Tone("Land",.18f,180,60,.1f);
             punchSound=Tone("Punch",.13f,150,45,.2f);beamSound=Tone("Beam",.4f,680,120,.04f);rewardSound=Tone("Reward",.45f,440,880,.01f);breakSound=Tone("Break",.3f,200,40,.3f);
             var crateMat=Mat(new Color(.62f,.39f,.17f));
-            for(int i=0;i<(hasRealMap?0:12);i++){float angle=i*Mathf.PI/6;var p=new Vector3(Mathf.Cos(angle)*7,.5f,Mathf.Sin(angle)*7);breakables.Add(Shape("Breakable supply crate",PrimitiveType.Cube,p,Vector3.one,crateMat));}
+            for(int i=0;i<12;i++){float angle=i*Mathf.PI/6;var p=EnemySpawnPoint(new Vector3(Mathf.Cos(angle)*7,0,Mathf.Sin(angle)*7),i)+Vector3.up*.5f;breakables.Add(Shape("Breakable supply crate",PrimitiveType.Cube,p,Vector3.one,crateMat));}
             var vehicleMat=Mat(new Color(.7f,.12f,.16f));
             for(int i=0;i<(hasRealMap?0:6);i++)
             {
