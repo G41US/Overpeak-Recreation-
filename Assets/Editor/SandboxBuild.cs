@@ -46,6 +46,7 @@ namespace OverPeak.EditorTools
         public static void BuildAndroid()
         {
             PrepareProject();
+            GeneratedHumanoidSetup.Prepare();
             if (!File.Exists(ScenePath)) CreateScene();
             PlayerSettings.companyName="G41US";
             PlayerSettings.productName="Peak Sandbox";

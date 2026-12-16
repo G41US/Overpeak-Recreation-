@@ -1,0 +1,36 @@
+name: Generate real-world game assets
+on:
+  workflow_dispatch:
+  push:
+    branches: [development/playable-sandbox]
+    paths: ['Tools/prepare_real_assets.py','.github/workflows/real-assets.yml']
+permissions:
+  contents: read
+jobs:
+  map:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 Tools/prepare_real_assets.py map
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Manhattan-OSM
+          path: Assets/Resources/RealWorld
+          if-no-files-found: error
+  characters:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python3 Tools/prepare_real_assets.py models
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rigged-Humanoid-Models
+          path: Assets/Resources/RealWorld
+          if-no-files-found: error

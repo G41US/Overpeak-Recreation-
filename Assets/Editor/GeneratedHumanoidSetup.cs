@@ -1,0 +1,79 @@
+using System;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+
+namespace OverPeak.EditorTools
+{
+    public static class GeneratedHumanoidSetup
+    {
+        private const string Root="Assets/Resources/RealWorld";
+        [MenuItem("OverPeak/Prepare Generated Humanoids")]
+        public static void Prepare()
+        {
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            foreach(string role in new[]{"Hero","Enemy"})
+            {
+                string path=Root+"/Generated/"+role+"/"+role+".fbx";
+                if(!File.Exists(path))continue;
+                Configure(path,role);
+            }
+            AssetDatabase.SaveAssets();
+        }
+        private static void Configure(string path,string role)
+        {
+            var importer=AssetImporter.GetAtPath(path) as ModelImporter;
+            if(importer==null)throw new Exception("FBX importer missing: "+path);
+            importer.animationType=ModelImporterAnimationType.Human;
+            importer.avatarSetup=ModelImporterAvatarSetup.CreateFromThisModel;
+            importer.importAnimation=true;
+            importer.SaveAndReimport();
+            var clips=AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>().Where(c=>!c.name.StartsWith("__preview__")).ToArray();
+            if(clips.Length==0)throw new Exception("No imported animation clips: "+path);
+            var model=AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if(model==null)throw new Exception("Model import failed: "+path);
+            var obj=UnityEngine.Object.Instantiate(model);
+            try
+            {
+                var animator=obj.GetComponentInChildren<Animator>();
+                if(animator==null||animator.avatar==null||!animator.avatar.isValid||!animator.avatar.isHuman)
+                    throw new Exception("Invalid humanoid avatar: "+path);
+                string controllerPath=Root+"/"+role+".controller";
+                var controller=AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
+                if(controller==null)
+                {
+                    controller=AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+                    controller.AddParameter("Speed",AnimatorControllerParameterType.Float);
+                    controller.AddParameter("Flying",AnimatorControllerParameterType.Bool);
+                    controller.AddParameter("Grounded",AnimatorControllerParameterType.Bool);
+                    controller.AddParameter("Attacking",AnimatorControllerParameterType.Bool);
+                    var sm=controller.layers[0].stateMachine;
+                    var idle=Find(clips,"idle")??clips[0];
+                    var walk=Find(clips,"walk")??idle;
+                    var run=Find(clips,"run")??walk;
+                    var blend=new BlendTree{name="Locomotion",blendType=BlendTreeType.Simple1D,blendParameter="Speed",useAutomaticThresholds=false};
+                    AssetDatabase.AddObjectToAsset(blend,controller);
+                    blend.AddChild(idle,0);blend.AddChild(walk,.7f);blend.AddChild(run,1.5f);
+                    var state=sm.AddState("Locomotion");state.motion=blend;sm.defaultState=state;
+                    AddState(sm,state,"Airborne",Find(clips,"jump"),"Flying");
+                    AddState(sm,state,"Attack",Find(clips,"punch"),"Attacking");
+                }
+                animator.runtimeAnimatorController=controller;animator.applyRootMotion=false;
+                if(obj.GetComponentInChildren<SkinnedMeshRenderer>()==null)throw new Exception("Skinned mesh missing: "+path);
+                PrefabUtility.SaveAsPrefabAsset(obj,Root+"/"+role+".prefab");
+                Debug.Log("Prepared "+role+" with "+clips.Length+" animation clips.");
+            }
+            finally{UnityEngine.Object.DestroyImmediate(obj);}
+        }
+        private static AnimationClip Find(AnimationClip[] clips,string term)=>clips.FirstOrDefault(c=>c.name.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0);
+        private static void AddState(AnimatorStateMachine sm,AnimatorState locomotion,string name,AnimationClip clip,string condition)
+        {
+            if(clip==null)return;
+            var state=sm.AddState(name);state.motion=clip;
+            var enter=locomotion.AddTransition(state);enter.hasExitTime=false;enter.duration=.1f;enter.AddCondition(AnimatorConditionMode.If,0,condition);
+            var exit=state.AddTransition(locomotion);exit.hasExitTime=false;exit.duration=.15f;exit.AddCondition(AnimatorConditionMode.IfNot,0,condition);
+        }
+    }
+}

@@ -8,10 +8,32 @@ permissions:
   contents: read
 jobs:
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare real map and rigged assets
+        run: python3 Tools/prepare_real_assets.py all
+      - name: Upload generated assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: RealWorldAssets
+          path: Assets/Resources/RealWorld
+      - name: Docker registry login if configured
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          fi
+      - name: Verify Unity container access
+        run: docker pull unityci/editor:ubuntu-6000.0.32f1-android-3
       - name: Build Unity Android APK
         uses: game-ci/unity-builder@v4
         env:

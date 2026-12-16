@@ -1,0 +1,7 @@
+# Real asset generation
+Run python3 Tools/prepare_real_assets.py all from repository root (Python 3 and Node 20+).
+Or use Generate real-world game assets in GitHub Actions. It creates separate downloadable map and humanoid artifacts. Extract each into Assets/Resources/RealWorld. The Android build workflow generates the same files before compiling.
+In Unity, OverPeak > Prepare Generated Humanoids imports the FBX models into Humanoid avatars and creates prefabs and basic locomotion controllers. The Android build menu also invokes this automatically.
+Manhattan data: OpenStreetMap contributors, ODbL. The selected area is a small real district, with estimated heights where absent; not a photorealistic city.
+Models: Ara 3D Gen 0.9.0, MakeHuman CC0 assets, CMU mocap (see generated source/license notes). Both roles initially use the same clothed Soldier preset for integration; unique hero costumes, enemy variants, superhero-specific flight and combat clips and textures still require authoring. The FBX import and controller mapping have not been verified in Unity.
+Docker failure previously occurred before Unity startup. The build now performs a separate docker pull and accepts optional Docker Hub username/token through repository secrets; no credentials are exposed. If the pull fails, check Docker registry access and tag availability. No APK is claimed until a successful build artifact exists.
