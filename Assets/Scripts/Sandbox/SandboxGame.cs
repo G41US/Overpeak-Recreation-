@@ -172,7 +172,7 @@ namespace OverPeak.Sandbox
         private void Attack(bool beam)
         {
             if(paused||cooldown>0||health<=0)return;
-            cooldown=beam ? .9f : .38f; attackAnim=.25f; PlaySound(beam?beamSound:punchSound);
+            cooldown=beam ? .9f : .38f; attackAnim=.65f; PlaySound(beam?beamSound:punchSound);
             Enemy best=null;float bestDistance=beam?beamRange:punchRange;
             Vector3 origin=hero.position+Vector3.up;Vector3 forward=beam?cameraRig.forward:hero.forward;
             foreach(var e in enemies)
@@ -189,7 +189,7 @@ namespace OverPeak.Sandbox
                 line.startWidth=.16f;line.endWidth=.05f;line.material=new Material(Shader.Find("Sprites/Default"));line.startColor=Color.cyan;line.endColor=Color.white;effects.Add(obj);Destroy(line.material,.2f);Destroy(obj,.15f);
             }
             if(best==null){TryBreakProp(origin,forward,beam?beamRange:punchRange);return;}
-            best.hp-=beam?55:35;if(best.hp<=0){Destroy(best.obj);enemies.Remove(best);score+=100;PlaySound(rewardSound);}
+            best.hp-=beam?55:35;if(best.hp<=0){enemyAnimators.Remove(best.obj.GetInstanceID());Destroy(best.obj);enemies.Remove(best);score+=100;PlaySound(rewardSound);}
         }
         private void Update()
         {
@@ -223,6 +223,7 @@ namespace OverPeak.Sandbox
             for(int i=enemies.Count-1;i>=0;i--)
             {
                 var e=enemies[i];var delta=hero.position-e.obj.transform.position;var flat=Vector3.ProjectOnPlane(delta,Vector3.up);e.hitTimer-=dt;
+                AnimateEnemy(e.obj,flat.magnitude>1.6f,delta.magnitude<2.2f&&e.hitTimer<=0);
                 if(flat.magnitude>1.6f&&flat.sqrMagnitude>.01f){e.obj.transform.rotation=Quaternion.LookRotation(flat);e.motor.Move((flat.normalized*3+Vector3.down*4)*dt);}
                 else if(delta.magnitude<2.2f&&e.hitTimer<=0){health-=8;e.hitTimer=1.1f;}
             }

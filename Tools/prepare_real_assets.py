@@ -30,7 +30,11 @@ def map_data():
 
 def models():
     # Clothed fictional adult presets; no external portraits or proprietary game art.
-    for role, preset in [("Hero","The Soldier"),("Enemy","The Soldier")]:
+    for role, preset, age in [
+        ("Hero","The Adventurer",28), ("Hero0","The Adventurer",28),
+        ("Hero1","The Soldier",28), ("Hero2","The Adventurer",34),
+        ("Hero3","The Soldier",34), ("Enemy","The Soldier",39)
+    ]:
         out=ROOT/"Generated"/role
         out.mkdir(parents=True,exist_ok=True)
         target=out/(role+".fbx")
@@ -38,8 +42,8 @@ def models():
         work=Path("asset-export")/role
         work.mkdir(parents=True,exist_ok=True)
         params=work/"character.json"
-        params.write_text(json.dumps({"kind":"ara-character","version":1,"preset":preset,"params":{"name":role}}),encoding="utf-8")
-        subprocess.run(["npx","--yes","ara3d@"+VERSION,"export","--params",str(params),"--formats","fbx,zip","--detail","low","--animations","idle,walk,run,jump","--out",str(work)],check=True)
+        params.write_text(json.dumps({"kind":"ara-character","version":1,"preset":preset,"params":{"name":role,"ageYears":age}}),encoding="utf-8")
+        subprocess.run(["npx","--yes","ara3d@"+VERSION,"export","--params",str(params),"--formats","fbx,zip","--detail","low","--animations","idle,walk,run,jump,punch,punch_combo,skydive","--out",str(work)],check=True)
         candidates=list(work.rglob("*.fbx"))
         if len(candidates)!=1: raise RuntimeError(f"Expected one FBX for {role}, found {len(candidates)}")
         fbx=candidates[0]

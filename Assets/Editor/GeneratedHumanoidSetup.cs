@@ -14,7 +14,7 @@ namespace OverPeak.EditorTools
         public static void Prepare()
         {
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-            foreach(string role in new[]{"Hero","Enemy"})
+            foreach(string role in new[]{"Hero","Hero0","Hero1","Hero2","Hero3","Enemy"})
             {
                 string path=Root+"/Generated/"+role+"/"+role+".fbx";
                 if(!File.Exists(path))continue;
@@ -30,6 +30,8 @@ namespace OverPeak.EditorTools
             importer.avatarSetup=ModelImporterAvatarSetup.CreateFromThisModel;
             importer.importAnimation=true;
             importer.SaveAndReimport();
+            var takes=importer.defaultClipAnimations;
+            if(takes.Length>0){foreach(var take in takes){string n=take.name.ToLowerInvariant();take.loopTime=n.Contains("idle")||n.Contains("walk")||n.Contains("run")||n.Contains("skydive");take.lockRootRotation=true;take.lockRootHeightY=true;take.lockRootPositionXZ=true;}importer.clipAnimations=takes;importer.SaveAndReimport();}
             var clips=AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>().Where(c=>!c.name.StartsWith("__preview__")).ToArray();
             if(clips.Length==0)throw new Exception("No imported animation clips: "+path);
             var model=AssetDatabase.LoadAssetAtPath<GameObject>(path);
@@ -57,7 +59,7 @@ namespace OverPeak.EditorTools
                     AssetDatabase.AddObjectToAsset(blend,controller);
                     blend.AddChild(idle,0);blend.AddChild(walk,.7f);blend.AddChild(run,1.5f);
                     var state=sm.AddState("Locomotion");state.motion=blend;sm.defaultState=state;
-                    AddState(sm,state,"Airborne",Find(clips,"jump"),"Flying");
+                    AddState(sm,state,"Airborne",Find(clips,"skydive")??Find(clips,"jump"),"Flying");
                     AddState(sm,state,"Attack",Find(clips,"punch"),"Attacking");
                 }
                 animator.runtimeAnimatorController=controller;animator.applyRootMotion=false;
@@ -72,7 +74,7 @@ namespace OverPeak.EditorTools
         {
             if(clip==null)return;
             var state=sm.AddState(name);state.motion=clip;
-            var enter=locomotion.AddTransition(state);enter.hasExitTime=false;enter.duration=.1f;enter.AddCondition(AnimatorConditionMode.If,0,condition);
+            var enter=sm.AddAnyStateTransition(state);enter.canTransitionToSelf=false;enter.hasExitTime=false;enter.duration=.1f;if(condition=="Flying")enter.AddCondition(AnimatorConditionMode.IfNot,0,"Attacking");enter.AddCondition(AnimatorConditionMode.If,0,condition);
             var exit=state.AddTransition(locomotion);exit.hasExitTime=false;exit.duration=.15f;exit.AddCondition(AnimatorConditionMode.IfNot,0,condition);
         }
     }

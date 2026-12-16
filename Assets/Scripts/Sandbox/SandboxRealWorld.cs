@@ -182,19 +182,43 @@ namespace OverPeak.Sandbox
             string key=heroPrefabOverride!=null?"override":"Hero"+costume;
             var prefab=heroPrefabOverride!=null?heroPrefabOverride:Resources.Load<GameObject>("RealWorld/"+key);
             if(prefab==null){key="Hero";prefab=Resources.Load<GameObject>("RealWorld/Hero");}
-            if(key==loadedHeroKey&&importedHero!=null)return;
+            if(key==loadedHeroKey&&importedHero!=null){ApplyImportedPalette();return;}
             if(prefab==null)return;
             var candidate=SpawnVisual(prefab,hero);if(candidate==null)return;
             if(importedHero!=null)Destroy(importedHero);importedHero=candidate;loadedHeroKey=key;
             foreach(var r in prototypeRenderers)if(r!=null)r.enabled=false;
-            heroAnimator=importedHero.GetComponentInChildren<Animator>();animationParams.Clear();
+            ApplyImportedPalette();heroAnimator=importedHero.GetComponentInChildren<Animator>();animationParams.Clear();
             if(heroAnimator!=null&&heroAnimator.runtimeAnimatorController!=null)foreach(var a in heroAnimator.parameters)animationParams[a.name]=a.type;
+        }
+        private readonly Dictionary<int,Animator> enemyAnimators=new Dictionary<int,Animator>();
+        private void AnimateEnemy(GameObject enemy,bool moving,bool attack)
+        {
+            if(!enemyAnimators.TryGetValue(enemy.GetInstanceID(),out var a)||a==null||a.runtimeAnimatorController==null)return;
+            foreach(var p in a.parameters){if(p.name=="Speed"&&p.type==AnimatorControllerParameterType.Float)a.SetFloat(p.name,moving ? .7f : 0);if(p.name=="Attacking"&&p.type==AnimatorControllerParameterType.Bool)a.SetBool(p.name,attack);}
+        }
+        private void ApplyImportedPalette()
+        {
+            if(importedHero==null)return;
+            var palette=Suits[costume];
+            foreach(var r in importedHero.GetComponentsInChildren<Renderer>())
+            {
+                var mats=r.sharedMaterials;
+                for(int i=0;i<mats.Length;i++)
+                {
+                    var m=mats[i];if(m==null)continue;
+                    string n=(r.name+" "+m.name).ToLowerInvariant();
+                    if(n.Contains("skin")||n.Contains("hair")||n.Contains("eye")||n.Contains("teeth")||n.Contains("body"))continue;
+                    if(!(n.Contains("shirt")||n.Contains("trouser")||n.Contains("outfit")||n.Contains("cloth")||n.Contains("jacket")||n.Contains("pants")||n.Contains("suit")))continue;
+                    var block=new MaterialPropertyBlock();r.GetPropertyBlock(block,i);if(m.HasProperty("_BaseColor"))block.SetColor("_BaseColor",palette);if(m.HasProperty("_Color"))block.SetColor("_Color",palette);r.SetPropertyBlock(block,i);
+                }
+            }
         }
         private bool TryBuildImportedEnemy(Transform owner)
         {
             if(!preferImportedHumanoids)return false;
             var p=enemyPrefabOverride!=null?enemyPrefabOverride:Resources.Load<GameObject>("RealWorld/Enemy");
-            return SpawnVisual(p,owner)!=null;
+            var v=SpawnVisual(p,owner);if(v==null)return false;
+            enemyAnimators[owner.gameObject.GetInstanceID()]=v.GetComponentInChildren<Animator>();return true;
         }
         private void AnimateHuman(float speed,bool boost)
         {

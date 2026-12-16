@@ -1,0 +1,37 @@
+name: Android build on installed Unity
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: [self-hosted, unity-android]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate assets
+        run: python Tools/prepare_real_assets.py all
+      - name: Build using installed Unity
+        shell: pwsh
+        run: |
+          if (-not $env:UNITY_EDITOR_PATH) { throw "Set UNITY_EDITOR_PATH on the runner to the activated Unity editor executable" }
+          if (-not (Test-Path $env:UNITY_EDITOR_PATH)) { throw "Unity executable does not exist" }
+          $p = Start-Process -FilePath $env:UNITY_EDITOR_PATH -ArgumentList @("-batchmode","-quit","-projectPath", ('"' + $pwd.Path + '"'),"-buildTarget","Android","-executeMethod","OverPeak.EditorTools.SandboxBuild.BuildAndroid","-logFile", ('"' + $pwd.Path + '/unity-build.log"')) -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Unity exited $($p.ExitCode)" }
+          if (-not (Test-Path "Build/Android/PeakSandbox.apk")) { throw "APK missing" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Unity-build-log
+          path: unity-build.log
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PeakSandbox-Android
+          path: Build/Android/PeakSandbox.apk
+          if-no-files-found: error

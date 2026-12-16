@@ -31,6 +31,8 @@ jobs:
         run: |
           if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
             printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          else
+            docker logout docker.io || true
           fi
       - name: Verify Unity container access
         run: docker pull unityci/editor:ubuntu-6000.0.32f1-android-3
