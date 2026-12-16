@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!129 &1
+PlayerSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 28
+  productGUID: a50dff21b3ad4ca69c7c8eb46c189f20
+  companyName: G41US
+  productName: Peak Sandbox
+  defaultScreenOrientation: 1
+  defaultScreenWidth: 1280
+  defaultScreenHeight: 720
+  m_ActiveColorSpace: 1
+  m_MTRendering: 1
+  androidStartInFullscreen: 1
+  androidRenderOutsideSafeArea: 0
+  bundleVersion: 0.1.0
+  applicationIdentifier:
+    Android: com.g41us.peaksandbox
+  overrideDefaultApplicationIdentifier: 1
+  AndroidBundleVersionCode: 1
+  AndroidMinSdkVersion: 26
+  AndroidTargetSdkVersion: 0
+  AndroidTargetArchitectures: 2
+  androidUseCustomKeystore: 0
+  AndroidIsGame: 1
+  scriptingBackend:
+    Android: 1
+  activeInputHandler: 1

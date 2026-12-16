@@ -33,13 +33,10 @@ namespace OverPeak.EditorTools
                 if(shader!=null && AssetDatabase.LoadAssetAtPath<Material>(path)==null)
                     AssetDatabase.CreateAsset(new Material(shader),path);
             }
-            var settings=AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
-            if(settings.Length>0)
-            {
-                var so=new SerializedObject(settings[0]);
-                var handler=so.FindProperty("activeInputHandler");
-                if(handler!=null && handler.intValue==0){handler.intValue=2;so.ApplyModifiedPropertiesWithoutUndo();}
-            }
+            // Input backend must be fixed before editor startup, not changed during BuildPlayer.
+#if !ENABLE_INPUT_SYSTEM
+            throw new System.InvalidOperationException("Enable the new Input System in Player Settings and restart Unity before building.");
+#endif
             AssetDatabase.SaveAssets();
         }
         [MenuItem("OverPeak/Build Android APK")]
