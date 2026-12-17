@@ -307,7 +307,20 @@ namespace OverPeak.Sandbox
             {
                 var e=enemies[i];var delta=hero.position-e.obj.transform.position;var flat=Vector3.ProjectOnPlane(delta,Vector3.up);e.hitTimer-=dt;
                 AnimateEnemy(e.obj,flat.magnitude>1.6f,delta.magnitude<2.2f&&e.hitTimer<=0);
-                if(flat.magnitude>1.6f&&flat.sqrMagnitude>.01f){e.obj.transform.rotation=Quaternion.LookRotation(flat);e.motor.Move((flat.normalized*3+Vector3.down*4)*dt);}
+                if(flat.magnitude>1.6f&&flat.sqrMagnitude>.01f)
+                {
+                    Vector3 separation=Vector3.zero;
+                    foreach(var other in enemies)
+                    {
+                        if(other==e)continue;
+                        var away=Vector3.ProjectOnPlane(e.obj.transform.position-other.obj.transform.position,Vector3.up);
+                        float d=away.magnitude;
+                        if(d>.001f&&d<1.5f)separation+=away.normalized*(1.5f-d);
+                    }
+                    var desired=(flat.normalized+separation*.9f).normalized;
+                    e.obj.transform.rotation=Quaternion.Slerp(e.obj.transform.rotation,Quaternion.LookRotation(flat),dt*10);
+                    e.motor.Move((desired*3+Vector3.down*4)*dt);
+                }
                 else if(delta.magnitude<2.2f&&e.hitTimer<=0){health-=8;e.hitTimer=1.1f;}
             }
             if(health<=0){health=maxHealth;flying=false;vertical=0;flightLabel.text="FLY";Teleport(new Vector3(0,2,0));}

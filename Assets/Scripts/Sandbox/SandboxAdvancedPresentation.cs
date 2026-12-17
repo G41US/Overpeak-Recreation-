@@ -42,7 +42,7 @@ namespace OverPeak.Sandbox
         {
             visualQuality=Mathf.Clamp(PlayerPrefs.GetInt("PeakQuality",1),0,2);
             var sky=Shader.Find("Skybox/Procedural");
-            if(sky!=null){skyMaterial=new Material(sky);skyMaterial.SetFloat("_AtmosphereThickness",1.1f);skyMaterial.SetColor("_SkyTint",new Color(.48f,.62f,.81f));skyMaterial.SetColor("_GroundColor",new Color(.37f,.39f,.41f));RenderSettings.skybox=skyMaterial;cameraRig.GetComponent<Camera>().clearFlags=CameraClearFlags.Skybox;}
+            if(sky!=null){skyMaterial=new Material(sky);skyMaterial.SetFloat("_AtmosphereThickness",1.1f);skyMaterial.SetColor("_SkyTint",new Color(.55f,.56f,.58f));skyMaterial.SetColor("_GroundColor",new Color(.37f,.39f,.41f));RenderSettings.skybox=skyMaterial;cameraRig.GetComponent<Camera>().clearFlags=CameraClearFlags.Skybox;}
             ApplyQuality(visualQuality);ApplyTime();
             if(hasRealMap)
             {
@@ -118,9 +118,23 @@ namespace OverPeak.Sandbox
             {
                 var s=driveSegments[car.segment];float length=Vector3.Distance(s.a,s.b);
                 car.t+=Time.deltaTime*car.speed/Mathf.Max(1,length);
-                if(car.t>1){car.segment=(car.segment+1)%driveSegments.Count;car.t=0;s=driveSegments[car.segment];}
+                if(car.t>1)
+                {
+                    int next=-1;float best=-2;var direction=(s.b-s.a).normalized;
+                    for(int i=0;i<driveSegments.Count;i++)
+                    {
+                        if(i==car.segment)continue;
+                        var candidate=driveSegments[i];
+                        if((candidate.a-s.b).sqrMagnitude>4)continue;
+                        float alignment=Vector3.Dot(direction,(candidate.b-candidate.a).normalized);
+                        if(alignment>best){best=alignment;next=i;}
+                    }
+                    if(next<0){car.t=1;car.speed=-Mathf.Abs(car.speed);}
+                    else{car.segment=next;car.t=0;s=driveSegments[next];}
+                }
+                if(car.t<0){car.t=0;car.speed=Mathf.Abs(car.speed);}
                 var d=(s.b-s.a).normalized;car.obj.position=Vector3.Lerp(s.a,s.b,car.t)+Vector3.Cross(Vector3.up,d)*s.width*.24f+Vector3.up*.07f;
-                car.obj.rotation=Quaternion.LookRotation(d);
+                car.obj.rotation=Quaternion.LookRotation(car.speed>=0?d:-d);
                 bool visible=(hero.position-car.obj.position).sqrMagnitude<140*140;
                 if(car.obj.gameObject.activeSelf!=visible)car.obj.gameObject.SetActive(visible);
             }

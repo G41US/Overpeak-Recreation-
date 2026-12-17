@@ -48,12 +48,12 @@ namespace OverPeak.Sandbox
         private void AddStreetDetails(Transform root,Vector3 a,Vector3 b,float width,int index)
         {
             if(width<5)return;
-            if(sidewalkMat==null){sidewalkMat=Surface(new Color(.63f,.65f,.65f),false);stripeMat=Mat(new Color(.9f,.88f,.75f));poleMat=Mat(new Color(.22f,.25f,.27f));foliageMat=Mat(new Color(.22f,.44f,.21f));barkDetailMat=Mat(new Color(.36f,.25f,.15f));}
+            if(sidewalkMat==null){sidewalkMat=RealSurface("Concrete",new Color(.66f,.67f,.67f));stripeMat=Mat(new Color(.9f,.88f,.75f));poleMat=Mat(new Color(.22f,.25f,.27f));foliageMat=Mat(new Color(.22f,.44f,.21f));barkDetailMat=Mat(new Color(.36f,.25f,.15f));}
             var d=b-a;float len=d.magnitude;if(len<2)return;if(width>=6&&len>=14)driveSegments.Add((a,b,width));var side=Vector3.Cross(Vector3.up,d.normalized);
             foreach(int sign in new[]{-1,1})
             {
-                var p=(a+b)/2+side*(width*.5f+.7f)*sign+Vector3.up*.09f;
-                var o=Shape("Sidewalk",PrimitiveType.Cube,p,new Vector3(1.4f,.16f,len),sidewalkMat,root,false);o.transform.rotation=Quaternion.LookRotation(d);
+                var p=(a+b)/2+side*(width*.5f+.7f)*sign+Vector3.up*.045f;
+                var o=Shape("Sidewalk",PrimitiveType.Cube,p,new Vector3(1.4f,.08f,len+.28f),sidewalkMat,root,false);o.transform.rotation=Quaternion.LookRotation(d);
             }
             if(len>5){var p=(a+b)/2+Vector3.up*.06f;var mark=Shape("Road marking",PrimitiveType.Cube,p,new Vector3(.12f,.025f,Mathf.Min(3,len*.5f)),stripeMat,root,false);mark.transform.rotation=Quaternion.LookRotation(d);}
             if(index%18==0&&len>5)

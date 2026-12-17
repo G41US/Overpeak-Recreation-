@@ -1,5 +1,5 @@
 """Download optional CC0 city artwork from its publishers and convert GLBs using Blender."""
-import io, shutil, subprocess, urllib.request, zipfile, time
+import io, shutil, subprocess, urllib.request, urllib.parse, zipfile, time, json, struct, posixpath
 from pathlib import Path
 ROOT=Path("Assets/Resources/Environment")
 SRC=ROOT/"Sources"
@@ -33,7 +33,22 @@ def vehicles():
         if not chosen:chosen=[n for n in files if "wheel" not in n.lower() and "debris" not in n.lower()][:4]
         for i,name in enumerate(chosen[:6]):
             folder=SRC/("Car"+str(i));folder.mkdir(parents=True,exist_ok=True)
-            source=folder/"source.glb";source.write_bytes(z.read(name))
+            source=folder/"source.glb";raw=z.read(name);source.write_bytes(raw)
+            size=struct.unpack_from("<I",raw,12)[0]
+            doc=json.loads(raw[20:20+size])
+            # The Kenney GLBs refer to an external shared color atlas.
+            for im in doc.get("images",[]):
+                uri=urllib.parse.unquote(im.get("uri",""))
+                if not uri or uri.startswith("data:"):continue
+                relative=Path(uri)
+                if relative.is_absolute() or ".." in relative.parts:raise RuntimeError("Unsafe image URI")
+                exact=posixpath.normpath(posixpath.join(posixpath.dirname(name),uri))
+                candidates=[n for n in z.namelist() if n.lower()==exact.lower()]
+                if not candidates:candidates=[n for n in z.namelist() if n.lower().endswith("/"+uri.lower())]
+                if not candidates:candidates=[n for n in z.namelist() if Path(n).name.lower()==relative.name.lower()]
+                if not candidates:raise RuntimeError("Missing external texture "+uri)
+                dest=folder/relative;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(z.read(candidates[0]))
+                print("Vehicle external texture restored:",uri,flush=True)
             target=folder/"Car.fbx"
             subprocess.run([shutil.which("blender") or "blender","-b","--python-exit-code","1","--python","Tools/blender_reexport.py","--",str(source),str(target),"static"],check=True)
             source.unlink()

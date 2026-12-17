@@ -1,7 +1,8 @@
 """Blender batch: re-export the original glTF animations to an Autodesk-compatible FBX."""
 import bpy
 import sys
-import json, struct, re
+import json, struct, re, base64
+from urllib.parse import unquote
 from pathlib import Path
 
 args=sys.argv[sys.argv.index("--")+1:]
@@ -25,11 +26,19 @@ def image_file(texture_info, normal=False):
     if not texture_info: return ""
     index=gltf["textures"][texture_info["index"]]["source"]
     im=gltf["images"][index]
-    bv=gltf["bufferViews"][im["bufferView"]]
-    start=bv.get("byteOffset",0)
-    ext=".png" if im.get("mimeType")=="image/png" else ".jpg"
+    if "bufferView" in im:
+        bv=gltf["bufferViews"][im["bufferView"]]
+        start=bv.get("byteOffset",0)
+        data=binary[start:start+bv["byteLength"]]
+    elif im.get("uri","").startswith("data:"):
+        data=base64.b64decode(im["uri"].split(",",1)[1])
+    else:
+        local=(src.parent/unquote(im["uri"])).resolve()
+        if not local.is_relative_to(src.parent.resolve()):raise RuntimeError("External texture escapes asset folder")
+        data=local.read_bytes()
+    ext=".png" if data.startswith(b"\x89PNG") else ".jpg"
     name=("normal_" if normal else "color_")+str(index)+ext
-    (texdir/name).write_bytes(binary[start:start+bv["byteLength"]])
+    (texdir/name).write_bytes(data)
     return "Textures/"+name
 source_materials=gltf.get("materials",[])
 manifest=[]
