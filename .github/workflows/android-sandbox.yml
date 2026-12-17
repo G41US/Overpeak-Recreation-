@@ -2,7 +2,7 @@ name: Android sandbox build
 on:
   workflow_dispatch:
   push:
-    branches: [development/playable-sandbox, development/visual-overhaul]
+    branches: [main, development/playable-sandbox, development/visual-overhaul]
     paths: ['Assets/**','Packages/**','ProjectSettings/**','Tools/**','.github/workflows/android-sandbox.yml']
 concurrency:
   group: android-sandbox-${{ github.ref }}
@@ -92,7 +92,7 @@ jobs:
 
       - name: Publish direct APK preview release
         continue-on-error: true
-        if: github.ref == 'refs/heads/development/visual-overhaul'
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -107,7 +107,8 @@ jobs:
           sha256sum Build/Android/PeakSandbox.apk | sed 's@Build/Android/@@' > Build/Android/PeakSandbox.apk.sha256
           gh release create "$tag" Build/Android/PeakSandbox.apk Build/Android/PeakSandbox.apk.sha256 --target "$GITHUB_SHA" --title "Peak Sandbox Android $version (preview)" --notes "Experimental visual-overhaul Android preview. Install the APK directly. Android may require permission to install unknown apps. Existing installs require the same signing certificate." --prerelease --latest=false
   publish_existing_preview:
-    if: github.ref == 'refs/heads/development/visual-overhaul'
+    if: github.ref == 'refs/heads/main'
+    continue-on-error: true
     runs-on: ubuntu-24.04
     permissions:
       actions: read
