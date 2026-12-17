@@ -81,7 +81,7 @@ namespace OverPeak.Sandbox
             if(gameMenu!=null){Destroy(gameMenu.gameObject);gameMenu=null;}
             paused=true;ResetTouch();ascend=descend=sprint=false;
             MakeMenu("CHOOSE YOUR HERO");
-            var names=new[]{"AZURE TITAN","NIGHT GUARD","CRIMSON FORCE","EMERALD WARDEN"};
+            var names=new[]{"SUPERMAN • FAN SUIT","NIGHT GUARD","CRIMSON FORCE","EMERALD WARDEN"};
             for(int i=0;i<4;i++){int index=i;MenuChoice(names[i]+(costume==i?"  •":""),132-i*65,()=>{costume=index;ApplyCostume();Save();CloseGameMenu();});}
             MenuChoice("BACK",-144,CloseGameMenu);
         }

@@ -51,6 +51,12 @@ def models():
             color=colors[role]
             custom.update({"muscle":.95 if role in ("Hero","Hero0") else .78,"top":"fatigue_shirt","bottom":"fatigue_pants","shoes":"combat_boots",
                 "garmentStyles":{"fatigue_shirt":{"pattern":"solid","color":color},"fatigue_pants":{"pattern":"solid","color":"#252b37"}}})
+        if role in ("Hero","Hero0"):
+            # Generate a full underlying skinned mesh, then apply the opaque fitted suit
+            # in Blender before the FBX reaches Unity. No unclothed model is used in game.
+            custom.update({"gender":1,"muscle":.95,"weight":.48,"height":.68,"hair":"short02","hairTint":"#17151a",
+                "facialHair":"none","outfit":"none","top":"none","bottom":"none","shoes":"combat_boots",
+                "accessories":[],"carry":"none","garmentStyles":{"combat_boots":{"pattern":"solid","color":"#9b1827"}}})
         params.write_text(json.dumps({"kind":"ara-character","version":1,"preset":preset,"params":custom}),encoding="utf-8")
         subprocess.run(["npx","--yes","ara3d@"+VERSION,"export","--params",str(params),"--formats","fbx,zip","--detail",("low" if role=="Enemy" else "medium"),"--animations","idle,walk,run,jump,punch,punch_combo,skydive","--out",str(work)],check=True)
         candidates=list(work.rglob("*.fbx"))

@@ -58,7 +58,7 @@ namespace OverPeak.Sandbox
                 Vector3 armDir=left?-direction+hero.right*-.09f:direction+hero.right*.08f;
                 AimBone(arm,fore,armDir,flightPoseBlend);AimBone(fore,hand,armDir,flightPoseBlend);
             }
-            if(head!=null)head.rotation=Quaternion.Slerp(head.rotation,Quaternion.LookRotation(direction,Vector3.up),flightPoseBlend*.75f);
+            if(head!=null){var current=head.forward;head.rotation=Quaternion.Slerp(head.rotation,Quaternion.FromToRotation(current,direction)*head.rotation,flightPoseBlend*.6f);}
         }
     }
 }

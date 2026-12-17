@@ -1,7 +1,7 @@
 """Blender batch: re-export the original glTF animations to an Autodesk-compatible FBX."""
 import bpy
 import sys
-import json, struct, re, base64
+import json, struct, re, base64, zlib
 from urllib.parse import unquote
 from pathlib import Path
 
@@ -41,6 +41,45 @@ def image_file(texture_info, normal=False):
     (texdir/name).write_bytes(data)
     return "Textures/"+name
 source_materials=gltf.get("materials",[])
+# Tailored superhero fabric on the existing skinned mesh. Preserve the original
+# face/hands; use rest-pose geometry and hand weights to distinguish the suit.
+if not static and src.stem in ("Hero","Hero0"):
+    suit=bpy.data.materials.new("PeakSuitFabric")
+    suit.diffuse_color=(.035,.13,.48,1)
+    skin_objects=[]
+    for ob in bpy.context.scene.objects:
+        if ob.type!="MESH":continue
+        if any(m and m.name.lower() in ("skin","skin details") for m in ob.data.materials):skin_objects.append(ob)
+    if not skin_objects:raise RuntimeError("No skinned body for fitted costume")
+    points=[ob.matrix_world@v.co for ob in skin_objects for v in ob.data.vertices]
+    low=min(p.z for p in points);high=max(p.z for p in points)
+    cutoff=low+(high-low)*.83
+    covered=0
+    for ob in skin_objects:
+        mesh=ob.data
+        skin_slots={i for i,m in enumerate(mesh.materials) if m and m.name.lower() in ("skin","skin details")}
+        groups={g.index for g in ob.vertex_groups if any(token in g.name.lower() for token in ("hand","thumb","index","middle","ring","pinky"))}
+        mesh.materials.append(suit);index=len(mesh.materials)-1
+        for poly in mesh.polygons:
+            if poly.material_index not in skin_slots:continue
+            pos=ob.matrix_world@poly.center
+            hand_weight=sum(sum(g.weight for g in mesh.vertices[v].groups if g.group in groups) for v in poly.vertices)/max(1,len(poly.vertices))
+            if pos.z<cutoff and hand_weight<.55:
+                poly.material_index=index;covered+=1
+    if covered<100:raise RuntimeError("Fitted suit did not cover the body")
+    # Tiny woven detail texture, original artwork, no external dependencies.
+    def png_chunk(tag,data):
+        return struct.pack(">I",len(data))+tag+data+struct.pack(">I",zlib.crc32(tag+data)&0xffffffff)
+    w=h=128
+    rgb=bytearray()
+    for y in range(h):
+        rgb.append(0)
+        for x in range(w):
+            grain=3*((x+y)%2)+4*(x%4==0 or y%4==0)
+            rgb.extend((22+grain,55+grain,137+grain))
+    png=b"\x89PNG\r\n\x1a\n"+png_chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+png_chunk(b"IDAT",zlib.compress(rgb))+png_chunk(b"IEND",b"")
+    (texdir/"suit_fabric.png").write_bytes(png)
+    print("Fitted superhero suit faces:",covered,flush=True)
 manifest=[]
 for idx, material in enumerate(list(bpy.data.materials)):
     original=material.name
@@ -61,6 +100,10 @@ for idx, material in enumerate(list(bpy.data.materials)):
       "metallic":pbr.get("metallicFactor",0),"roughness":pbr.get("roughnessFactor",.65),
       "alpha":source.get("alphaMode","OPAQUE"),"cutoff":source.get("alphaCutoff",.5),
       "doubleSided":source.get("doubleSided",False)})
+    if original=="PeakSuitFabric":
+        manifest[-1].update({"original":"Fitted superhero suit","color":[1,1,1,1],"albedo":"Textures/suit_fabric.png","roughness":.72,"metallic":0})
+    if not static and src.stem in ("Hero","Hero0") and ("underwear" in original.lower() or "boxer" in original.lower()):
+        manifest[-1].update({"color":[.035,.12,.42,1],"albedo":"","roughness":.78})
 if not static and not any(m["albedo"] for m in manifest):
     raise RuntimeError("No original color textures matched the imported materials")
 mesh_slots=[]

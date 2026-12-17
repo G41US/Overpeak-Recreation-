@@ -51,7 +51,7 @@ namespace OverPeak.Sandbox
             var accent=HeroGlow(heroAccents[costume]);
             // Distinct original armor geometry, attached to animated joints in world scale.
             if(costume!=0)SuitPart("Hero chest shell",PrimitiveType.Sphere,chest,center+f*.095f,new Vector3(width*.94f,.30f,.19f),primary,rot);
-            SuitPart("Chest center shield",PrimitiveType.Cube,chest,center+f*.225f,new Vector3(.17f,.13f,.025f),costume==0?HeroArmor(new Color(.92f,.15f,.07f),.1f,.35f):accent,rot*Quaternion.Euler(0,0,45));
+            if(costume==0)BuildCapedHeroEmblem(chest,center+f*.15f,rot);else SuitPart("Chest center shield",PrimitiveType.Cube,chest,center+f*.225f,new Vector3(.17f,.13f,.025f),accent,rot*Quaternion.Euler(0,0,45));
             for(int sign=-1;sign<=1;sign+=2)
             {
                 var shoulder=sign<0?left:right;
@@ -77,7 +77,7 @@ namespace OverPeak.Sandbox
             }
             if(hips!=null)
             {
-                SuitPart("Utility belt",PrimitiveType.Cube,hips,hips.position+f*.11f,new Vector3(.30f,.085f,.11f),dark,rot);
+                SuitPart("Utility belt",PrimitiveType.Cube,hips,hips.position+f*.11f,new Vector3(.30f,.065f,.08f),costume==0?HeroArmor(new Color(.83f,.54f,.075f),.25f,.35f):dark,rot);
                 SuitPart("Belt emblem",PrimitiveType.Cube,hips,hips.position+f*.18f,new Vector3(.09f,.07f,.035f),accent,rot);
             }
             // Head bone is usually at the skull base; use a conservative face-relative visor.
@@ -106,6 +106,27 @@ namespace OverPeak.Sandbox
                 heroCostumeCape=pivot;
             }
             Debug.Log("Hero armor constructed for suit "+costume);
+        }
+        private void BuildCapedHeroEmblem(Transform parent,Vector3 position,Quaternion rotation)
+        {
+            // Original shield mesh and letter artwork for the private fan-style costume.
+            var shield=new GameObject("Caped hero shield",typeof(MeshFilter),typeof(MeshRenderer));
+            shield.transform.position=position;shield.transform.rotation=rotation;shield.transform.SetParent(parent,true);
+            var mesh=new Mesh{name="Hero shield"};
+            mesh.vertices=new[]{new Vector3(-.14f,.045f,0),new Vector3(-.075f,.105f,0),new Vector3(.075f,.105f,0),new Vector3(.14f,.045f,0),new Vector3(0,-.115f,0),Vector3.zero};
+            mesh.uv=new[]{new Vector2(0,.7f),new Vector2(.23f,1),new Vector2(.77f,1),new Vector2(1,.7f),new Vector2(.5f,0),new Vector2(.5f,.5f)};
+            mesh.triangles=new[]{0,1,5,1,2,5,2,3,5,3,4,5,4,0,5,5,1,0,5,2,1,5,3,2,5,4,3,5,0,4};
+            mesh.RecalculateNormals();mesh.RecalculateBounds();
+            var texture=new Texture2D(128,128,TextureFormat.RGBA32,false);
+            var red=new Color(.72f,.025f,.055f);var gold=new Color(1,.75f,.12f);
+            for(int y=0;y<128;y++)for(int x=0;x<128;x++)
+            {
+                float u=x/127f,v=y/127f;
+                bool letter=(v>.72f&&v<.87f&&u>.26f&&u<.76f)||(v>.49f&&v<.75f&&u>.24f&&u<.40f)||(v>.43f&&v<.58f&&u>.28f&&u<.72f)||(v>.23f&&v<.48f&&u>.60f&&u<.76f)||(v>.16f&&v<.30f&&u>.25f&&u<.73f);
+                texture.SetPixel(x,y,letter?red:gold);
+            }
+            texture.Apply();var mat=HeroArmor(Color.white,.08f,.3f);mat.mainTexture=texture;
+            shield.GetComponent<MeshFilter>().sharedMesh=mesh;shield.GetComponent<MeshRenderer>().sharedMaterial=mat;
         }
         private void UpdateHeroPresentation(float planar,bool boost)
         {
