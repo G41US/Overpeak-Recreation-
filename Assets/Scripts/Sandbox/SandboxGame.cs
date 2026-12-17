@@ -93,6 +93,7 @@ namespace OverPeak.Sandbox
             if(!RunStage("Prepare visual polish",PrepareVisualPolish))yield break;
             LoadSkills();
             startupReady=true;
+            StartCoroutine(CheckPreviewUpdate(false));
             RefreshHud();
             Debug.Log("PeakStartup: READY");
         }

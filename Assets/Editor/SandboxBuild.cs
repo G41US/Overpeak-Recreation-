@@ -50,6 +50,22 @@ namespace OverPeak.EditorTools
 #endif
             AssetDatabase.SaveAssets();
         }
+        // Keep dependencies referenced by prefabs, but do not package every source
+        // archive, duplicate texture and model as an independently loadable Resource.
+        private static void RelocateSourceAssets()
+        {
+            const string target="Assets/GeneratedRuntimeData";
+            if(!AssetDatabase.IsValidFolder(target))AssetDatabase.CreateFolder("Assets","GeneratedRuntimeData");
+            foreach(var path in new[]{"Assets/Resources/RealWorld/Generated","Assets/Resources/Environment/Sources"})
+            {
+                if(!AssetDatabase.IsValidFolder(path))continue;
+                string dest=target+"/"+Path.GetFileName(path);
+                if(AssetDatabase.IsValidFolder(dest))throw new System.Exception("Duplicate source asset folder: "+dest);
+                string error=AssetDatabase.MoveAsset(path,dest);
+                if(!string.IsNullOrEmpty(error))throw new System.Exception(error);
+            }
+            AssetDatabase.SaveAssets();
+        }
         [MenuItem("OverPeak/Build Android APK")]
         public static void BuildAndroid()
         {
@@ -67,12 +83,14 @@ namespace OverPeak.EditorTools
             PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android,false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,new[]{UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3});
-            PlayerSettings.bundleVersion="0.5.0";
-            PlayerSettings.Android.bundleVersionCode=8;
+            PlayerSettings.bundleVersion="0.5.1";
+            PlayerSettings.Android.bundleVersionCode=9;
             PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.Android,ManagedStrippingLevel.Minimal);
+            PlayerSettings.Android.forceInternetPermission=true;
             EditorUserBuildSettings.buildAppBundle=false;
+            RelocateSourceAssets();
             Directory.CreateDirectory("Build/Android");
-            var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{ScenePath},locationPathName="Build/Android/PeakSandbox.apk",target=BuildTarget.Android,options=BuildOptions.None});
+            var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{ScenePath},locationPathName="Build/Android/PeakSandbox.apk",target=BuildTarget.Android,options=BuildOptions.CompressWithLz4HC});
             if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)throw new System.Exception("Android build failed: "+report.summary.result);
         }
     }

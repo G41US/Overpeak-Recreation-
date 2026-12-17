@@ -101,6 +101,7 @@ namespace OverPeak.EditorTools
             importer.textureType=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
             importer.sRGBTexture=!normal;importer.mipmapEnabled=true;
             importer.textureCompression=TextureImporterCompression.Compressed;
+            var android=importer.GetPlatformTextureSettings("Android");android.overridden=true;android.maxTextureSize=1024;android.format=TextureImporterFormat.ASTC_6x6;android.compressionQuality=80;importer.SetPlatformTextureSettings(android);
             importer.SaveAndReimport();
             var texture=AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             if(texture==null)throw new Exception("Texture missing: "+path);

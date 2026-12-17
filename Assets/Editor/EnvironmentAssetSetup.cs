@@ -20,7 +20,7 @@ namespace OverPeak.EditorTools
                 if(importer==null)continue;
                 bool normal=Path.GetFileName(f).Contains("Normal");
                 importer.textureType=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
-                importer.sRGBTexture=!normal;importer.wrapMode=TextureWrapMode.Repeat;importer.maxTextureSize=1024;importer.mipmapEnabled=true;importer.SaveAndReimport();
+                importer.sRGBTexture=!normal;importer.wrapMode=TextureWrapMode.Repeat;importer.maxTextureSize=1024;importer.mipmapEnabled=true;var android=importer.GetPlatformTextureSettings("Android");android.overridden=true;android.maxTextureSize=1024;android.format=TextureImporterFormat.ASTC_6x6;android.compressionQuality=80;importer.SetPlatformTextureSettings(android);importer.SaveAndReimport();
             }
             if(!Directory.Exists(source))return;
             Directory.CreateDirectory(Root+"/Vehicles");AssetDatabase.Refresh();

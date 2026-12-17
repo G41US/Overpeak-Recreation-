@@ -9,8 +9,11 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+  actions: read
 jobs:
   android:
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -84,3 +87,54 @@ jobs:
           name: PeakSandbox-Android
           path: Build/Android/PeakSandbox.apk
           if-no-files-found: error
+
+      - name: Publish direct APK preview release
+        if: github.ref == 'refs/heads/development/visual-overhaul'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/.*PlayerSettings.bundleVersion="\([^"]*\)".*/\1/p' Assets/Editor/SandboxBuild.cs)
+          test -n "$version"
+          tag="peak-android-v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Version already published; bump bundleVersion to distribute a new build."
+            exit 0
+          fi
+          sha256sum Build/Android/PeakSandbox.apk | sed 's@Build/Android/@@' > Build/Android/PeakSandbox.apk.sha256
+          gh release create "$tag" Build/Android/PeakSandbox.apk Build/Android/PeakSandbox.apk.sha256 --target "$GITHUB_SHA" --title "Peak Sandbox Android $version (preview)" --notes "Experimental visual-overhaul Android preview. Install the APK directly. Android may require permission to install unknown apps. Existing installs require the same signing certificate." --prerelease --latest=false
+  publish_existing_preview:
+    if: github.ref == 'refs/heads/development/visual-overhaul'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Check if verified 0.5.0 APK is already published
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view peak-android-v0.5.0 >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.existing.outputs.publish == 'true'
+        with:
+          name: PeakSandbox-Android
+          run-id: 50004305482
+          github-token: ${{ github.token }}
+          path: verified-apk
+      - name: Publish existing verified APK without rebuilding
+        if: steps.existing.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test -s verified-apk/PeakSandbox.apk
+          sha256sum verified-apk/PeakSandbox.apk | sed 's@verified-apk/@@' > verified-apk/PeakSandbox.apk.sha256
+          gh release create peak-android-v0.5.0 verified-apk/PeakSandbox.apk verified-apk/PeakSandbox.apk.sha256 --target 3a3db5af2a5c29e2b4cb8bea3e968f75d160ccb8 --title "Peak Sandbox Android 0.5.0 (preview)" --notes "Direct APK from successful build 50004305482. No ZIP extraction required." --prerelease --latest=false

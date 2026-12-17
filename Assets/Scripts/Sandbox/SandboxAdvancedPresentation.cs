@@ -63,7 +63,7 @@ namespace OverPeak.Sandbox
         private void CloseGameMenu()
         {
             if(gameMenu!=null){Destroy(gameMenu.gameObject);gameMenu=null;}
-            paused=false;ResetTouch();ascend=descend=sprint=false;touchLook=Vector2.zero;
+            updateMenuOpen=false;paused=false;ResetTouch();ascend=descend=sprint=false;touchLook=Vector2.zero;
         }
         private void OpenPauseMenu()
         {
@@ -74,7 +74,8 @@ namespace OverPeak.Sandbox
             MenuChoice("GRAPHICS: "+new[]{"LOW","MEDIUM","HIGH"}[visualQuality],56,()=>{ApplyQuality((visualQuality+1)%3);Destroy(gameMenu.gameObject);gameMenu=null;OpenPauseMenu();});
             MenuChoice("CHANGE HERO",-20,()=>{Destroy(gameMenu.gameObject);gameMenu=null;OpenSuitMenu();});
             MenuChoice("SAVE & RESUME",-96,()=>{Save();CloseGameMenu();});
-            MenuChoice("DAY / NIGHT",-162,()=>ToggleTime());
+            MenuChoice("CHECK FOR UPDATES",-162,OpenUpdateMenu);
+            MenuChoice("DAY / NIGHT",-228,()=>ToggleTime());
         }
         private void OpenSuitMenu()
         {
@@ -87,9 +88,9 @@ namespace OverPeak.Sandbox
         }
         private void MakeMenu(string heading)
         {
-            gameMenu=Panel("Game menu",Vector2.one*.5f,new Vector2(440,420),Vector2.zero,new Color(.035f,.07f,.12f,.98f));
+            gameMenu=Panel("Game menu",Vector2.one*.5f,new Vector2(440,540),Vector2.zero,new Color(.035f,.07f,.12f,.98f));
             var title=Panel("Heading",Vector2.one*.5f,new Vector2(400,50),Vector2.zero,Color.clear);
-            title.SetParent(gameMenu,false);title.anchorMin=title.anchorMax=Vector2.one*.5f;title.anchoredPosition=new Vector2(0,186);Label(title,heading,28);
+            title.SetParent(gameMenu,false);title.anchorMin=title.anchorMax=Vector2.one*.5f;title.anchoredPosition=new Vector2(0,246);Label(title,heading,28);
         }
         private void MenuChoice(string title,float y,Action click)
         {
