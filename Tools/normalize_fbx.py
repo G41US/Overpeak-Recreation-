@@ -24,6 +24,7 @@ for folder in sorted(root.iterdir()):
         output=tmp/(role+".fbx")
         subprocess.run([blender,"-b","--python-exit-code","1","--python","Tools/blender_reexport.py","--",str(glb),str(output)],check=True)
         shutil.copy2(output,target)
+        shutil.copy2(tmp/'MaterialManifest.json',folder/'MaterialManifest.json')
         # Preserve any externalized textures next to the FBX.
         for item in tmp.iterdir():
             if item.is_dir(): shutil.copytree(item,folder/item.name,dirs_exist_ok=True)

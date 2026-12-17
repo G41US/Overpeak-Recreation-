@@ -46,11 +46,13 @@ namespace OverPeak.EditorTools
             var obj=UnityEngine.Object.Instantiate(model);
             try
             {
+                ExplicitCharacterMaterials.Apply(obj,path,role);
                 var animator=obj.GetComponentInChildren<Animator>();
                 if(animator==null||animator.avatar==null||!animator.avatar.isValid)
                     throw new Exception("Invalid animation avatar: "+path);
                 string controllerPath=Root+"/"+role+".controller";
                 var controller=AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
+                if(controller!=null){AssetDatabase.DeleteAsset(controllerPath);controller=null;}
                 if(controller==null)
                 {
                     controller=AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
@@ -67,7 +69,7 @@ namespace OverPeak.EditorTools
                     blend.AddChild(idle,0);blend.AddChild(walk,.7f);blend.AddChild(run,1.5f);
                     var state=sm.AddState("Locomotion");state.motion=blend;sm.defaultState=state;
                     AddState(sm,state,"Airborne",Find(clips,"skydive")??Find(clips,"jump"),"Flying");
-                    AddState(sm,state,"Attack",Find(clips,"punch"),"Attacking");
+                    AddState(sm,state,"Attack",clips.FirstOrDefault(c=>c.name.IndexOf("combo",StringComparison.OrdinalIgnoreCase)>=0)??Find(clips,"punch"),"Attacking");
                 }
                 animator.runtimeAnimatorController=controller;animator.applyRootMotion=false;
                 if(obj.GetComponentInChildren<SkinnedMeshRenderer>()==null)throw new Exception("Skinned mesh missing: "+path);

@@ -43,7 +43,7 @@ def models():
         work.mkdir(parents=True,exist_ok=True)
         params=work/"character.json"
         params.write_text(json.dumps({"kind":"ara-character","version":1,"preset":preset,"params":{"name":role,"ageYears":age}}),encoding="utf-8")
-        subprocess.run(["npx","--yes","ara3d@"+VERSION,"export","--params",str(params),"--formats","fbx,zip","--detail","low","--animations","idle,walk,run,jump,punch,punch_combo,skydive","--out",str(work)],check=True)
+        subprocess.run(["npx","--yes","ara3d@"+VERSION,"export","--params",str(params),"--formats","fbx,zip","--detail",("low" if role=="Enemy" else "medium"),"--animations","idle,walk,run,jump,punch,punch_combo,skydive","--out",str(work)],check=True)
         candidates=list(work.rglob("*.fbx"))
         if len(candidates)!=1: raise RuntimeError(f"Expected one FBX for {role}, found {len(candidates)}")
         fbx=candidates[0]
