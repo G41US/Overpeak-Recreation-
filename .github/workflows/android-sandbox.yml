@@ -121,10 +121,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: PeakSandbox-Android
-          run-id: 50035749170
+          run-id: 50152622327
           github-token: ${{ github.token }}
           path: verified-apk
-      - name: Publish verified v0.5.1 APK without rebuilding
+      - name: Publish verified v0.8.0 APK without rebuilding
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -133,8 +133,4 @@ jobs:
           cd verified-apk
           test -s PeakSandbox.apk
           sha256sum PeakSandbox.apk > PeakSandbox.apk.sha256
-          if gh release view peak-android-v0.5.1 >/dev/null 2>&1; then
-            gh release upload peak-android-v0.5.1 PeakSandbox.apk PeakSandbox.apk.sha256 --clobber
-          else
-            gh release create peak-android-v0.5.1 PeakSandbox.apk PeakSandbox.apk.sha256 --target "$GITHUB_SHA" --title "Peak Sandbox Android 0.5.1 (preview)" --notes "Verified APK from main build 50035749170, source commit 8939a4f100bd6138e044cb4949d0d9ed20dd77d3. Tag includes subsequent release workflow-only fix. Install the APK directly. Existing installs require the same signing certificate." --prerelease --latest=false
-          fi
+          gh release create peak-android-v0.8.0 PeakSandbox.apk PeakSandbox.apk.sha256 --target "$GITHUB_SHA" --title "Peak Sandbox Android 0.8.0 (preview)" --notes "Successful Android build 50152622327 from source commit 7ef1fc07142d3942687cd2b04793e21fb097a137. Includes living city, emergency response, driving, expanded superhero powers, weather, campaign and map prototypes. Device gameplay testing pending. Existing installs require the same signing certificate." --prerelease --latest=false
