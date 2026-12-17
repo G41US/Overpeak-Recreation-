@@ -4,14 +4,16 @@ import sys
 import json, struct, re
 from pathlib import Path
 
-src, dst = map(Path, sys.argv[sys.argv.index("--")+1:])
+args=sys.argv[sys.argv.index("--")+1:]
+src,dst=map(Path,args[:2])
+static=len(args)>2 and args[2]=="static"
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=str(src.resolve()))
 rigs=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
-if len(rigs)!=1: raise RuntimeError(f"Expected one armature, got {len(rigs)}")
+if not static and len(rigs)!=1: raise RuntimeError(f"Expected one armature, got {len(rigs)}")
 actions=list(bpy.data.actions)
 print("GLB imported actions:", [a.name for a in actions], flush=True)
-if not actions: raise RuntimeError("GLB animations missing")
+if not static and not actions: raise RuntimeError("GLB animations missing")
 # Extract original glTF textures directly, rather than relying on FBX embedded images.
 raw=src.read_bytes()
 json_size=struct.unpack_from("<I",raw,12)[0]
@@ -35,7 +37,7 @@ for idx, material in enumerate(list(bpy.data.materials)):
     original=material.name
     source=next((m for m in source_materials if m.get("name")==original),None)
     if source is None:
-        short=re.sub(r"\\.\\d{3}$","",original)
+        short=re.sub(r"\.\d{3}$","",original)
         source=next((m for m in source_materials if m.get("name")==short),None)
     if source is None:
         # glTF importer can normalize duplicate names. Retain a useful explicit color.
@@ -50,13 +52,13 @@ for idx, material in enumerate(list(bpy.data.materials)):
       "metallic":pbr.get("metallicFactor",0),"roughness":pbr.get("roughnessFactor",.65),
       "alpha":source.get("alphaMode","OPAQUE"),"cutoff":source.get("alphaCutoff",.5),
       "doubleSided":source.get("doubleSided",False)})
-if not any(m["albedo"] for m in manifest):
+if not static and not any(m["albedo"] for m in manifest):
     raise RuntimeError("No original color textures matched the imported materials")
 (dst.parent/"MaterialManifest.json").write_text(json.dumps({"materials":manifest},indent=2))
 print("Explicit texture materials:",[(m["original"],m["albedo"]) for m in manifest],flush=True)
 bpy.context.scene.render.fps=30
 bpy.ops.export_scene.fbx(filepath=str(dst.resolve()), object_types={'ARMATURE','MESH','EMPTY'},
-    add_leaf_bones=False, use_armature_deform_only=False, bake_anim=True,
+    add_leaf_bones=False, use_armature_deform_only=False, bake_anim=not static,
     bake_anim_use_all_bones=True, bake_anim_use_nla_strips=False,
     bake_anim_use_all_actions=True, bake_anim_force_startend_keying=True,
     bake_anim_step=1.0,bake_anim_simplify_factor=0.0,

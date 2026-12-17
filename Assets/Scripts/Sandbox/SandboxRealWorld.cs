@@ -72,7 +72,7 @@ namespace OverPeak.Sandbox
                 }
                 if(nearest==float.MaxValue)yield break;
                 root=new GameObject("OpenStreetMap City").transform;mapBuildRoot=root;
-                var roadMat=Surface(new Color(.24f,.26f,.28f),false);var groundMat=Surface(new Color(.43f,.44f,.40f),false);var buildingMat=Surface(new Color(.66f,.71f,.75f),true);
+                var roadMat=RealSurface("Asphalt",new Color(.65f,.67f,.70f));var groundMat=Surface(new Color(.43f,.44f,.40f),false);var buildingMat=Surface(new Color(.82f,.84f,.86f),true);
                 float extent=80;int buildings=0;int processed=0,segments=0;
                 foreach(var w in ways)
                 {
@@ -135,15 +135,16 @@ namespace OverPeak.Sandbox
                 }
                 if(!found)return false;
             }
+            int roofIndexCount=triangles.Count;
             var verts=new List<Vector3>();foreach(var pt in p)verts.Add(pt+Vector3.up*h);
             for(int i=0;i<n;i++)
             {
                 int j=(i+1)%n,k=verts.Count;verts.AddRange(new[]{p[i],p[j],p[j]+Vector3.up*h,p[i]+Vector3.up*h});
-                triangles.AddRange(new[]{k,k+1,k+2,k,k+2,k+3});
+                triangles.AddRange(new[]{k,k+2,k+1,k,k+3,k+2});
             }
-            var mesh=new Mesh{name="OSM building footprint"};mesh.SetVertices(verts);var uv=new List<Vector2>();for(int k=0;k<n;k++)uv.Add(new Vector2(p[k].x/4,p[k].z/3));for(int k=0;k<n;k++){float u=Vector3.Distance(p[k],p[(k+1)%n])/4;uv.AddRange(new[]{Vector2.zero,new Vector2(u,0),new Vector2(u,h/3),new Vector2(0,h/3)});}mesh.SetUVs(0,uv);mesh.SetTriangles(triangles,0);mesh.RecalculateNormals();mesh.RecalculateBounds();
+            var mesh=new Mesh{name="OSM building footprint"};mesh.SetVertices(verts);var uv=new List<Vector2>();for(int k=0;k<n;k++)uv.Add(new Vector2(p[k].x/4,p[k].z/3));for(int k=0;k<n;k++){float u=Vector3.Distance(p[k],p[(k+1)%n])/4;uv.AddRange(new[]{Vector2.zero,new Vector2(u,0),new Vector2(u,h/3),new Vector2(0,h/3)});}mesh.SetUVs(0,uv);mesh.subMeshCount=2;mesh.SetTriangles(triangles.GetRange(roofIndexCount,triangles.Count-roofIndexCount),0);mesh.SetTriangles(triangles.GetRange(0,roofIndexCount),1);mesh.RecalculateNormals();mesh.RecalculateBounds();
             var obj=new GameObject("Mapped building",typeof(MeshFilter),typeof(MeshRenderer),typeof(MeshCollider));obj.transform.SetParent(root,false);
-            obj.GetComponent<MeshFilter>().sharedMesh=mesh;obj.GetComponent<MeshRenderer>().sharedMaterial=mat;obj.GetComponent<MeshCollider>().sharedMesh=mesh;AddFacadeVariation(obj.GetComponent<MeshRenderer>(),p[0]);
+            obj.GetComponent<MeshFilter>().sharedMesh=mesh;obj.GetComponent<MeshRenderer>().sharedMaterials=new[]{ChooseFacade(mat,p[0]),RoofMaterial()};obj.GetComponent<MeshCollider>().sharedMesh=mesh;AddFacadeVariation(obj.GetComponent<MeshRenderer>(),p[0]);
             return true;
         }
         private Vector3 EnemySpawnPoint(Vector3 fallback,int index)
@@ -172,11 +173,28 @@ namespace OverPeak.Sandbox
             foreach(var c in obj.GetComponentsInChildren<Collider>(true))c.enabled=false;
             foreach(var rb in obj.GetComponentsInChildren<Rigidbody>(true)){rb.isKinematic=true;rb.detectCollisions=false;}
             foreach(var a in obj.GetComponentsInChildren<Animator>(true))a.applyRootMotion=false;
-            var rs=obj.GetComponentsInChildren<Renderer>();if(rs.Length==0){Destroy(obj);return null;}
-            Bounds b=rs[0].bounds;foreach(var r in rs)b.Encapsulate(r.bounds);
-            if(!float.IsFinite(b.size.y)||b.size.y<.001f){Destroy(obj);return null;}
-            float factor=2f/b.size.y;obj.transform.localScale*=factor;
-            obj.transform.position-=owner.up*((b.min.y-owner.position.y)*factor);
+            var skinned=obj.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            bool measured=false;Bounds b=new Bounds();
+            foreach(var r in skinned)
+            {
+                if(r.sharedMesh==null)continue;
+                var bounds=r.sharedMesh.bounds;
+                for(int i=0;i<8;i++)
+                {
+                    var local=bounds.center+Vector3.Scale(bounds.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
+                    var v=owner.InverseTransformPoint(r.transform.TransformPoint(local));
+                    if(!measured){b=new Bounds(v,Vector3.zero);measured=true;}else b.Encapsulate(v);
+                }
+                r.updateWhenOffscreen=false;
+            }
+            if(!measured||!float.IsFinite(b.size.y)||b.size.y<.001f){Destroy(obj);return null;}
+            float factor=1.9f/b.size.y;
+            obj.transform.localScale*=factor;
+            obj.transform.localPosition-=new Vector3(b.center.x,b.min.y,b.center.z)*factor;
+            foreach(var a in obj.GetComponentsInChildren<Animator>(true))a.cullingMode=AnimatorCullingMode.CullUpdateTransforms;
+            // GLB source is one skinned character. Do not let imported static rig helpers obscure it.
+            foreach(var r in obj.GetComponentsInChildren<MeshRenderer>(true))r.enabled=false;
+            Debug.Log("Character normalized "+prefab.name+" from "+b.size+" to 1.9m");
             return obj;
         }
         private void LoadHumanVisual()
@@ -209,9 +227,9 @@ namespace OverPeak.Sandbox
                 for(int i=0;i<mats.Length;i++)
                 {
                     var m=mats[i];if(m==null)continue;
-                    string n=(r.name+" "+m.name).ToLowerInvariant();
+                    string n=m.name.ToLowerInvariant();
                     if(n.Contains("skin")||n.Contains("hair")||n.Contains("eye")||n.Contains("teeth")||n.Contains("body"))continue;
-                    if(!(n.Contains("shirt")||n.Contains("trouser")||n.Contains("outfit")||n.Contains("cloth")||n.Contains("jacket")||n.Contains("pants")||n.Contains("suit")))continue;
+                    if(!(n.Contains("shirt")||n.Contains("trouser")||n.Contains("outfit")||n.Contains("cloth")||n.Contains("jacket")||n.Contains("pants")||n.Contains("suit")||n.Contains("tank_top")||n.Contains("cargo")||n.Contains("uniform")||n.Contains("armor")))continue;
                     var block=new MaterialPropertyBlock();r.GetPropertyBlock(block,i);if(m.HasProperty("_BaseColor"))block.SetColor("_BaseColor",palette);if(m.HasProperty("_Color"))block.SetColor("_Color",palette);r.SetPropertyBlock(block,i);
                 }
             }

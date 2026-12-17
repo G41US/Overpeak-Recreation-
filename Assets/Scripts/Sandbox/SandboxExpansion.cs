@@ -163,6 +163,7 @@ namespace OverPeak.Sandbox
             if(citySun!=null){citySun.intensity=night ? .28f:1.25f;citySun.color=night?new Color(.5f,.66f,1):Color.white;}
             RenderSettings.ambientLight=night?new Color(.16f,.2f,.32f):new Color(.55f,.58f,.65f);
             RenderSettings.fogColor=night?new Color(.065f,.09f,.17f):new Color(.55f,.67f,.78f);
+            if(skyMaterial!=null){skyMaterial.SetFloat("_Exposure",night?.20f:1.25f);skyMaterial.SetColor("_SkyTint",night?new Color(.11f,.15f,.28f):new Color(.48f,.62f,.81f));}
             if(cameraRig!=null)cameraRig.GetComponent<Camera>().backgroundColor=RenderSettings.fogColor;
         }
         private void TryBreakProp(Vector3 origin,Vector3 direction,float range)
@@ -179,7 +180,9 @@ namespace OverPeak.Sandbox
             int x=Mathf.Clamp(Mathf.RoundToInt(Mathf.Cos(angle)*ring),-ring,ring);
             int z=Mathf.Clamp(Mathf.RoundToInt(Mathf.Sin(angle)*ring),-ring,ring);
             beaconPoint=hasRealMap?RealMapBeacon(checkpoints):new Vector3(x*24,58,z*24);
-            beacon=Shape("Aerial checkpoint",PrimitiveType.Sphere,beaconPoint,Vector3.one*2,accentMat,null,false);
+            beacon=new GameObject("Aerial checkpoint ring");beacon.transform.position=beaconPoint;
+            var halo=beacon.AddComponent<LineRenderer>();halo.useWorldSpace=false;halo.loop=true;halo.positionCount=48;halo.startWidth=halo.endWidth=.12f;halo.material=CheckpointMaterial();
+            for(int i=0;i<48;i++){float a=i*Mathf.PI*2/48;halo.SetPosition(i,new Vector3(Mathf.Cos(a),Mathf.Sin(a),0));}
         }
         private void UpdateExpansion(float dt,float motion,bool boost)
         {

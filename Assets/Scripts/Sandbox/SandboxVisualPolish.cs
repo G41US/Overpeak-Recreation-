@@ -43,13 +43,13 @@ namespace OverPeak.Sandbox
         {
             var block=new MaterialPropertyBlock();float t=Mathf.PerlinNoise(point.x*.06f,point.z*.06f);
             Color c=Color.Lerp(new Color(.67f,.70f,.75f),new Color(.96f,.87f,.72f),t);
-            block.SetColor("_Color",c);block.SetColor("_BaseColor",c);renderer.SetPropertyBlock(block);
+            block.SetColor("_Color",c);block.SetColor("_BaseColor",c);renderer.SetPropertyBlock(block,0);
         }
         private void AddStreetDetails(Transform root,Vector3 a,Vector3 b,float width,int index)
         {
             if(width<5)return;
             if(sidewalkMat==null){sidewalkMat=Surface(new Color(.63f,.65f,.65f),false);stripeMat=Mat(new Color(.9f,.88f,.75f));poleMat=Mat(new Color(.22f,.25f,.27f));foliageMat=Mat(new Color(.22f,.44f,.21f));barkDetailMat=Mat(new Color(.36f,.25f,.15f));}
-            var d=b-a;float len=d.magnitude;if(len<2)return;var side=Vector3.Cross(Vector3.up,d.normalized);
+            var d=b-a;float len=d.magnitude;if(len<2)return;if(width>=6&&len>=14)driveSegments.Add((a,b,width));var side=Vector3.Cross(Vector3.up,d.normalized);
             foreach(int sign in new[]{-1,1})
             {
                 var p=(a+b)/2+side*(width*.5f+.7f)*sign+Vector3.up*.09f;
@@ -68,7 +68,8 @@ namespace OverPeak.Sandbox
         private void PrepareVisualPolish()
         {
             QualitySettings.shadowDistance=45;QualitySettings.shadows=ShadowQuality.HardOnly;QualitySettings.shadowResolution=ShadowResolution.Medium;
-            if(citySun!=null){citySun.shadows=LightShadows.Hard;citySun.shadowStrength=.65f;}
+            if(citySun!=null){citySun.shadows=LightShadows.Soft;citySun.shadowStrength=.8f;citySun.color=new Color(1,.93f,.84f);}
+            SetupAdvancedPresentation();
             radar=Panel("Radar",new Vector2(0,1),new Vector2(148,148),new Vector2(93,-146),new Color(.05f,.10f,.16f,.8f));radar.GetComponent<Image>().sprite=RoundSprite();radar.GetComponent<Image>().raycastTarget=false;
             radarHero=Panel("Player marker",Vector2.zero,new Vector2(11,11),Vector2.zero,Color.cyan);radarHero.SetParent(radar,false);radarHero.anchorMin=radarHero.anchorMax=Vector2.one*.5f;radarHero.anchoredPosition=Vector2.zero;radarHero.GetComponent<Image>().sprite=RoundSprite();radarHero.GetComponent<Image>().raycastTarget=false;
             for(int i=0;i<12;i++){var dot=Panel("Hostile marker",Vector2.zero,new Vector2(8,8),Vector2.zero,new Color(1,.25f,.23f));dot.SetParent(radar,false);dot.anchorMin=dot.anchorMax=Vector2.one*.5f;dot.GetComponent<Image>().sprite=RoundSprite();dot.GetComponent<Image>().raycastTarget=false;radarDots.Add(dot);}
@@ -84,6 +85,7 @@ namespace OverPeak.Sandbox
         private void TickVisualPolish()
         {
             for(int i=impacts.Count-1;i>=0;i--){var item=impacts[i];if(Time.time>=item.end){item.obj.SetActive(false);impactPool.Enqueue(item.obj);impacts.RemoveAt(i);}else item.obj.transform.localScale*=1+Time.deltaTime*3;}
+            if(!paused)UpdateStreetTraffic();
             if(Time.time<nextRadar)return;nextRadar=Time.time+.15f;
             if(healthFill!=null)healthFill.sizeDelta=new Vector2(260*Mathf.Clamp01(health/maxHealth),9);
             for(int i=0;i<radarDots.Count;i++)

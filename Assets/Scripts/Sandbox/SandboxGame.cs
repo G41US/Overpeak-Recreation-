@@ -175,7 +175,7 @@ namespace OverPeak.Sandbox
         }
         private void BuildCamera()
         {
-            var cam = cameraRig!=null ? cameraRig.GetComponent<Camera>() : new GameObject("Orbit Camera").AddComponent<Camera>(); cam.tag="MainCamera"; cam.nearClipPlane=.1f; cam.farClipPlane=300;
+            var cam = cameraRig!=null ? cameraRig.GetComponent<Camera>() : new GameObject("Orbit Camera").AddComponent<Camera>(); cam.tag="MainCamera"; cam.nearClipPlane=.1f; cam.farClipPlane=420;
             cam.clearFlags=CameraClearFlags.SolidColor; cam.backgroundColor=RenderSettings.fogColor;
             if(cam.GetComponent<AudioListener>()==null)cam.gameObject.AddComponent<AudioListener>(); cameraRig=cam.transform;
             cameraRig.position=hero.position+new Vector3(0,3,-6);
@@ -224,9 +224,9 @@ namespace OverPeak.Sandbox
             Button("BEAM",Vector2.right,new Vector2(-180,185),()=>Attack(true));
             hud=Label(Panel("HUD",new Vector2(.5f,1),new Vector2(660,58),new Vector2(0,-39),new Color(.03f,.07f,.12f,.8f)),"",24);
             notice=Label(Panel("Mission",new Vector2(.5f,1),new Vector2(700,76),new Vector2(0,-96),new Color(.03f,.07f,.12f,.65f)),"",20);
-            Button("SUIT",Vector2.up,new Vector2(62,-42),NextCostume);
+            Button("SUIT",Vector2.up,new Vector2(62,-42),OpenSuitMenu);
             Button("SAVE",Vector2.up,new Vector2(177,-42),Save);
-            Button("PAUSE",Vector2.one,new Vector2(-62,-42),TogglePause);
+            Button("PAUSE",Vector2.one,new Vector2(-62,-42),OpenPauseMenu);
             Button("SOUND",Vector2.one,new Vector2(-177,-42),ToggleAudio);
             Button("TIME",Vector2.up,new Vector2(292,-42),ToggleTime);
             if(hasRealMap) Label(Panel("Map credit",new Vector2(.5f,0),new Vector2(460,28),new Vector2(0,18),new Color(0,0,0,.65f)),"© OpenStreetMap contributors — ODbL",15);
@@ -277,9 +277,9 @@ namespace OverPeak.Sandbox
         {
             if(!startupReady||hero==null)return;
             var k=Keyboard.current;
-            if(k!=null&&k.escapeKey.wasPressedThisFrame)TogglePause();
-            if(paused)return;
+            if(k!=null&&k.escapeKey.wasPressedThisFrame)OpenPauseMenu();
             TickVisualPolish();
+            if(paused)return;
             if(k!=null)
             {
                 if(k.fKey.wasPressedThisFrame)ToggleFlight();
@@ -318,10 +318,10 @@ namespace OverPeak.Sandbox
         private void LateUpdate()
         {
             if(!startupReady||hero==null)return;
-            var rotation=Quaternion.Euler(pitch,yaw,0);var focus=hero.position+Vector3.up*1.5f;var dir=-(rotation*Vector3.forward);float distance=flying?8.5f:4.8f;
+            var rotation=Quaternion.Euler(pitch,yaw,0);var focus=hero.position+Vector3.up*1.35f;var dir=-(rotation*Vector3.forward);float distance=flying?4.8f:3.4f;
             foreach(var hit in Physics.SphereCastAll(focus,.18f,dir,distance)){if(hit.collider.transform.IsChildOf(hero))continue;distance=Mathf.Min(distance,Mathf.Max(.65f,hit.distance-.2f));}
             cameraRig.position=Vector3.Lerp(cameraRig.position,focus+dir*distance,1-Mathf.Exp(-16*Time.deltaTime));cameraRig.rotation=rotation;
-            var cam=cameraRig.GetComponent<Camera>();cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,flying?76:62,Time.deltaTime*4);
+            var cam=cameraRig.GetComponent<Camera>();cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,flying?64:55,Time.deltaTime*4);
         }
         private void RefreshHud(){if(hud==null)return;hud.text=$"HP {Mathf.CeilToInt(health)}   |   SCORE {score}   |   WAVE {wave}";notice.text=paused?"PAUSED — tap PAUSE to resume":$"Defeat the hostiles at the central plaza: {enemies.Count} remaining"+MissionStatus();}
         private void Teleport(Vector3 p){motor.enabled=false;hero.position=p;motor.enabled=true;vertical=0;}
