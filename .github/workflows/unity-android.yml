@@ -1,0 +1,85 @@
+name: Unity Android CI
+
+on:
+  push:
+    branches:
+      - feature/phase-2-character-foundation
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unity-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unity-android:
+    name: Validate and build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Validate Unity project configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f ProjectSettings/ProjectVersion.txt
+          test -f Packages/manifest.json
+          grep -q 'm_EditorVersion: 6000.0.32f1' ProjectSettings/ProjectVersion.txt
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("Packages/manifest.json").read_text())
+          required = {
+              "com.unity.inputsystem",
+              "com.unity.render-pipelines.universal",
+              "com.unity.ugui",
+          }
+          missing = sorted(required.difference(manifest.get("dependencies", {})))
+          if missing:
+              raise SystemExit("Missing required Unity packages: " + ", ".join(missing))
+          print("Unity project metadata and required packages look valid.")
+          PY
+
+      - name: Build Android APK with Unity
+        if: ${{ env.UNITY_LICENSE != '' }}
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        with:
+          projectPath: .
+          unityVersion: 6000.0.32f1
+          targetPlatform: Android
+          buildMethod: OverPeak.EditorTools.CIAndroidBuild.PerformBuild
+          allowDirtyBuild: true
+          customParameters: -logFile -
+
+      - name: Explain skipped Unity build
+        if: ${{ env.UNITY_LICENSE == '' }}
+        shell: bash
+        run: |
+          {
+            echo "## Unity Android build skipped"
+            echo "The repository does not expose a configured UNITY_LICENSE secret to this workflow."
+            echo "Add the Unity license file contents as the repository Actions secret named UNITY_LICENSE, then rerun this workflow."
+            echo "No secret values are printed by this workflow."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Android APK
+        if: ${{ success() && env.UNITY_LICENSE != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OverPeak-Android-APK
+          path: Build/Android/OverPeak.apk
+          if-no-files-found: error
+          retention-days: 14
