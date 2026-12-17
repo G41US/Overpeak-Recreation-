@@ -23,6 +23,7 @@ namespace OverPeak.Sandbox
         private readonly List<Enemy> enemies = new List<Enemy>();
         private readonly List<GameObject> effects = new List<GameObject>();
         private float yaw, pitch = 15, vertical, health, cooldown, timeSinceSave, gait, attackAnim;
+        private float cameraFollowDistance=3.4f, nextHeroDamage;
         private bool flying, paused, ascend, descend, sprint;
         private int wave = 1, score, costume;
         private Vector2 touchMove, touchLook;
@@ -329,9 +330,9 @@ namespace OverPeak.Sandbox
                     e.obj.transform.rotation=Quaternion.Slerp(e.obj.transform.rotation,Quaternion.LookRotation(flat),dt*10);
                     e.motor.Move((desired*3+Vector3.down*4)*dt);
                 }
-                else if(delta.magnitude<2.2f&&e.hitTimer<=0){health-=8;e.hitTimer=1.1f;}
+                else if(delta.magnitude<2.2f&&e.hitTimer<=0){e.hitTimer=1.25f;if(Time.time>=nextHeroDamage){health-=flying?2:4;nextHeroDamage=Time.time+.65f;}}
             }
-            if(health<=0){health=maxHealth;flying=false;vertical=0;flightLabel.text="FLY";Teleport(new Vector3(0,2,0));}
+            if(health<=0){health=maxHealth;nextHeroDamage=Time.time+3f;flying=false;vertical=0;flightLabel.text="FLY";Teleport(new Vector3(0,2,0));}
             if(enemies.Count==0){wave++;health=maxHealth;SpawnWave();Save();}
             timeSinceSave+=dt;if(timeSinceSave>30){timeSinceSave=0;Save();}
             TickHeroWorld(dt); UpdateExpansion(dt,axes.magnitude,boost); AnimateHuman(axes.magnitude,boost); effects.RemoveAll(o=>o==null);RefreshHud();
@@ -339,13 +340,26 @@ namespace OverPeak.Sandbox
         private void LateUpdate()
         {
             if(!startupReady||hero==null)return;
-            var rotation=Quaternion.Euler(pitch,yaw,0);var focus=hero.position+Vector3.up*(flying?1.15f:1.35f);var dir=-(rotation*Vector3.forward);float distance=flying?(cruisePose?5.8f:4.2f):3.4f;
-            foreach(var hit in Physics.SphereCastAll(focus,.18f,dir,distance)){if(hit.collider.transform.IsChildOf(hero))continue;distance=Mathf.Min(distance,Mathf.Max(.65f,hit.distance-.2f));}
-            cameraRig.position=Vector3.Lerp(cameraRig.position,focus+dir*distance,1-Mathf.Exp(-16*Time.deltaTime));cameraRig.rotation=rotation;
-            ApplyCinematicFlight();
             PoseHeroFlight();
             TickCape();
-            var cam=cameraRig.GetComponent<Camera>();cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,flying?Mathf.Lerp(58,82,flightIntensity):58,Time.deltaTime*4);
+            float dt=Time.deltaTime;
+            var rotation=Quaternion.Euler(pitch,yaw,0);
+            var focus=hero.position+Vector3.up*(flying?1.12f:1.28f);
+            var dir=-(rotation*Vector3.forward);
+            float desired=flying?Mathf.Lerp(3.65f,4.45f,flightIntensity):3.35f;
+            cameraFollowDistance=Mathf.Lerp(cameraFollowDistance,desired,1-Mathf.Exp(-8*dt));
+            float distance=cameraFollowDistance;
+            foreach(var hit in Physics.SphereCastAll(focus,.18f,dir,distance))
+            {
+                if(hit.collider.transform.IsChildOf(hero)||hit.collider is CharacterController)continue;
+                distance=Mathf.Min(distance,Mathf.Max(.65f,hit.distance-.2f));
+            }
+            // Track the moving hero exactly; smooth orbit distance, not the world-space location.
+            cameraRig.position=focus+dir*distance;
+            cameraRig.rotation=Quaternion.LookRotation(focus-cameraRig.position,Vector3.up);
+            ApplyCinematicFlight();
+            var cam=cameraRig.GetComponent<Camera>();
+            cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,flying?Mathf.Lerp(57,68,flightIntensity):57,1-Mathf.Exp(-5*dt));
         }
         private void RefreshHud(){if(hud==null)return;hud.text=$"HP {Mathf.CeilToInt(health)}   |   SCORE {score}   |   WAVE {wave}";notice.text=paused?"PAUSED — tap PAUSE to resume":HeroWorldStatus()+$" | Hostiles {enemies.Count}";}
         private void Teleport(Vector3 p){airVelocity=Vector3.zero;motor.enabled=false;hero.position=p;motor.enabled=true;vertical=0;}

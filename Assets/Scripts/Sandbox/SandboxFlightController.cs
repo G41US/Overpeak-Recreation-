@@ -75,8 +75,11 @@ namespace OverPeak.Sandbox
                 var arm=B(left?HumanBodyBones.LeftUpperArm:HumanBodyBones.RightUpperArm);
                 var fore=B(left?HumanBodyBones.LeftLowerArm:HumanBodyBones.RightLowerArm);
                 var hand=B(left?HumanBodyBones.LeftHand:HumanBodyBones.RightHand);
-                var reach=Vector3.Slerp(-bodyUp+side*sign*.2f,bodyUp+side*sign*.10f,flightSpeedBlend*(left?.65f:1));
-                if(attackAnim<=0){AimBone(arm,fore,reach,blend*.85f);AimBone(fore,hand,reach+bodyForward*.12f,blend*.88f);}
+                // One arm tucked along the flank, the other extended along the flight axis.
+                // Avoid interpolating between opposite directions, which produced an unintended T-pose.
+                var reach=left?(-bodyUp+side*sign*.08f+bodyForward*.08f):(bodyUp+side*sign*.10f+bodyForward*.035f);
+                if(!cruisePose)reach=-bodyUp+side*sign*.08f;
+                if(attackAnim<=0){AimBone(arm,fore,reach,blend);AimBone(fore,hand,reach+bodyForward*(left?.08f:.02f),blend);}
             }
         }
     }

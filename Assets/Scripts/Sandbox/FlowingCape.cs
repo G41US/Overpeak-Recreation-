@@ -20,7 +20,7 @@ namespace OverPeak.Sandbox
     {
         const int Rows=17,Cols=11,Count=Rows*Cols;
         Transform chest,left,right,owner;
-        Mesh mesh;Vector3[] world=new Vector3[Count],verts=new Vector3[Count*2];
+        Mesh mesh;Vector3[] offsets=new Vector3[Count],verts=new Vector3[Count*2];
         float width;bool ready;
         public void Initialize(Transform c,Transform l,Transform r,Transform h,float w,Material material)
         {
@@ -40,18 +40,20 @@ namespace OverPeak.Sandbox
             if(flying&&flight>.1f&&velocity.sqrMagnitude>4)forward=velocity.normalized;
             var normal=Vector3.Cross(side,forward).normalized;if(normal.sqrMagnitude<.1f)normal=Vector3.down;
             var back=Vector3.Slerp(-owner.forward,Vector3.up,flight).normalized;
-            var anchor=(left.position+right.position)*.5f+back*.16f+Vector3.up*.025f;
+            var anchor=(left.position+right.position)*.5f+back*.13f+Vector3.up*.025f;
             float wind=Mathf.Clamp01(velocity.magnitude/25);
             var fall=Vector3.Lerp(Vector3.down,-forward,Mathf.Clamp01(wind*.87f+flight*.35f)).normalized;
             if(fall.sqrMagnitude<.1f)fall=-forward;
             for(int y=0;y<Rows;y++)for(int x=0;x<Cols;x++)
             {
                 int i=y*Cols+x;float t=y/(float)(Rows-1),u=x/(float)(Cols-1)*2-1;
-                float wave=Mathf.Sin(t*9-Time.time*(3+wind*8)+u*3)*(.025f+wind*.09f)*t;
+                float wave=Mathf.Sin(t*9-Time.time*(3+wind*8)+u*3)*(.015f+wind*.035f)*t;
                 float fold=Mathf.Sin(u*10+t*2)*.025f*t;
-                var p=anchor+side*u*width*(.46f+.35f*t)+fall*(1.29f*t)+back*(.12f*t)+normal*(wave+fold);
-                if(!ready||y==0||Vector3.Distance(world[i],p)>2.8f)world[i]=p;else world[i]=Vector3.Lerp(world[i],p,1-Mathf.Exp(-dt*Mathf.Lerp(30,9,t)));
-                verts[i]=verts[i+Count]=transform.InverseTransformPoint(world[i]);
+                var offset=side*u*width*(.46f+.30f*t)+fall*(1.22f*t)+back*(.10f*t)+normal*(wave+fold);
+                // Damping relative to the moving shoulders rather than world space prevents the fabric stretching behind a fast-moving hero.
+                if(!ready||y==0)offsets[i]=offset;else offsets[i]=Vector3.Lerp(offsets[i],offset,1-Mathf.Exp(-dt*Mathf.Lerp(32,15,t)));
+                offsets[i]=Vector3.ClampMagnitude(offsets[i],1.42f);
+                verts[i]=verts[i+Count]=transform.InverseTransformPoint(anchor+offsets[i]);
             }
             ready=true;mesh.vertices=verts;mesh.RecalculateNormals();mesh.RecalculateBounds();
         }
