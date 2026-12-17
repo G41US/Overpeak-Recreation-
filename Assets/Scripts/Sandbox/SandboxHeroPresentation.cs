@@ -34,7 +34,7 @@ namespace OverPeak.Sandbox
         }
         private void BuildHeroCostume(Animator a)
         {
-            heroCostumeCape=null;
+            heroCostumeCape=null; capeSimulation=null;
             if(a.avatar==null||!a.avatar.isValid||!a.isHuman){Debug.LogWarning("Hero armor requires a humanoid rig");return;}
             Transform Bone(HumanBodyBones id)=>a.GetBoneTransform(id);
             var chest=Bone(HumanBodyBones.UpperChest)??Bone(HumanBodyBones.Chest)??Bone(HumanBodyBones.Spine);
@@ -51,7 +51,7 @@ namespace OverPeak.Sandbox
             var accent=HeroGlow(heroAccents[costume]);
             // Distinct original armor geometry, attached to animated joints in world scale.
             if(costume!=0)SuitPart("Hero chest shell",PrimitiveType.Sphere,chest,center+f*.095f,new Vector3(width*.94f,.30f,.19f),primary,rot);
-            if(costume==0)BuildCapedHeroEmblem(chest,center+f*.15f,rot);else SuitPart("Chest center shield",PrimitiveType.Cube,chest,center+f*.225f,new Vector3(.17f,.13f,.025f),accent,rot*Quaternion.Euler(0,0,45));
+            if(costume==0)BuildCapedHeroEmblem(chest,center+f*.19f,rot);else SuitPart("Chest center shield",PrimitiveType.Cube,chest,center+f*.225f,new Vector3(.17f,.13f,.025f),accent,rot*Quaternion.Euler(0,0,45));
             for(int sign=-1;sign<=1;sign+=2)
             {
                 var shoulder=sign<0?left:right;
@@ -78,7 +78,7 @@ namespace OverPeak.Sandbox
             if(hips!=null)
             {
                 SuitPart("Utility belt",PrimitiveType.Cube,hips,hips.position+f*.11f,new Vector3(.30f,.065f,.08f),costume==0?HeroArmor(new Color(.83f,.54f,.075f),.25f,.35f):dark,rot);
-                SuitPart("Belt emblem",PrimitiveType.Cube,hips,hips.position+f*.18f,new Vector3(.09f,.07f,.035f),accent,rot);
+                SuitPart("Belt emblem",PrimitiveType.Cube,hips,hips.position+f*.18f,new Vector3(.09f,.07f,.035f),costume==0?HeroArmor(new Color(.95f,.65f,.10f),.12f,.4f):accent,rot);
             }
             // Head bone is usually at the skull base; use a conservative face-relative visor.
             if(costume==1)
@@ -93,17 +93,7 @@ namespace OverPeak.Sandbox
             }
             if(costume==0||costume==2)
             {
-                var pivot=new GameObject("Hero cape attachment").transform;
-                pivot.position=center+up*.12f-f*.14f;pivot.rotation=rot;pivot.SetParent(chest,true);
-                var cloth=new GameObject("Hero cape",typeof(MeshFilter),typeof(MeshRenderer));cloth.transform.SetParent(pivot,false);
-                // Model bones may be in centimeters; establish a world-sized cape before parenting.
-                cloth.transform.SetParent(null,true);cloth.transform.position=pivot.position;cloth.transform.rotation=rot;cloth.transform.localScale=Vector3.one;cloth.transform.SetParent(pivot,true);
-                var mesh=new Mesh{name="Original hero cape"};
-                mesh.vertices=new[]{new Vector3(-width*.48f,0,0),new Vector3(0,0,-.02f),new Vector3(width*.48f,0,0),new Vector3(-width*.68f,-.55f,-.11f),new Vector3(0,-.6f,-.15f),new Vector3(width*.68f,-.55f,-.11f),new Vector3(-width*.84f,-1.30f,-.23f),new Vector3(0,-1.43f,-.27f),new Vector3(width*.84f,-1.30f,-.23f)};
-                var tris=new List<int>{0,3,1,1,3,4,1,4,2,2,4,5,3,6,4,4,6,7,4,7,5,5,7,8};int count=tris.Count;for(int i=0;i<count;i+=3){tris.Add(tris[i]);tris.Add(tris[i+2]);tris.Add(tris[i+1]);}
-                mesh.SetTriangles(tris,0);mesh.RecalculateNormals();mesh.RecalculateBounds();
-                cloth.GetComponent<MeshFilter>().sharedMesh=mesh;cloth.GetComponent<MeshRenderer>().sharedMaterial=HeroArmor(costume==0?new Color(.65f,.035f,.045f):new Color(.48f,.055f,.045f),0,.25f);
-                heroCostumeCape=pivot;
+                BuildFlowingCape(chest,left,right,width);
             }
             Debug.Log("Hero armor constructed for suit "+costume);
         }
@@ -115,7 +105,7 @@ namespace OverPeak.Sandbox
             var mesh=new Mesh{name="Hero shield"};
             mesh.vertices=new[]{new Vector3(-.14f,.045f,0),new Vector3(-.075f,.105f,0),new Vector3(.075f,.105f,0),new Vector3(.14f,.045f,0),new Vector3(0,-.115f,0),Vector3.zero};
             mesh.uv=new[]{new Vector2(0,.7f),new Vector2(.23f,1),new Vector2(.77f,1),new Vector2(1,.7f),new Vector2(.5f,0),new Vector2(.5f,.5f)};
-            mesh.triangles=new[]{0,1,5,1,2,5,2,3,5,3,4,5,4,0,5,5,1,0,5,2,1,5,3,2,5,4,3,5,0,4};
+            mesh.triangles=new[]{0,5,1,1,5,2,2,5,3,3,5,4,4,5,0};
             mesh.RecalculateNormals();mesh.RecalculateBounds();
             var texture=new Texture2D(128,128,TextureFormat.RGBA32,false);
             var red=new Color(.72f,.025f,.055f);var gold=new Color(1,.75f,.12f);
@@ -134,8 +124,7 @@ namespace OverPeak.Sandbox
             var target=heroRestPosition;
             if(flying&&!cruisePose)target.y+=.12f+Mathf.Sin(Time.time*2.6f)*.075f;
             importedHero.transform.localPosition=Vector3.Lerp(importedHero.transform.localPosition,target,Time.deltaTime*9);
-            float lean=0;
-            importedHero.transform.localRotation=Quaternion.Slerp(importedHero.transform.localRotation,heroRestRotation*Quaternion.Euler(lean,0,0),Time.deltaTime*9);
+            if(!flying&&flightPoseBlend<.02f)importedHero.transform.localRotation=heroRestRotation;
         }
     }
 }

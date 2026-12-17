@@ -82,7 +82,7 @@ namespace OverPeak.Sandbox
             if(gameMenu!=null){Destroy(gameMenu.gameObject);gameMenu=null;}
             paused=true;ResetTouch();ascend=descend=sprint=false;
             MakeMenu("CHOOSE YOUR HERO");
-            var names=new[]{"SUPERMAN • FAN SUIT","NIGHT GUARD","CRIMSON FORCE","EMERALD WARDEN"};
+            var names=new[]{"SUPERMAN • CLASSIC","NIGHT GUARD","CRIMSON FORCE","EMERALD WARDEN"};
             for(int i=0;i<4;i++){int index=i;MenuChoice(names[i]+(costume==i?"  •":""),132-i*65,()=>{costume=index;ApplyCostume();Save();CloseGameMenu();});}
             MenuChoice("BACK",-144,CloseGameMenu);
         }
@@ -120,6 +120,7 @@ namespace OverPeak.Sandbox
         {
             foreach(var car in streetCars)
             {
+                if(car.obj==null||car.obj==heldVehicle||car.obj==thrownVehicle)continue;
                 var s=driveSegments[car.segment];float length=Vector3.Distance(s.a,s.b);
                 car.t+=Time.deltaTime*car.speed/Mathf.Max(1,length);
                 if(car.t>1)

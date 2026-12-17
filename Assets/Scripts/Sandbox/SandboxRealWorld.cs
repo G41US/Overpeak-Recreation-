@@ -201,15 +201,16 @@ namespace OverPeak.Sandbox
         {
             if(!preferImportedHumanoids)return;
             string key=heroPrefabOverride!=null?"override":"Hero"+costume;
+            if(costume==0&&heroPrefabOverride==null&&Resources.Load<GameObject>("RealWorld/LicensedSuperman")!=null)key="LicensedSuperman";
             var prefab=heroPrefabOverride!=null?heroPrefabOverride:Resources.Load<GameObject>("RealWorld/"+key);
             if(prefab==null){key="Hero";prefab=Resources.Load<GameObject>("RealWorld/Hero");}
             if(key==loadedHeroKey&&importedHero!=null)return;
             if(prefab==null)return;
             var candidate=SpawnVisual(prefab,hero);if(candidate==null)return;
-            if(importedHero!=null)Destroy(importedHero);importedHero=candidate;loadedHeroKey=key;
+            if(importedHero!=null)Destroy(importedHero);capeSimulation=null;flightPoseBlend=0;importedHero=candidate;loadedHeroKey=key;
             foreach(var r in prototypeRenderers)if(r!=null)r.enabled=false;
-            ApplyImportedPalette();heroAnimator=importedHero.GetComponentInChildren<Animator>();animationParams.Clear();
-            if(heroAnimator!=null)BuildHeroCostume(heroAnimator);
+            if(key!="LicensedSuperman")ApplyImportedPalette();heroAnimator=importedHero.GetComponentInChildren<Animator>();animationParams.Clear();
+            if(heroAnimator!=null && loadedHeroKey!="LicensedSuperman")BuildHeroCostume(heroAnimator);
             heroRestPosition=importedHero.transform.localPosition;
             heroRestRotation=importedHero.transform.localRotation;
             if(heroAnimator!=null&&heroAnimator.runtimeAnimatorController!=null)foreach(var a in heroAnimator.parameters)animationParams[a.name]=a.type;
@@ -250,7 +251,7 @@ namespace OverPeak.Sandbox
             if(animationParams.TryGetValue("Speed",out var speedType)&&speedType==AnimatorControllerParameterType.Float)heroAnimator.SetFloat("Speed",speed*(boost?1.75f:1));
             var planar=new Vector3(motor.velocity.x,0,motor.velocity.z).magnitude;
             // Hysteresis prevents a flickering flight pose around the transition threshold.
-            cruisePose=flying&&(cruisePose?planar>4f:planar>6f);
+            cruisePose=flying&&(cruisePose?planar>3f:planar>5f);
             SetHumanBool("Flying",false);
             SetHumanBool("Hovering",flying);
             if(flying&&animationParams.ContainsKey("Speed"))heroAnimator.SetFloat("Speed",0f);

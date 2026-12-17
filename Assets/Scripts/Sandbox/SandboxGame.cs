@@ -92,6 +92,7 @@ namespace OverPeak.Sandbox
             if(!RunStage("Restore missions",RestoreExpansion))yield break;
             if(!RunStage("Prepare visual polish",PrepareVisualPolish))yield break;
             LoadSkills();
+            InitHeroWorld();
             startupReady=true;
             StartCoroutine(CheckPreviewUpdate(false));
             RefreshHud();
@@ -231,6 +232,8 @@ namespace OverPeak.Sandbox
             Button("PAUSE",Vector2.one,new Vector2(-62,-42),OpenPauseMenu);
             Button("SOUND",Vector2.one,new Vector2(-177,-42),ToggleAudio);
             Button("GUIDE",Vector2.up,new Vector2(292,-42),OpenTutorialMenu);
+            Button("POWER",Vector2.zero,new Vector2(245,53),OpenPowersMenu,null,new Vector2(105,55));
+            Button("RESCUE",Vector2.zero,new Vector2(245,116),RescueAction,null,new Vector2(105,55));
             if(hasRealMap) Label(Panel("Map credit",new Vector2(.5f,0),new Vector2(460,28),new Vector2(0,18),new Color(0,0,0,.65f)),"© OpenStreetMap contributors — ODbL",15);
         }
         private void ResetTouch(){touchMove=Vector2.zero; if(knob!=null)knob.anchoredPosition=Vector2.zero;}
@@ -296,7 +299,7 @@ namespace OverPeak.Sandbox
             var axes=Vector2.ClampMagnitude(input.Move+touchMove,1);
             var facing=Quaternion.Euler(0,yaw,0);var motion=facing*new Vector3(axes.x,0,axes.y);
             bool boost=sprint||(k!=null&&k.leftShiftKey.isPressed);
-            if(motion.sqrMagnitude>.002f)hero.rotation=Quaternion.Slerp(hero.rotation,Quaternion.LookRotation(motion),dt*13);
+            if(!flying&&motion.sqrMagnitude>.002f)hero.rotation=Quaternion.Slerp(hero.rotation,Quaternion.LookRotation(motion),dt*13);
             bool jump=input.ConsumeJump();
             if(flying) vertical=((ascend||(k!=null&&k.spaceKey.isPressed)?1:0)-(descend||(k!=null&&k.leftCtrlKey.isPressed)?1:0))*flightSpeed*.6f;
             else{if(motor.isGrounded){vertical=-2;if(jump){vertical=Mathf.Sqrt(2*gravity*jumpHeight);PlaySound(launchSound);}}vertical-=gravity*dt;}
@@ -328,21 +331,22 @@ namespace OverPeak.Sandbox
             if(health<=0){health=maxHealth;flying=false;vertical=0;flightLabel.text="FLY";Teleport(new Vector3(0,2,0));}
             if(enemies.Count==0){wave++;health=maxHealth;SpawnWave();Save();}
             timeSinceSave+=dt;if(timeSinceSave>30){timeSinceSave=0;Save();}
-            UpdateExpansion(dt,axes.magnitude,boost); AnimateHuman(axes.magnitude,boost); effects.RemoveAll(o=>o==null);RefreshHud();
+            TickHeroWorld(dt); UpdateExpansion(dt,axes.magnitude,boost); AnimateHuman(axes.magnitude,boost); effects.RemoveAll(o=>o==null);RefreshHud();
         }
         private void LateUpdate()
         {
             if(!startupReady||hero==null)return;
-            var rotation=Quaternion.Euler(pitch,yaw,0);var focus=hero.position+Vector3.up*1.35f;var dir=-(rotation*Vector3.forward);float distance=flying?(cruisePose?4.8f:3.8f):3.4f;
+            var rotation=Quaternion.Euler(pitch,yaw,0);var focus=hero.position+Vector3.up*(flying?1.15f:1.35f);var dir=-(rotation*Vector3.forward);float distance=flying?(cruisePose?5.8f:4.2f):3.4f;
             foreach(var hit in Physics.SphereCastAll(focus,.18f,dir,distance)){if(hit.collider.transform.IsChildOf(hero))continue;distance=Mathf.Min(distance,Mathf.Max(.65f,hit.distance-.2f));}
             cameraRig.position=Vector3.Lerp(cameraRig.position,focus+dir*distance,1-Mathf.Exp(-16*Time.deltaTime));cameraRig.rotation=rotation;
             ApplyCinematicFlight();
             PoseHeroFlight();
-            var cam=cameraRig.GetComponent<Camera>();cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,cruisePose?Mathf.Lerp(64,83,flightIntensity):55,Time.deltaTime*4);
+            TickCape();
+            var cam=cameraRig.GetComponent<Camera>();cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,flying?Mathf.Lerp(58,82,flightIntensity):58,Time.deltaTime*4);
         }
-        private void RefreshHud(){if(hud==null)return;hud.text=$"HP {Mathf.CeilToInt(health)}   |   SCORE {score}   |   WAVE {wave}";notice.text=paused?"PAUSED — tap PAUSE to resume":$"Defeat the hostiles at the central plaza: {enemies.Count} remaining"+MissionStatus();}
+        private void RefreshHud(){if(hud==null)return;hud.text=$"HP {Mathf.CeilToInt(health)}   |   SCORE {score}   |   WAVE {wave}";notice.text=paused?"PAUSED — tap PAUSE to resume":HeroWorldStatus()+$" | Hostiles {enemies.Count}";}
         private void Teleport(Vector3 p){airVelocity=Vector3.zero;motor.enabled=false;hero.position=p;motor.enabled=true;vertical=0;}
-        private void Save(){if(hero==null)return;var p=hero.position;PlayerPrefs.SetString(SaveKey,JsonUtility.ToJson(new SaveData{wave=wave,score=score,costume=costume,x=p.x,y=p.y,z=p.z,health=health}));SaveExpansion();PlayerPrefs.Save();}
+        private void Save(){if(hero==null)return;var p=hero.position;PlayerPrefs.SetString(SaveKey,JsonUtility.ToJson(new SaveData{wave=wave,score=score,costume=costume,x=p.x,y=p.y,z=p.z,health=health}));SaveExpansion();SaveHeroWorld();PlayerPrefs.Save();}
         private void Load()
         {
             if(!PlayerPrefs.HasKey(SaveKey))return;

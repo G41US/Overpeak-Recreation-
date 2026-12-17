@@ -56,13 +56,14 @@ namespace OverPeak.Sandbox
                 var o=Shape("Sidewalk",PrimitiveType.Cube,p,new Vector3(1.4f,.08f,len+.28f),sidewalkMat,root,false);o.transform.rotation=Quaternion.LookRotation(d);
             }
             if(len>5){var p=(a+b)/2+Vector3.up*.06f;var mark=Shape("Road marking",PrimitiveType.Cube,p,new Vector3(.12f,.025f,Mathf.Min(3,len*.5f)),stripeMat,root,false);mark.transform.rotation=Quaternion.LookRotation(d);}
-            if(index%18==0&&len>5)
+            if(index%9==0&&len>5)
             {
                 var p=(a+b)/2+side*(width*.5f+.65f);
                 Shape("Lamp pole",PrimitiveType.Cylinder,p+Vector3.up*2.6f,new Vector3(.12f,2.5f,.12f),poleMat,root,false);
                 Shape("Lamp head",PrimitiveType.Cube,p+Vector3.up*5.1f,new Vector3(.65f,.16f,.35f),stripeMat,root,false);
                 var tree=p+d.normalized*3;Shape("Street tree trunk",PrimitiveType.Cylinder,tree+Vector3.up*1.2f,new Vector3(.28f,1.2f,.28f),barkDetailMat,root,false);
-                Shape("Street tree crown",PrimitiveType.Sphere,tree+Vector3.up*3,new Vector3(2.3f,2.6f,2.3f),foliageMat,root,false);
+                for(int j=0;j<5;j++){float a=j*2.39996f;var offset=new Vector3(Mathf.Cos(a)*.55f,j*.12f,Mathf.Sin(a)*.55f);Shape("Street tree foliage",PrimitiveType.Sphere,tree+Vector3.up*2.65f+offset,new Vector3(1.35f,1.55f,1.35f),foliageMat,root,false);}
+                var bench=tree+d.normalized*1.8f;Shape("Bench seat",PrimitiveType.Cube,bench+Vector3.up*.43f,new Vector3(1.5f,.12f,.44f),barkDetailMat,root,false);Shape("Bench back",PrimitiveType.Cube,bench+Vector3.up*.75f+side*.2f,new Vector3(1.5f,.48f,.10f),barkDetailMat,root,false);
             }
         }
         private void PrepareVisualPolish()
