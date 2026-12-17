@@ -295,10 +295,9 @@ namespace OverPeak.Sandbox
         {
             if(rain==null||hero==null)return;rain.transform.position=hero.position+Vector3.up*12;
             weatherBlend=Mathf.Lerp(weatherBlend,weatherMode==0?0:weatherMode==1?.55f:1,Time.deltaTime*.6f);
-            if(citySun!=null)citySun.intensity=(night?.28f:1.25f)*(1-weatherBlend*.55f);
-            RenderSettings.fogEndDistance=Mathf.Lerp(380,110,weatherBlend);
-            RenderSettings.fogStartDistance=Mathf.Lerp(100,25,weatherBlend);
-            RenderSettings.fogColor=Color.Lerp(night?new Color(.065f,.09f,.17f):new Color(.55f,.67f,.78f),new Color(.38f,.42f,.49f),weatherBlend);
+            if(citySun!=null)citySun.intensity=(night?NightSunIntensity:DaySunIntensity)*(1-weatherBlend*.55f);
+            RenderSettings.fogDensity=Mathf.Lerp(DayHazeDensity,StormHazeDensity,weatherBlend);
+            RenderSettings.fogColor=Color.Lerp(night?NightHaze:DayHaze,StormHaze,weatherBlend);
         }
         private void BuildSenseUI()
         {

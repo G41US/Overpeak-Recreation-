@@ -27,7 +27,7 @@ namespace OverPeak.Sandbox
             var center=axis*(minX+maxX)*.5f+other*(minZ+maxZ)*.5f;
             // Limit density and constrain the new mesh to the plot. Lower-detail shell remains the distance LOD.
             int hash=Mathf.Abs(Mathf.RoundToInt(center.x*83+center.z*137))%100;
-            if(hash>=62)return;
+            if(hash>=90)return;
             var prefab=districtBuildings[hash%districtBuildings.Length];
             var pivot=new GameObject("Detailed plot "+prefab.name).transform;pivot.SetParent(shell.transform,false);pivot.position=center;pivot.rotation=Quaternion.LookRotation(other,Vector3.up);
             var model=Instantiate(prefab,pivot,false);var rs=model.GetComponentsInChildren<Renderer>();if(rs.Length==0){Destroy(pivot.gameObject);return;}

@@ -9,7 +9,7 @@ namespace OverPeak.Sandbox
 {
     public sealed partial class SandboxGame
     {
-        private Material roofMaterial,checkpointMaterial,brickFacade,glassFacade;
+        private Material roofMaterial,checkpointMaterial;
         private RectTransform gameMenu;
         private Material skyMaterial;
         private int visualQuality=1;
@@ -30,8 +30,8 @@ namespace OverPeak.Sandbox
         private Material ChooseFacade(Material fallback,Vector3 pos)
         {
             float t=Mathf.PerlinNoise(pos.x*.018f+12,pos.z*.018f+17);
-            if(t<.38f){if(brickFacade==null){brickFacade=Surface(new Color(.75f,.60f,.47f),true);if(brickFacade.HasProperty("_Glossiness"))brickFacade.SetFloat("_Glossiness",.12f);}return brickFacade;}
-            if(t>.62f){if(glassFacade==null){glassFacade=Surface(new Color(.48f,.65f,.78f),true);if(glassFacade.HasProperty("_Glossiness"))glassFacade.SetFloat("_Glossiness",.62f);}return glassFacade;}
+            if(t<.38f)return FacadeMaterial(1);
+            if(t>.62f)return FacadeMaterial(0);
             return fallback;
         }
         private Material CheckpointMaterial()
@@ -41,9 +41,10 @@ namespace OverPeak.Sandbox
         }
         private void SetupAdvancedPresentation()
         {
-            visualQuality=Mathf.Clamp(PlayerPrefs.GetInt("PeakQuality",1),0,2);
+            visualQuality=Mathf.Clamp(PlayerPrefs.GetInt("PeakQualityV9",2),0,2);
             var sky=Shader.Find("Skybox/Procedural");
             if(sky!=null){skyMaterial=new Material(sky);skyMaterial.SetFloat("_AtmosphereThickness",1.1f);skyMaterial.SetColor("_SkyTint",new Color(.55f,.56f,.58f));skyMaterial.SetColor("_GroundColor",new Color(.37f,.39f,.41f));RenderSettings.skybox=skyMaterial;cameraRig.GetComponent<Camera>().clearFlags=CameraClearFlags.Skybox;}
+            SetupRealism();
             ApplyQuality(visualQuality);ApplyTime();
             if(hasRealMap)
             {
@@ -52,13 +53,14 @@ namespace OverPeak.Sandbox
         }
         private void ApplyQuality(int level)
         {
-            visualQuality=level;PlayerPrefs.SetInt("PeakQuality",level);
-            QualitySettings.shadowDistance=level==0?18:level==1?40:70;
+            visualQuality=level;PlayerPrefs.SetInt("PeakQualityV9",level);
+            QualitySettings.shadowDistance=level==0?18:level==1?50:110;
             QualitySettings.shadows=level==0?ShadowQuality.Disable:level==1?ShadowQuality.HardOnly:ShadowQuality.All;
             QualitySettings.shadowResolution=level==2?ShadowResolution.High:ShadowResolution.Medium;
             QualitySettings.antiAliasing=level==2?4:0;
             Application.targetFrameRate=level==2?60:30;
             if(citySun!=null)citySun.shadows=level==0?LightShadows.None:level==1?LightShadows.Hard:LightShadows.Soft;
+            ApplyRealismQuality(level);
         }
         private void CloseGameMenu()
         {

@@ -73,7 +73,7 @@ namespace OverPeak.Sandbox
                 if(nearest==float.MaxValue)yield break;
                 root=new GameObject("OpenStreetMap City").transform;mapBuildRoot=root;
                 PrepareDistrictAssets();
-                var roadMat=RealSurface("Asphalt",new Color(.46f,.48f,.50f));var groundMat=Surface(new Color(.43f,.44f,.40f),false);var buildingMat=Surface(new Color(.82f,.84f,.86f),true);
+                var roadMat=RealSurface("Asphalt",new Color(.46f,.48f,.50f));var groundMat=Surface(new Color(.43f,.44f,.40f),false);var buildingMat=FacadeMaterial(2);
                 float extent=80;int buildings=0;int processed=0,segments=0;
                 foreach(var w in ways)
                 {

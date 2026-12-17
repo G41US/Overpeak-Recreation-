@@ -2,6 +2,8 @@ using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEditor.Rendering;
 using OverPeak.Sandbox;
 
 namespace OverPeak.EditorTools
@@ -17,6 +19,8 @@ namespace OverPeak.EditorTools
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var camera=new GameObject("Startup Camera").AddComponent<Camera>();
             camera.tag="MainCamera";camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=new Color(.07f,.12f,.20f);
+            // Fog and ambient modes are set at runtime; saving them here keeps their shader variants in the build.
+            RenderSettings.fog=true;RenderSettings.fogMode=FogMode.ExponentialSquared;RenderSettings.ambientMode=AmbientMode.Trilight;
             new GameObject("Sandbox Game").AddComponent<SandboxGame>();
             if (!EditorSceneManager.SaveScene(scene, ScenePath)) throw new System.Exception("Could not save sandbox scene");
             EditorBuildSettings.scenes = new[]{new EditorBuildSettingsScene(ScenePath,true)};
@@ -43,6 +47,27 @@ namespace OverPeak.EditorTools
                 var shader = Shader.Find(shaderNames[i]);
                 if(shader!=null && AssetDatabase.LoadAssetAtPath<Material>(path)==null)
                     AssetDatabase.CreateAsset(new Material(shader),path);
+            }
+            // Facades store smoothness in albedo alpha; keep that Standard shader variant.
+            const string facadeVariant="Assets/Resources/SandboxShaders/FacadeSmoothness.mat";
+            if(AssetDatabase.LoadAssetAtPath<Material>(facadeVariant)==null)
+            {
+                var m=new Material(Shader.Find("Standard"));m.SetFloat("_SmoothnessTextureChannel",1);m.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+                AssetDatabase.CreateAsset(m,facadeVariant);
+            }
+            // Runtime-added PostProcessLayer needs its shader resources loadable in the player.
+            const string postResources="Assets/Resources/PeakPostProcessResources.asset";
+            if(AssetDatabase.LoadMainAssetAtPath(postResources)==null)
+            {
+                var found=AssetDatabase.FindAssets("t:PostProcessResources");
+                if(found.Length==0)throw new System.Exception("Post Processing package resources not found");
+                if(!AssetDatabase.CopyAsset(AssetDatabase.GUIDToAssetPath(found[0]),postResources))throw new System.Exception("Could not copy post-processing resources");
+            }
+            foreach(GraphicsTier tier in System.Enum.GetValues(typeof(GraphicsTier)))
+            {
+                var tierSettings=EditorGraphicsSettings.GetTierSettings(UnityEditor.Build.NamedBuildTarget.Android,tier);
+                tierSettings.hdr=true;tierSettings.hdrMode=CameraHDRMode.FP16;tierSettings.cascadedShadowMaps=true;
+                EditorGraphicsSettings.SetTierSettings(UnityEditor.Build.NamedBuildTarget.Android,tier,tierSettings);
             }
             // Input backend must be fixed before editor startup, not changed during BuildPlayer.
 #if !ENABLE_INPUT_SYSTEM
@@ -83,8 +108,8 @@ namespace OverPeak.EditorTools
             PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android,false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,new[]{UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3});
-            PlayerSettings.bundleVersion="0.8.0";
-            PlayerSettings.Android.bundleVersionCode=13;
+            PlayerSettings.bundleVersion="0.9.0";
+            PlayerSettings.Android.bundleVersionCode=14;
             PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.Android,ManagedStrippingLevel.Minimal);
             PlayerSettings.Android.forceInternetPermission=true;
             EditorUserBuildSettings.buildAppBundle=false;

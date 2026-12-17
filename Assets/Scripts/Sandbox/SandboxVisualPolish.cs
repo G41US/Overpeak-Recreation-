@@ -52,8 +52,8 @@ namespace OverPeak.Sandbox
             var d=b-a;float len=d.magnitude;if(len<2)return;if(width>=6&&len>=14)driveSegments.Add((a,b,width));var side=Vector3.Cross(Vector3.up,d.normalized);
             foreach(int sign in new[]{-1,1})
             {
-                var p=(a+b)/2+side*(width*.5f+.7f)*sign+Vector3.up*.045f;
-                var o=Shape("Sidewalk",PrimitiveType.Cube,p,new Vector3(1.4f,.08f,len+.28f),sidewalkMat,root,false);o.transform.rotation=Quaternion.LookRotation(d);
+                var p=(a+b)/2+side*(width*.5f+.7f)*sign+Vector3.up*.08f;
+                var o=Shape("Sidewalk",PrimitiveType.Cube,p,new Vector3(1.4f,.15f,len+.28f),sidewalkMat,root,false);o.transform.rotation=Quaternion.LookRotation(d);
             }
             if(len>5){var p=(a+b)/2+Vector3.up*.06f;var mark=Shape("Road marking",PrimitiveType.Cube,p,new Vector3(.12f,.025f,Mathf.Min(3,len*.5f)),stripeMat,root,false);mark.transform.rotation=Quaternion.LookRotation(d);}
             if(index%9==0&&len>5)
@@ -97,6 +97,7 @@ namespace OverPeak.Sandbox
             for(int i=impacts.Count-1;i>=0;i--){var item=impacts[i];if(Time.time>=item.end){item.obj.SetActive(false);impactPool.Enqueue(item.obj);impacts.RemoveAt(i);}}
             if(!paused)UpdateStreetTraffic();
             TickWeatherVisuals();
+            TickRealism();
             if(Time.time<nextRadar)return;nextRadar=Time.time+.15f;
             if(rescueRadar!=null){rescueRadar.gameObject.SetActive(rescueVictim!=null);if(rescueVictim!=null){var p=Quaternion.Euler(0,-yaw,0)*((carryingVictim?safePoint:rescuePoint)-hero.position);rescueRadar.anchoredPosition=Vector2.ClampMagnitude(new Vector2(p.x,p.z)*.85f,60);rescueRadar.GetComponent<Image>().color=carryingVictim?Color.green:new Color(1,.65f,.1f);}}
             if(healthFill!=null)healthFill.sizeDelta=new Vector2(260*Mathf.Clamp01(health/maxHealth),9);
