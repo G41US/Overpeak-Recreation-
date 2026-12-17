@@ -193,7 +193,7 @@ namespace OverPeak.Sandbox
             obj.transform.localPosition-=new Vector3(b.center.x,b.min.y,b.center.z)*factor;
             foreach(var a in obj.GetComponentsInChildren<Animator>(true))a.cullingMode=AnimatorCullingMode.CullUpdateTransforms;
             // GLB source is one skinned character. Do not let imported static rig helpers obscure it.
-            foreach(var r in obj.GetComponentsInChildren<MeshRenderer>(true))r.enabled=false;
+            if(prefab.name!="LicensedSuperman")foreach(var r in obj.GetComponentsInChildren<MeshRenderer>(true))r.enabled=false;
             Debug.Log("Character normalized "+prefab.name+" from "+b.size+" to 1.9m");
             return obj;
         }

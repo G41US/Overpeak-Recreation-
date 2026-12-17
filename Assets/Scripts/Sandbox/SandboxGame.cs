@@ -31,7 +31,7 @@ namespace OverPeak.Sandbox
         private Canvas canvas;
         private static readonly Color[] Suits = {new Color(.08f,.22f,.7f), new Color(.13f,.13f,.16f), new Color(.55f,.06f,.12f), new Color(.08f,.5f,.38f)};
         [Serializable] private class SaveData { public int version = 1, wave = 1, score, costume; public float x, y = 2, z, health = 100; }
-        private class Enemy { public GameObject obj; public CharacterController motor; public float hp = 60, hitTimer; }
+        private class Enemy { public GameObject obj; public CharacterController motor; public float hp = 60, hitTimer, frozenUntil; }
         private const string SaveKey = "overpeak.sandbox.v1";
         private bool startupReady, startupFailed;
         private string startupStage="Starting game...";
@@ -270,9 +270,11 @@ namespace OverPeak.Sandbox
             }
             if(beam)
             {
-                Vector3 end=best!=null?best.obj.transform.position+Vector3.up:origin+forward*beamRange;
-                var obj=new GameObject("Energy flash");var line=obj.AddComponent<LineRenderer>();line.positionCount=2;line.SetPosition(0,origin);line.SetPosition(1,end);
-                line.startWidth=.16f;line.endWidth=.05f;line.material=new Material(Shader.Find("Sprites/Default"));line.startColor=Color.cyan;line.endColor=Color.white;effects.Add(obj);Destroy(line.material,.2f);Destroy(obj,.15f);
+                var head=heroAnimator!=null&&heroAnimator.isHuman?heroAnimator.GetBoneTransform(HumanBodyBones.Head):null;
+                Vector3 eye=head!=null?head.position+hero.forward*.10f+Vector3.up*.055f:hero.position+Vector3.up*1.72f+hero.forward*.16f;
+                Vector3 end=best!=null?best.obj.transform.position+Vector3.up:eye+forward*beamRange;
+                if(Physics.Raycast(eye+forward*.35f,forward,out var wall,beamRange)&&best==null)end=wall.point;
+                DrawHeatRay(eye-hero.right*.039f,end);DrawHeatRay(eye+hero.right*.039f,end);
             }
             if(best!=null)ImpactFlash(best.obj.transform.position+Vector3.up,beam);
             if(best==null){TryBreakProp(origin,forward,beam?beamRange:punchRange);return;}
@@ -311,6 +313,7 @@ namespace OverPeak.Sandbox
             for(int i=enemies.Count-1;i>=0;i--)
             {
                 var e=enemies[i];var delta=hero.position-e.obj.transform.position;var flat=Vector3.ProjectOnPlane(delta,Vector3.up);e.hitTimer-=dt;
+                if(Time.time<e.frozenUntil){AnimateEnemy(e.obj,false,false);continue;}
                 AnimateEnemy(e.obj,flat.magnitude>1.6f,delta.magnitude<2.2f&&e.hitTimer<=0);
                 if(flat.magnitude>1.6f&&flat.sqrMagnitude>.01f)
                 {

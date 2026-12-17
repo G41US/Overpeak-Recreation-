@@ -9,7 +9,7 @@ namespace OverPeak.Sandbox
     {
         private Sprite roundSprite;
         private Material sidewalkMat, stripeMat, poleMat, foliageMat, barkDetailMat;
-        private RectTransform radar, radarHero, healthFill;
+        private RectTransform radar, radarHero, healthFill, rescueRadar;
         private readonly List<RectTransform> radarDots=new List<RectTransform>();
         private float nextRadar;
         private readonly Queue<GameObject> impactPool=new Queue<GameObject>();
@@ -73,6 +73,7 @@ namespace OverPeak.Sandbox
             SetupAdvancedPresentation();
             radar=Panel("Radar",new Vector2(0,1),new Vector2(148,148),new Vector2(93,-146),new Color(.05f,.10f,.16f,.8f));radar.GetComponent<Image>().sprite=RoundSprite();radar.GetComponent<Image>().raycastTarget=false;
             radarHero=Panel("Player marker",Vector2.zero,new Vector2(11,11),Vector2.zero,Color.cyan);radarHero.SetParent(radar,false);radarHero.anchorMin=radarHero.anchorMax=Vector2.one*.5f;radarHero.anchoredPosition=Vector2.zero;radarHero.GetComponent<Image>().sprite=RoundSprite();radarHero.GetComponent<Image>().raycastTarget=false;
+            rescueRadar=Panel("Rescue direction",Vector2.zero,new Vector2(13,13),Vector2.zero,new Color(1,.65f,.1f));rescueRadar.SetParent(radar,false);rescueRadar.anchorMin=rescueRadar.anchorMax=Vector2.one*.5f;rescueRadar.GetComponent<Image>().sprite=RoundSprite();rescueRadar.GetComponent<Image>().raycastTarget=false;
             for(int i=0;i<12;i++){var dot=Panel("Hostile marker",Vector2.zero,new Vector2(8,8),Vector2.zero,new Color(1,.25f,.23f));dot.SetParent(radar,false);dot.anchorMin=dot.anchorMax=Vector2.one*.5f;dot.GetComponent<Image>().sprite=RoundSprite();dot.GetComponent<Image>().raycastTarget=false;radarDots.Add(dot);}
             var bar=Panel("Health track",new Vector2(.5f,1),new Vector2(260,9),new Vector2(0,-69),new Color(.07f,.12f,.15f,.9f));bar.GetComponent<Image>().raycastTarget=false;
             healthFill=Panel("Health fill",Vector2.zero,new Vector2(260,9),Vector2.zero,new Color(.22f,.92f,.63f));healthFill.SetParent(bar,false);healthFill.anchorMin=healthFill.anchorMax=new Vector2(0,.5f);healthFill.pivot=new Vector2(0,.5f);healthFill.anchoredPosition=Vector2.zero;healthFill.GetComponent<Image>().raycastTarget=false;
@@ -96,6 +97,7 @@ namespace OverPeak.Sandbox
             for(int i=impacts.Count-1;i>=0;i--){var item=impacts[i];if(Time.time>=item.end){item.obj.SetActive(false);impactPool.Enqueue(item.obj);impacts.RemoveAt(i);}}
             if(!paused)UpdateStreetTraffic();
             if(Time.time<nextRadar)return;nextRadar=Time.time+.15f;
+            if(rescueRadar!=null){rescueRadar.gameObject.SetActive(rescueVictim!=null);if(rescueVictim!=null){var p=Quaternion.Euler(0,-yaw,0)*((carryingVictim?safePoint:rescuePoint)-hero.position);rescueRadar.anchoredPosition=Vector2.ClampMagnitude(new Vector2(p.x,p.z)*.85f,60);rescueRadar.GetComponent<Image>().color=carryingVictim?Color.green:new Color(1,.65f,.1f);}}
             if(healthFill!=null)healthFill.sizeDelta=new Vector2(260*Mathf.Clamp01(health/maxHealth),9);
             for(int i=0;i<radarDots.Count;i++)
             {

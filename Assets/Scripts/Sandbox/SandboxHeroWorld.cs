@@ -76,6 +76,10 @@ namespace OverPeak.Sandbox
             MenuChoice(heldVehicle==null?"LIFT VEHICLE":"THROW VEHICLE",-63,()=>{CloseGameMenu();VehiclePower();});
             MenuChoice("BACK",-148,CloseGameMenu);
         }
+        private void DrawHeatRay(Vector3 a,Vector3 b)
+        {
+            var o=new GameObject("Heat vision ray");var line=o.AddComponent<LineRenderer>();line.positionCount=2;line.SetPosition(0,a);line.SetPosition(1,b);line.startWidth=.045f;line.endWidth=.075f;line.sharedMaterial=CheckpointMaterial();line.startColor=new Color(1,.14f,.025f);line.endColor=new Color(1,.6f,.08f);Destroy(o,.16f);
+        }
         private void SuperPower(bool freeze)
         {
             if(superCooldown>0){PowerMessage("Power recharging");return;}superCooldown=freeze?4:3;attackAnim=.4f;
@@ -85,7 +89,7 @@ namespace OverPeak.Sandbox
                 var e=enemies[i];var delta=e.obj.transform.position+Vector3.up-center;float range=freeze?16:8;
                 if(delta.magnitude>range||(freeze&&Vector3.Dot(aim,delta.normalized)<.55f))continue;
                 if(Physics.Linecast(center+delta.normalized*.6f,e.obj.transform.position+Vector3.up,out var hit)&&hit.collider.gameObject!=e.obj)continue;
-                e.hitTimer=freeze?5:2;e.hp-=freeze?22:75;
+                e.hitTimer=freeze?5:2;e.frozenUntil=Time.time+(freeze?4f:.6f);e.hp-=freeze?22:75;
                 ImpactFlash(e.obj.transform.position+Vector3.up,freeze);
                 if(e.hp<=0){enemyAnimators.Remove(e.obj.GetInstanceID());Destroy(e.obj);enemies.RemoveAt(i);score+=100;}
             }

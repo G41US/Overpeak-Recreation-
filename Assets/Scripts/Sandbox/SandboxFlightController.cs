@@ -52,9 +52,10 @@ namespace OverPeak.Sandbox
             var root=importedHero.transform;
             root.localPosition=heroRestPosition+Vector3.up*(flying?.07f+Mathf.Sin(Time.time*2)*.035f*(1-flightPoseBlend):0);
             root.localRotation=heroRestRotation;
+            if(!flying&&flightPoseBlend<.02f){flightPoseBlend=0;return;}
             var anchor=hip!=null?hip.position:hero.position+Vector3.up*.95f;
             var direction=flightDirection.sqrMagnitude>.5f?flightDirection:hero.forward;
-            var side=Vector3.Cross(Vector3.up,direction);if(side.sqrMagnitude<.04f)side=hero.right;side.Normalize();
+            var side=Vector3.Lerp(hero.right,Vector3.Cross(Vector3.up,direction).normalized,flightPoseBlend);if(side.sqrMagnitude<.04f)side=hero.right;side.Normalize();
             var bodyUp=Vector3.Slerp(Vector3.up,direction,flightPoseBlend*.88f).normalized;
             var bodyForward=Vector3.Cross(side,bodyUp).normalized;
             if(bodyForward.sqrMagnitude<.001f)bodyForward=hero.forward;
