@@ -75,16 +75,24 @@ namespace OverPeak.Sandbox
             for(int i=0;i<12;i++){var dot=Panel("Hostile marker",Vector2.zero,new Vector2(8,8),Vector2.zero,new Color(1,.25f,.23f));dot.SetParent(radar,false);dot.anchorMin=dot.anchorMax=Vector2.one*.5f;dot.GetComponent<Image>().sprite=RoundSprite();dot.GetComponent<Image>().raycastTarget=false;radarDots.Add(dot);}
             var bar=Panel("Health track",new Vector2(.5f,1),new Vector2(260,9),new Vector2(0,-69),new Color(.07f,.12f,.15f,.9f));bar.GetComponent<Image>().raycastTarget=false;
             healthFill=Panel("Health fill",Vector2.zero,new Vector2(260,9),Vector2.zero,new Color(.22f,.92f,.63f));healthFill.SetParent(bar,false);healthFill.anchorMin=healthFill.anchorMax=new Vector2(0,.5f);healthFill.pivot=new Vector2(0,.5f);healthFill.anchoredPosition=Vector2.zero;healthFill.GetComponent<Image>().raycastTarget=false;
-            impactMaterial=Mat(new Color(.25f,.85f,1));
-            for(int i=0;i<12;i++){var o=Shape("Pooled hit flash",PrimitiveType.Sphere,Vector3.zero,Vector3.one,impactMaterial,null,false);o.SetActive(false);impactPool.Enqueue(o);}
+            impactMaterial=CheckpointMaterial();
+            for(int i=0;i<12;i++)
+            {
+                var o=new GameObject("Pooled impact sparks");
+                var ps=o.AddComponent<ParticleSystem>();ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+                var main=ps.main;main.loop=false;main.playOnAwake=false;main.duration=.5f;main.startLifetime=.22f;main.startSpeed=new ParticleSystem.MinMaxCurve(1,4);main.startSize=new ParticleSystem.MinMaxCurve(.06f,.15f);main.startColor=new ParticleSystem.MinMaxGradient(new Color(.25f,.85f,1),new Color(1,.85f,.35f));main.maxParticles=32;
+                var emission=ps.emission;emission.enabled=false;var shape=ps.shape;shape.enabled=true;shape.shapeType=ParticleSystemShapeType.Sphere;shape.radius=.1f;
+                var renderer=o.GetComponent<ParticleSystemRenderer>();renderer.sharedMaterial=impactMaterial;
+                o.SetActive(false);impactPool.Enqueue(o);
+            }
         }
         private void ImpactFlash(Vector3 p,bool beam)
         {
-            if(impactPool.Count==0)return;var obj=impactPool.Dequeue();obj.transform.position=p;obj.transform.localScale=Vector3.one*(beam?1.4f:.65f);obj.SetActive(true);impacts.Add((obj,Time.time+.18f));
+            if(impactPool.Count==0)return;var obj=impactPool.Dequeue();obj.transform.position=p;obj.transform.localScale=Vector3.one;obj.SetActive(true);var ps=obj.GetComponent<ParticleSystem>();ps.Play();ps.Emit(beam?24:12);impacts.Add((obj,Time.time+.32f));
         }
         private void TickVisualPolish()
         {
-            for(int i=impacts.Count-1;i>=0;i--){var item=impacts[i];if(Time.time>=item.end){item.obj.SetActive(false);impactPool.Enqueue(item.obj);impacts.RemoveAt(i);}else item.obj.transform.localScale*=1+Time.deltaTime*3;}
+            for(int i=impacts.Count-1;i>=0;i--){var item=impacts[i];if(Time.time>=item.end){item.obj.SetActive(false);impactPool.Enqueue(item.obj);impacts.RemoveAt(i);}}
             if(!paused)UpdateStreetTraffic();
             if(Time.time<nextRadar)return;nextRadar=Time.time+.15f;
             if(healthFill!=null)healthFill.sizeDelta=new Vector2(260*Mathf.Clamp01(health/maxHealth),9);

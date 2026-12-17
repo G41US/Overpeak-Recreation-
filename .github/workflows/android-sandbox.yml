@@ -25,11 +25,15 @@ jobs:
         run: /usr/bin/blender -b --python-exit-code 1 --python-expr "import numpy; print('Blender NumPy:', numpy.__version__)"
       - name: Normalize rigged FBX files
         run: python3 Tools/normalize_fbx.py
+      - name: Prepare licensed environment art
+        run: python3 Tools/prepare_environment.py
       - name: Upload generated assets
         uses: actions/upload-artifact@v4
         with:
           name: RealWorldAssets
-          path: Assets/Resources/RealWorld
+          path: |
+            Assets/Resources/RealWorld
+            Assets/Resources/Environment
       - name: Docker registry login if configured
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}

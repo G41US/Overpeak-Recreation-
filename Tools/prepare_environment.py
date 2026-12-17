@@ -1,0 +1,49 @@
+"""Download optional CC0 city artwork from its publishers and convert GLBs using Blender."""
+import io, shutil, subprocess, urllib.request, zipfile, time
+from pathlib import Path
+ROOT=Path("Assets/Resources/Environment")
+SRC=ROOT/"Sources"
+def get(url):
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"PeakSandbox/0.3 (GitHub CI)"}),timeout=40) as r:
+                data=r.read(35*1024*1024+1)
+            if len(data)>35*1024*1024: raise RuntimeError("Asset too large")
+            return zipfile.ZipFile(io.BytesIO(data))
+        except Exception:
+            if attempt==2: raise
+            time.sleep(2**attempt)
+def material(asset,label):
+    root=ROOT/"Surfaces";root.mkdir(parents=True,exist_ok=True)
+    with get("https://ambientcg.com/get?file="+asset+"_1K-JPG.zip") as z:
+        for token,suffix in [("_Color.","Color"),("_NormalGL.","Normal")]:
+            files=[n for n in z.namelist() if token.lower() in n.lower()]
+            if not files: raise RuntimeError(asset+" missing "+suffix)
+            ext=Path(files[0]).suffix.lower()
+            (root/(label+suffix+ext)).write_bytes(z.read(files[0]))
+    print("Licensed CC0 surface ready:",asset,flush=True)
+def vehicles():
+    with get("https://kenney.nl/media/pages/assets/car-kit/1a312ec241-1775131960/kenney_car-kit.zip") as z:
+        files=[n for n in z.namelist() if n.lower().endswith(".glb") and not n.endswith("/")]
+        if not files: raise RuntimeError("Car Kit archive has no GLB models")
+        chosen=[]
+        for term in ["sedan","taxi","suv","truck","van","hatchback","delivery","police"]:
+            name=next((n for n in files if term in Path(n).stem.lower() and "wheel" not in n.lower() and "debris" not in n.lower()),None)
+            if name and name not in chosen:chosen.append(name)
+        if not chosen:chosen=[n for n in files if "wheel" not in n.lower() and "debris" not in n.lower()][:4]
+        for i,name in enumerate(chosen[:6]):
+            folder=SRC/("Car"+str(i));folder.mkdir(parents=True,exist_ok=True)
+            source=folder/"source.glb";source.write_bytes(z.read(name))
+            target=folder/"Car.fbx"
+            subprocess.run([shutil.which("blender") or "blender","-b","--python-exit-code","1","--python","Tools/blender_reexport.py","--",str(source),str(target),"static"],check=True)
+            source.unlink()
+            print("CC0 vehicle prepared:",name,flush=True)
+        licenses=[n for n in z.namelist() if "license" in Path(n).name.lower() and n.lower().endswith(".txt")]
+        if licenses:(ROOT/"KenneyLicense.txt").write_bytes(z.read(licenses[0]))
+ROOT.mkdir(parents=True,exist_ok=True)
+for asset,label in [("Asphalt001","Asphalt"),("Concrete005","Concrete")]:
+    try:material(asset,label)
+    except Exception as ex:print("Optional surface unavailable:",ex,flush=True)
+try:vehicles()
+except Exception as ex:print("Optional vehicles unavailable:",ex,flush=True)
+(ROOT/"ArtCredits.txt").write_text("ambientCG Asphalt001 and Concrete005 (CC0): https://ambientcg.com/\nKenney Car Kit 3.1 (CC0): https://kenney.nl/assets/car-kit\n",encoding="utf-8")

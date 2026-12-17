@@ -43,7 +43,7 @@ namespace OverPeak.Sandbox
             visualQuality=Mathf.Clamp(PlayerPrefs.GetInt("PeakQuality",1),0,2);
             var sky=Shader.Find("Skybox/Procedural");
             if(sky!=null){skyMaterial=new Material(sky);skyMaterial.SetFloat("_AtmosphereThickness",1.1f);skyMaterial.SetColor("_SkyTint",new Color(.48f,.62f,.81f));skyMaterial.SetColor("_GroundColor",new Color(.37f,.39f,.41f));RenderSettings.skybox=skyMaterial;cameraRig.GetComponent<Camera>().clearFlags=CameraClearFlags.Skybox;}
-            ApplyQuality(visualQuality);
+            ApplyQuality(visualQuality);ApplyTime();
             if(hasRealMap)
             {
                 try{BuildStreetTraffic();BatchStreetDetails();}catch(Exception ex){Debug.LogWarning("Optional street details: "+ex);}

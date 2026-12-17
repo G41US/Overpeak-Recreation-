@@ -10,4 +10,8 @@
     <type fullname="UnityEngine.CapsuleCollider" preserve="all"/>
     <type fullname="UnityEngine.MeshCollider" preserve="all"/>
   </assembly>
+  <assembly fullname="UnityEngine.ParticleSystemModule">
+    <type fullname="UnityEngine.ParticleSystem" preserve="all"/>
+    <type fullname="UnityEngine.ParticleSystemRenderer" preserve="all"/>
+  </assembly>
 </linker>

@@ -18,7 +18,7 @@ namespace OverPeak.EditorTools
             public float metallic, roughness, cutoff;
             public bool doubleSided;
         }
-        public static void Apply(GameObject model,string fbxPath,string role)
+        public static void Apply(GameObject model,string fbxPath,string role,bool requireTextures=true)
         {
             string folder=Path.GetDirectoryName(fbxPath).Replace('\\','/');
             string manifestPath=folder+"/MaterialManifest.json";
@@ -80,7 +80,7 @@ namespace OverPeak.EditorTools
                 }
                 renderer.sharedMaterials=slots;
             }
-            if(textured==0||bound!=total)throw new Exception("Missing character textures: "+role);
+            if((requireTextures&&textured==0)||bound!=total)throw new Exception("Missing character textures: "+role);
             Debug.Log("Character textures verified "+role+": "+textured+" textured slots / "+total);
             AssetDatabase.SaveAssets();
         }

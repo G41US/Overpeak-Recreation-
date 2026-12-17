@@ -36,7 +36,7 @@ namespace OverPeak.EditorTools
                 try{var mesh=Object.Instantiate(primitive.GetComponent<MeshFilter>().sharedMesh);mesh.name=type.ToString();AssetDatabase.CreateAsset(mesh,path);}
                 finally{Object.DestroyImmediate(primitive);}
             }
-            string[] shaderNames = {"Standard","Sprites/Default","Universal Render Pipeline/Lit"};
+            string[] shaderNames = {"Standard","Sprites/Default","Universal Render Pipeline/Lit","Skybox/Procedural","Particles/Standard Unlit"};
             for (int i=0;i<shaderNames.Length;i++)
             {
                 string path = "Assets/Resources/SandboxShaders/Shader"+i+".mat";
