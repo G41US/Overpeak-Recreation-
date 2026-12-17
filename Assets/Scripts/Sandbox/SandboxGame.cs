@@ -94,6 +94,7 @@ namespace OverPeak.Sandbox
             if(!RunStage("Prepare visual polish",PrepareVisualPolish))yield break;
             LoadSkills();
             InitHeroWorld();
+            InitLivingDistrict();
             startupReady=true;
             StartCoroutine(CheckPreviewUpdate(false));
             RefreshHud();
@@ -335,7 +336,7 @@ namespace OverPeak.Sandbox
             if(health<=0){health=maxHealth;nextHeroDamage=Time.time+3f;flying=false;vertical=0;flightLabel.text="FLY";Teleport(new Vector3(0,2,0));}
             if(enemies.Count==0){wave++;health=maxHealth;SpawnWave();Save();}
             timeSinceSave+=dt;if(timeSinceSave>30){timeSinceSave=0;Save();}
-            TickHeroWorld(dt); UpdateExpansion(dt,axes.magnitude,boost); AnimateHuman(axes.magnitude,boost); effects.RemoveAll(o=>o==null);RefreshHud();
+            TickHeroWorld(dt); TickLivingDistrict(dt); UpdateExpansion(dt,axes.magnitude,boost); AnimateHuman(axes.magnitude,boost); effects.RemoveAll(o=>o==null);RefreshHud();
         }
         private void LateUpdate()
         {

@@ -23,10 +23,11 @@ namespace OverPeak.EditorTools
                 importer.sRGBTexture=!normal;importer.wrapMode=TextureWrapMode.Repeat;importer.maxTextureSize=1024;importer.mipmapEnabled=true;var android=importer.GetPlatformTextureSettings("Android");android.overridden=true;android.maxTextureSize=1024;android.format=TextureImporterFormat.ASTC_6x6;android.compressionQuality=80;importer.SetPlatformTextureSettings(android);importer.SaveAndReimport();
             }
             if(!Directory.Exists(source))return;
-            Directory.CreateDirectory(Root+"/Vehicles");AssetDatabase.Refresh();
+            Directory.CreateDirectory(Root+"/Vehicles");Directory.CreateDirectory(Root+"/Buildings");AssetDatabase.Refresh();
             foreach(var dir in Directory.GetDirectories(source))
             {
-                var path=(dir+"/Car.fbx").Replace('\\','/');
+                bool building=Path.GetFileName(dir).StartsWith("Building",StringComparison.Ordinal);
+                var path=(dir+(building?"/Building.fbx":"/Car.fbx")).Replace('\\','/');
                 if(!File.Exists(path))continue;
                 GameObject obj=null;
                 try
@@ -36,8 +37,8 @@ namespace OverPeak.EditorTools
                     obj=UnityEngine.Object.Instantiate(model);
                     string role=Path.GetFileName(dir);
                     ExplicitCharacterMaterials.Apply(obj,path,role,false);
-                    PrefabUtility.SaveAsPrefabAsset(obj,Root+"/Vehicles/"+role+".prefab");
-                    Debug.Log("Prepared licensed vehicle: "+role);
+                    PrefabUtility.SaveAsPrefabAsset(obj,Root+(building?"/Buildings/":"/Vehicles/")+role+".prefab");
+                    Debug.Log("Prepared licensed "+(building?"building: ":"vehicle: ")+role);
                 }
                 catch(Exception ex){Debug.LogWarning("Vehicle skipped: "+ex);}
                 finally{if(obj!=null)UnityEngine.Object.DestroyImmediate(obj);}

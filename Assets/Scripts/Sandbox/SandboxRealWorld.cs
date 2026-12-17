@@ -72,7 +72,8 @@ namespace OverPeak.Sandbox
                 }
                 if(nearest==float.MaxValue)yield break;
                 root=new GameObject("OpenStreetMap City").transform;mapBuildRoot=root;
-                var roadMat=RealSurface("Asphalt",new Color(.65f,.67f,.70f));var groundMat=Surface(new Color(.43f,.44f,.40f),false);var buildingMat=Surface(new Color(.82f,.84f,.86f),true);
+                PrepareDistrictAssets();
+                var roadMat=RealSurface("Asphalt",new Color(.46f,.48f,.50f));var groundMat=Surface(new Color(.43f,.44f,.40f),false);var buildingMat=Surface(new Color(.82f,.84f,.86f),true);
                 float extent=80;int buildings=0;int processed=0,segments=0;
                 foreach(var w in ways)
                 {
@@ -145,6 +146,7 @@ namespace OverPeak.Sandbox
             var mesh=new Mesh{name="OSM building footprint"};mesh.SetVertices(verts);var uv=new List<Vector2>();for(int k=0;k<n;k++)uv.Add(new Vector2(p[k].x/4,p[k].z/3));for(int k=0;k<n;k++){float u=Vector3.Distance(p[k],p[(k+1)%n])/4;uv.AddRange(new[]{Vector2.zero,new Vector2(u,0),new Vector2(u,h/3),new Vector2(0,h/3)});}mesh.SetUVs(0,uv);mesh.subMeshCount=2;mesh.SetTriangles(triangles.GetRange(roofIndexCount,triangles.Count-roofIndexCount),0);mesh.SetTriangles(triangles.GetRange(0,roofIndexCount),1);mesh.RecalculateNormals();mesh.RecalculateBounds();
             var obj=new GameObject("Mapped building",typeof(MeshFilter),typeof(MeshRenderer),typeof(MeshCollider));obj.transform.SetParent(root,false);
             obj.GetComponent<MeshFilter>().sharedMesh=mesh;obj.GetComponent<MeshRenderer>().sharedMaterials=new[]{ChooseFacade(mat,p[0]),RoofMaterial()};obj.GetComponent<MeshCollider>().sharedMesh=mesh;AddFacadeVariation(obj.GetComponent<MeshRenderer>(),p[0]);
+            FitDetailedBuilding(obj,p,h);
             return true;
         }
         private Vector3 EnemySpawnPoint(Vector3 fallback,int index)

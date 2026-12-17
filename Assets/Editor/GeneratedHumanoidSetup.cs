@@ -14,7 +14,7 @@ namespace OverPeak.EditorTools
         public static void Prepare()
         {
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-            foreach(string role in new[]{"Hero","Hero0","Hero1","Hero2","Hero3","Enemy"})
+            foreach(string role in new[]{"Hero","Hero0","Hero1","Hero2","Hero3","Enemy","Civilian0","Civilian1","Civilian2"})
             {
                 string path=Root+"/Generated/"+role+"/"+role+".fbx";
                 if(!File.Exists(path))continue;

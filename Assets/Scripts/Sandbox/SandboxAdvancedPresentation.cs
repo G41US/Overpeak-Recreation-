@@ -122,7 +122,9 @@ namespace OverPeak.Sandbox
             {
                 if(car.obj==null||car.obj==heldVehicle||car.obj==thrownVehicle)continue;
                 var s=driveSegments[car.segment];float length=Vector3.Distance(s.a,s.b);
-                car.t+=Time.deltaTime*car.speed/Mathf.Max(1,length);
+                float speedFactor=1;
+                foreach(var ahead in streetCars){if(ahead==car||ahead.segment!=car.segment||ahead.obj==heldVehicle||ahead.obj==thrownVehicle)continue;float gap=(ahead.t-car.t)*Mathf.Sign(car.speed)*length;if(gap>0&&gap<9)speedFactor=Mathf.Min(speedFactor,Mathf.Clamp01((gap-4)/5));}
+                car.t+=Time.deltaTime*car.speed*speedFactor/Mathf.Max(1,length);
                 if(car.t>1)
                 {
                     int next=-1;float best=-2;var direction=(s.b-s.a).normalized;
@@ -140,7 +142,7 @@ namespace OverPeak.Sandbox
                 if(car.t<0){car.t=0;car.speed=Mathf.Abs(car.speed);}
                 var d=(s.b-s.a).normalized;car.obj.position=Vector3.Lerp(s.a,s.b,car.t)+Vector3.Cross(Vector3.up,d)*s.width*.24f+Vector3.up*.07f;
                 car.obj.rotation=Quaternion.LookRotation(car.speed>=0?d:-d);
-                bool visible=(hero.position-car.obj.position).sqrMagnitude<140*140;
+                bool visible=(hero.position-car.obj.position).sqrMagnitude<180*180;
                 if(car.obj.gameObject.activeSelf!=visible)car.obj.gameObject.SetActive(visible);
             }
         }

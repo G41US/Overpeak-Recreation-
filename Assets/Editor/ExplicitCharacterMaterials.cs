@@ -17,7 +17,7 @@ namespace OverPeak.EditorTools
             public string name, original, albedo, normal, alpha;
             public float[] color;
             public float metallic, roughness, cutoff;
-            public bool doubleSided;
+            public bool doubleSided, vertexColors;
         }
         public static void Apply(GameObject model,string fbxPath,string role,bool requireTextures=true)
         {
@@ -32,9 +32,10 @@ namespace OverPeak.EditorTools
             var materials=new Dictionary<string,Material>(StringComparer.OrdinalIgnoreCase);
             foreach(var e in data.materials)
             {
-                var m=new Material(shader);
+                var vertexShader=!requireTextures&&e.vertexColors&&string.IsNullOrEmpty(e.albedo)?Shader.Find("Peak/VertexColorLit"):null;
+                var m=new Material(vertexShader!=null?vertexShader:shader);
                 var c=e.color;
-                m.color=c!=null&&c.Length==4?new Color(c[0],c[1],c[2],c[3]):Color.white;
+                m.color=vertexShader!=null?Color.white:c!=null&&c.Length==4?new Color(c[0],c[1],c[2],c[3]):Color.white;
                 m.SetFloat("_Metallic",e.metallic);
                 m.SetFloat("_Glossiness",1-e.roughness);
                 if(!string.IsNullOrEmpty(e.albedo))

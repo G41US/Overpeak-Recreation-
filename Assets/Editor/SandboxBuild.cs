@@ -83,8 +83,8 @@ namespace OverPeak.EditorTools
             PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android,false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,new[]{UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3});
-            PlayerSettings.bundleVersion="0.6.1";
-            PlayerSettings.Android.bundleVersionCode=11;
+            PlayerSettings.bundleVersion="0.7.0";
+            PlayerSettings.Android.bundleVersionCode=12;
             PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.Android,ManagedStrippingLevel.Minimal);
             PlayerSettings.Android.forceInternetPermission=true;
             EditorUserBuildSettings.buildAppBundle=false;

@@ -74,11 +74,29 @@ def detailed_vehicles():
             print("Detailed CC0 vehicle prepared:",name,flush=True)
         except Exception as ex:print("Detailed vehicle skipped:",name,ex,flush=True)
         finally:source.unlink(missing_ok=True)
+def city_buildings():
+    models=[["BrickApartment","brick-apartment-building","35536cb38fec89f572411ad234812675a5af7ce3b8b6b0b5d7a3993dc7bb48bd"],["ArtDecoApartment","art-deco-apartment-building","24aa5a7486e8cb05ebcf73a4b4458ac4a71cf18079bd342b8222380a3417ca5f"],["ModernApartment","modern-apartment-building","6023ae2d514a445951aad8bdb6e796e9c606302a8f38ab305e0a274d6867666a"],["ModernCommercial","modern-commercial-building","3094f93bea5b77c8ff2e29b1de8067310a795b3e6d4f00b5cfbdd3475c5809e5"],["NewYorkBuilding","new-york-city-building","d3bd550b20db24b164ee55b184ad4f99bcd696eb2b3b4254844e94b5ccbd6201"],["RealisticCity","realistic-city-building","45dece1a5ddba598c2d931ff6c5715c9efe5457bd4642381aed5af4e02e15aed"],["VictorianCommercial","victorian-commercial-building","101cf0bd903789d5fe7be449337ad544d6786aa6c120a293e69b263509f41d93"]]
+    for name,slug,digest in models:
+        folder=SRC/("Building"+name);folder.mkdir(parents=True,exist_ok=True)
+        source=folder/"source.glb"
+        try:
+            with urllib.request.urlopen(urllib.request.Request("https://cdn.mint.gg/owned-artifacts/"+digest,headers={"User-Agent":"PeakSandbox/0.7"}),timeout=50) as response:
+                data=response.read(20*1024*1024+1)
+            if data[:4]!=b"glTF" or len(data)>20*1024*1024:raise RuntimeError("Invalid building GLB")
+            source.write_bytes(data)
+            subprocess.run([shutil.which("blender") or "blender","-b","--python-exit-code","1","--python","Tools/blender_reexport.py","--",str(source),str(folder/"Building.fbx"),"static"],check=True)
+            (folder/"AssetSource.txt").write_text("CC0: https://mint.gg/free-3d-models/"+slug+"\nGLB SHA identifier: "+digest+"\n")
+            print("CC0 detailed building ready:",name,flush=True)
+        except Exception as ex:
+            print("Building skipped:",name,ex,flush=True)
+            shutil.rmtree(folder,ignore_errors=True)
+        finally:source.unlink(missing_ok=True)
 ROOT.mkdir(parents=True,exist_ok=True)
-for asset,label in [("Asphalt001","Asphalt"),("Concrete005","Concrete")]:
+for asset,label in [("Asphalt001","Asphalt"),("Concrete005","Concrete"),("Bricks059","Brick")]:
     try:material(asset,label)
     except Exception as ex:print("Optional surface unavailable:",ex,flush=True)
 try:vehicles()
 except Exception as ex:print("Optional vehicles unavailable:",ex,flush=True)
 detailed_vehicles()
+city_buildings()
 (ROOT/"ArtCredits.txt").write_text("ambientCG Asphalt001 and Concrete005 (CC0): https://ambientcg.com/\nKenney Car Kit 3.1 (CC0): https://kenney.nl/assets/car-kit\nMint CC0 models: https://github.com/mintdotgg/free-3d-models\n",encoding="utf-8")

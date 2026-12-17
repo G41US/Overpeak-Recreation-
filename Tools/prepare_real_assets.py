@@ -33,7 +33,8 @@ def models():
     for role, preset, age in [
         ("Hero","The Soldier",30), ("Hero0","The Soldier",30),
         ("Hero1","The Soldier",28), ("Hero2","The Adventurer",34),
-        ("Hero3","The Soldier",34), ("Enemy","The Soldier",39)
+        ("Hero3","The Soldier",34), ("Enemy","The Soldier",39),
+        ("Civilian0","The Adventurer",26), ("Civilian1","The Adventurer",43), ("Civilian2","The Soldier",31)
     ]:
         out=ROOT/"Generated"/role
         out.mkdir(parents=True,exist_ok=True)
@@ -46,7 +47,7 @@ def models():
         custom={"name":role,"ageYears":age}
         if role in ("Hero","Hero0"):
             custom.update({"gender":1,"muscle":.95,"weight":.45})
-        if role!="Enemy":
+        if role!="Enemy" and not role.startswith("Civilian"):
             # Use validated clothing identifiers from the exported source presets.
             color=colors[role]
             custom.update({"muscle":.95 if role in ("Hero","Hero0") else .78,"top":"fatigue_shirt","bottom":"fatigue_pants","shoes":"combat_boots",
@@ -57,8 +58,10 @@ def models():
             custom.update({"gender":1,"muscle":.95,"weight":.48,"height":.68,"hair":"short02","hairTint":"#17151a",
                 "facialHair":"none","outfit":"none","top":"none","bottom":"none","shoes":"combat_boots",
                 "accessories":[],"carry":"none","garmentStyles":{}})
+        if role.startswith("Civilian"):
+            custom.update({"gender":0 if role=="Civilian1" else 1,"muscle":.3 if role=="Civilian1" else .48,"weight":.42 if role=="Civilian0" else .6,"accessories":[],"carry":"none"})
         params.write_text(json.dumps({"kind":"ara-character","version":1,"preset":preset,"params":custom}),encoding="utf-8")
-        subprocess.run(["npx","--yes","ara3d@"+VERSION,"export","--params",str(params),"--formats","fbx,zip","--detail",("low" if role=="Enemy" else "medium"),"--animations","idle,walk,run,jump,punch,punch_combo,skydive","--out",str(work)],check=True)
+        subprocess.run(["npx","--yes","ara3d@"+VERSION,"export","--params",str(params),"--formats","fbx,zip","--detail",("low" if role=="Enemy" or role.startswith("Civilian") else "medium"),"--animations","idle,walk,run,jump,punch,punch_combo,skydive","--out",str(work)],check=True)
         candidates=list(work.rglob("*.fbx"))
         if len(candidates)!=1: raise RuntimeError(f"Expected one FBX for {role}, found {len(candidates)}")
         fbx=candidates[0]

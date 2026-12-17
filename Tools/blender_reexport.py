@@ -87,6 +87,8 @@ for idx, material in enumerate(list(bpy.data.materials)):
     if source is None:
         short=re.sub(r"\.\d{3}$","",original)
         source=next((m for m in source_materials if m.get("name")==short),None)
+    if source is None and len(source_materials)==1 and len(bpy.data.materials)==1:
+        source=source_materials[0]
     if source is None:
         # glTF importer can normalize duplicate names. Retain a useful explicit color.
         source={}
@@ -99,7 +101,8 @@ for idx, material in enumerate(list(bpy.data.materials)):
       "normal":image_file(source.get("normalTexture"),True),
       "metallic":pbr.get("metallicFactor",0),"roughness":pbr.get("roughnessFactor",.65),
       "alpha":source.get("alphaMode","OPAQUE"),"cutoff":source.get("alphaCutoff",.5),
-      "doubleSided":source.get("doubleSided",False)})
+      "doubleSided":source.get("doubleSided",False),
+      "vertexColors":static and any(ob.type=="MESH" and any(m==material for m in ob.data.materials) and len(ob.data.color_attributes)>0 for ob in bpy.context.scene.objects)})
     if not static and src.stem in ("Hero","Hero0") and any(term in original.lower() for term in ("boot","shoe")):
         manifest[-1].update({"color":[.5,.025,.045,1],"albedo":"","roughness":.48,"metallic":0})
     if original=="PeakSuitFabric":
