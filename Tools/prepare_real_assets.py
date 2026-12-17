@@ -42,7 +42,14 @@ def models():
         work=Path("asset-export")/role
         work.mkdir(parents=True,exist_ok=True)
         params=work/"character.json"
-        params.write_text(json.dumps({"kind":"ara-character","version":1,"preset":preset,"params":{"name":role,"ageYears":age}}),encoding="utf-8")
+        colors={"Hero":"#153d91","Hero0":"#153d91","Hero1":"#252b3b","Hero2":"#8c1729","Hero3":"#08705f"}
+        custom={"name":role,"ageYears":age}
+        if role!="Enemy":
+            # Use validated clothing identifiers from the exported source presets.
+            color=colors[role]
+            custom.update({"muscle":.78,"top":"fatigue_shirt","bottom":"fatigue_pants","shoes":"combat_boots",
+                "garmentStyles":{"fatigue_shirt":{"pattern":"solid","color":color},"fatigue_pants":{"pattern":"solid","color":"#252b37"}}})
+        params.write_text(json.dumps({"kind":"ara-character","version":1,"preset":preset,"params":custom}),encoding="utf-8")
         subprocess.run(["npx","--yes","ara3d@"+VERSION,"export","--params",str(params),"--formats","fbx,zip","--detail",("low" if role=="Enemy" else "medium"),"--animations","idle,walk,run,jump,punch,punch_combo,skydive","--out",str(work)],check=True)
         candidates=list(work.rglob("*.fbx"))
         if len(candidates)!=1: raise RuntimeError(f"Expected one FBX for {role}, found {len(candidates)}")

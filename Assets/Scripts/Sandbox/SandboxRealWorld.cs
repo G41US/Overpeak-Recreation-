@@ -229,7 +229,7 @@ namespace OverPeak.Sandbox
                     var m=mats[i];if(m==null)continue;
                     string n=m.name.ToLowerInvariant();
                     if(n.Contains("skin")||n.Contains("hair")||n.Contains("eye")||n.Contains("teeth")||n.Contains("body"))continue;
-                    if(!(n.Contains("shirt")||n.Contains("trouser")||n.Contains("outfit")||n.Contains("cloth")||n.Contains("jacket")||n.Contains("pants")||n.Contains("suit")||n.Contains("tank_top")||n.Contains("cargo")||n.Contains("uniform")||n.Contains("armor")))continue;
+                    if(!(n.Contains("shirt")||n.Contains("trouser")||n.Contains("outfit")||n.Contains("cloth")||n.Contains("jacket")||n.Contains("pants")||n.Contains("suit")||n.Contains("tank_top")||n.Contains("cargo")||n.Contains("uniform")||n.Contains("armor")||n.Contains("fatigue")||n.Contains("vest")))continue;
                     var block=new MaterialPropertyBlock();r.GetPropertyBlock(block,i);if(m.HasProperty("_BaseColor"))block.SetColor("_BaseColor",palette);if(m.HasProperty("_Color"))block.SetColor("_Color",palette);r.SetPropertyBlock(block,i);
                 }
             }

@@ -59,7 +59,8 @@ namespace OverPeak.EditorTools
                     m.SetInt("_ZWrite",0);m.EnableKeyword("_ALPHAPREMULTIPLY_ON");m.renderQueue=3000;
                 }
                 string safe=new string((e.original??"Material").Select(ch=>char.IsLetterOrDigit(ch)?ch:'_').ToArray());
-                string path=dest+"/"+e.name+"_"+safe+".mat";
+                m.name=e.name+"_"+safe;
+                string path=dest+"/"+m.name+".mat";
                 var existing=AssetDatabase.LoadAssetAtPath<Material>(path);
                 if(existing!=null){EditorUtility.CopySerialized(m,existing);UnityEngine.Object.DestroyImmediate(m);m=existing;}
                 else AssetDatabase.CreateAsset(m,path);
