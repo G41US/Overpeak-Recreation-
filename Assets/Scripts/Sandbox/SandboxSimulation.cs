@@ -28,7 +28,7 @@ namespace OverPeak.Sandbox
             crimesStopped=PlayerPrefs.GetInt(SimKey+".crimes",0);bossesDefeated=PlayerPrefs.GetInt(SimKey+".bosses",0);
             weatherMode=Mathf.Clamp(PlayerPrefs.GetInt(SimKey+".weather",0),0,2);
             nextCrime=Time.time+40;nextBoss=Time.time+90;nextPatrolWave=Time.time+25;weatherChange=Time.time+160;
-            SetupWeather();SetWeather(weatherMode);BuildSenseUI();
+            SetupWeather();SetWeather(weatherMode);BuildSenseUI();InitStreetServices();
         }
         private void SaveSimulation()
         {
@@ -185,7 +185,7 @@ namespace OverPeak.Sandbox
             MenuChoice("RESCUES "+rescues+" / CRIMES "+crimesStopped,67,()=>{});
             MenuChoice("VILLAINS DEFEATED "+bossesDefeated,2,()=>{});
             MenuChoice("TRACK NEXT INCIDENT",-63,()=>{CloseGameMenu();if(rescueVictim!=null)cityWaypoint=carryingVictim?safePoint:rescuePoint;else nextCrime=Time.time+1;});
-            MenuChoice("CHALLENGE VILLAIN",-128,()=>{CloseGameMenu();if(activeVillain==null)nextBoss=Time.time+1;});
+            MenuChoice("CHALLENGE VILLAIN",-128,()=>{CloseGameMenu();if(activeVillain==null){nextBoss=Time.time+1;manualBossChallenge=true;}});
             MenuChoice("BACK",-198,CloseGameMenu);
         }
         private readonly List<Enemy> crimeEnemies=new List<Enemy>();
@@ -200,7 +200,7 @@ namespace OverPeak.Sandbox
                 if(Physics.CheckCapsule(p+Vector3.up*.45f,p+Vector3.up*1.4f,.35f))p=crimePoint;
                 var e=MakeIncidentEnemy(p,100,false);crimeEnemies.Add(e);
             }
-            PowerMessage("Crime reported • red incident marker");
+            DispatchService("ResponsePolice",crimePoint);PowerMessage("Crime reported • red incident marker");
         }
         private Enemy MakeIncidentEnemy(Vector3 p,float hp,bool isBoss)
         {
@@ -210,7 +210,7 @@ namespace OverPeak.Sandbox
             if(isBoss){foreach(var renderer in o.GetComponentsInChildren<Renderer>()){var block=new MaterialPropertyBlock();block.SetColor("_Color",new Color(.5f,.23f,.64f));renderer.SetPropertyBlock(block);}o.transform.localScale=Vector3.one*1.35f;}
             var e=new Enemy{obj=o,motor=cc,hp=hp,boss=isBoss};enemies.Add(e);return e;
         }
-        private float villainAttackAt;
+        private float villainAttackAt;private bool manualBossChallenge;
         private void StartVillain()
         {
             Vector3 p=IncidentPoint(55,120);activeVillain=MakeIncidentEnemy(p,560,true);bossMarker=IncidentMarker("Armored invader",p,Color.magenta);
@@ -236,6 +236,7 @@ namespace OverPeak.Sandbox
         private void SpawnEmergencyEffects()
         {
             if(rescueVictim==null)return;
+            DispatchService(rescues%3==0?"ResponseFire":"ResponseAmbulance",rescuePoint);
             if(rescues%3==0){emergencyFx=MakeSmoke(rescuePoint+Vector3.up*.4f,0);PowerMessage("Emergency: smoke incident");}
             else if(rescues%3==1){emergencyFx=MakeSmoke(rescuePoint+Vector3.up*.4f,0);PowerMessage("Emergency: road accident");}
             else PowerMessage("Emergency: stranded civilian");
@@ -251,6 +252,7 @@ namespace OverPeak.Sandbox
         private void ClearEmergencyEffects(){if(emergencyFx!=null)Destroy(emergencyFx);emergencyFx=null;}
         private void TickSimulation(float dt)
         {
+            TickStreetServices(dt);
             if(!civilianMode&&drivenCar==null&&!night&&Time.time>nextHeroDamage+3&&activeVillain==null)health=Mathf.Min(maxHealth,health+dt*.8f);
             if(civilianVisual!=null){var a=civilianVisual.GetComponentInChildren<Animator>();if(a!=null&&a.runtimeAnimatorController!=null)a.SetFloat("Speed",touchMove.magnitude+input.Move.magnitude);}
             if(crimeEnemies.Count==0&&Time.time>=nextCrime){nextCrime=Time.time+60;StartCrime();}
@@ -260,14 +262,14 @@ namespace OverPeak.Sandbox
                 if(crimeEnemies.Count==0){crimesStopped++;reputation+=30;score+=500;Destroy(crimeMarker);crimeMarker=null;nextCrime=Time.time+45;PowerMessage("Crime stopped • +30 reputation");Save();}
             }
             if(activeVillain!=null&&(activeVillain.obj==null||!enemies.Contains(activeVillain))){activeVillain=null;bossesDefeated++;reputation+=100;score+=1500;Destroy(bossMarker);Destroy(kryptoniteNode);nextBoss=Time.time+180;PowerMessage("INVADER DEFEATED");Save();}
-            if(activeVillain==null&&Time.time>=nextBoss&&(crimesStopped>=1||rescues>=2)){StartVillain();nextBoss=Time.time+180;}
+            if(activeVillain==null&&Time.time>=nextBoss&&(manualBossChallenge||crimesStopped>=1||rescues>=2)){manualBossChallenge=false;StartVillain();nextBoss=Time.time+180;}
             if(kryptoniteNode!=null&&Vector3.Distance(hero.position,kryptoniteNode.transform.position)<8&&!civilianMode){health-=dt*2;lastThreatNotice=Time.time+1;}
             int chapter=rescues>=2?1:0;if(crimesStopped>=2&&chapter>=1)chapter=2;if(bossesDefeated>=1&&chapter>=2)chapter=3;
             if(chapter>storyChapter){storyChapter=chapter;PowerMessage("CAMPAIGN CHAPTER "+(chapter+1)+" UNLOCKED");Save();}
             if(cityWaypoint.HasValue&&Vector3.Distance(hero.position,cityWaypoint.Value)<5){cityWaypoint=null;PowerMessage("Waypoint reached");}
             if(hearing&&Time.time>=nextSenseRefresh){nextSenseRefresh=Time.time+5;if(activeVillain!=null)PowerMessage("Super hearing: armored invader nearby");else if(crimeMarker!=null)PowerMessage("Super hearing: crime in progress");else if(rescueVictim!=null)PowerMessage("Super hearing: civilian calling for help");}
-            if(automaticWeather&&Time.time>=weatherChange){weatherChange=Time.time+150;SetWeather((weatherMode+1)%3);}
-            if(weatherMode==2&&Time.time>=nextThunder){nextThunder=Time.time+UnityEngine.Random.Range(9,21);if(weatherAudio!=null)weatherAudio.PlayOneShot(landSound,.45f);}
+            if(automaticWeather&&Time.time>=weatherChange){weatherChange=Time.time+150;SetWeather((weatherMode+1)%3);if(weatherMode==0){night=!night;ApplyTime();}}
+            if(weatherMode==2&&Time.time>=nextThunder){nextThunder=Time.time+UnityEngine.Random.Range(9,21);if(soundEnabled&&weatherAudio!=null)weatherAudio.PlayOneShot(landSound,.45f);}
         }
         private string SimulationStatus()
         {

@@ -308,7 +308,7 @@ namespace OverPeak.Sandbox
             var axes=Vector2.ClampMagnitude(input.Move+touchMove,1);
             var facing=Quaternion.Euler(0,yaw,0);var motion=facing*new Vector3(axes.x,0,axes.y);
             bool boost=sprint||(k!=null&&k.leftShiftKey.isPressed)||(pad!=null&&pad.leftShoulder.isPressed);
-            if(drivenCar!=null){TickDriving(axes,dt,boost);TickHeroWorld(dt);TickLivingDistrict(dt);TickSimulation(dt);RefreshHud();return;}
+            if(drivenCar!=null){TickDriving(axes,dt,boost);TickHeroWorld(dt);TickLivingDistrict(dt);TickSimulation(dt);if(health<=0)health=maxHealth;RefreshHud();return;}
             if(!flying&&motion.sqrMagnitude>.002f)hero.rotation=Quaternion.Slerp(hero.rotation,Quaternion.LookRotation(motion),dt*13);
             bool jump=input.ConsumeJump();
             if(flying) vertical=((ascend||(k!=null&&k.spaceKey.isPressed)||(pad!=null&&pad.rightTrigger.isPressed)?1:0)-(descend||(k!=null&&k.leftCtrlKey.isPressed)||(pad!=null&&pad.leftTrigger.isPressed)?1:0))*flightSpeed*.6f;

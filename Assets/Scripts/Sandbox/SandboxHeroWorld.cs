@@ -46,7 +46,7 @@ namespace OverPeak.Sandbox
         }
         private void RescueAction()
         {
-            if(paused)return;
+            if(paused||drivenCar!=null||civilianMode)return;
             if(carryingVictim){if(Vector3.Distance(hero.position,safePoint)>5){PowerMessage("Carry the civilian to the green safe zone.");return;}CompleteRescue();return;}
             if(rescueVictim!=null&&Vector3.Distance(hero.position,rescueVictim.position)<4)
             {

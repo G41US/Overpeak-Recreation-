@@ -91,6 +91,21 @@ def city_buildings():
             print("Building skipped:",name,ex,flush=True)
             shutil.rmtree(folder,ignore_errors=True)
         finally:source.unlink(missing_ok=True)
+def service_assets():
+    for name,slug,digest,kind in [["ResponsePolice","black-and-white-police-car","4ca9977517ee4cd3c8c1a12a44be9796942fc34b1e3f9334f9b6e0ca58af716c","Car"],["ResponseAmbulance","white-ambulance","cfcac5c511c1bbb21b9449bbd56a5256b29c31762946c5b8ced3b1f7339da50b","Car"],["ResponseFire","red-fire-truck","26d6ce9c917f14b4446d813b0c01326609af064a4d34baee122c195d93793c7a","Car"],["PropHydrant","red-fire-hydrant","7c7b0f2647f055e59b4324bd599a8e9888d602ce231110942cea69c320cd277a","Prop"],["PropBusStop","bus-stop-shelter","135ca8f584c8edbf710d5bb8fcd0940e06cf64cc5926019d4fe48b31e63e1e63","Prop"],["PropDumpster","green-metal-dumpster","ff1b25abc37cfe440878de4a4a06695f2f9c311c59664eb63d0ebc66a59f9b96","Prop"]]:
+        folder=SRC/name;folder.mkdir(parents=True,exist_ok=True)
+        source=folder/"source.glb"
+        try:
+            with urllib.request.urlopen(urllib.request.Request("https://cdn.mint.gg/owned-artifacts/"+digest,headers={"User-Agent":"PeakSandbox/0.8"}),timeout=50) as response:
+                data=response.read(20*1024*1024+1)
+            if data[:4]!=b"glTF" or len(data)>20*1024*1024:raise RuntimeError("Invalid service GLB")
+            source.write_bytes(data)
+            subprocess.run([shutil.which("blender") or "blender","-b","--python-exit-code","1","--python","Tools/blender_reexport.py","--",str(source),str(folder/(kind+".fbx")),"static"],check=True)
+            (folder/"AssetSource.txt").write_text("CC0: https://mint.gg/free-3d-models/"+slug+"\n")
+            print("CC0 service asset ready:",name,flush=True)
+        except Exception as ex:
+            print("Optional service asset skipped:",name,ex,flush=True);shutil.rmtree(folder,ignore_errors=True)
+        finally:source.unlink(missing_ok=True)
 ROOT.mkdir(parents=True,exist_ok=True)
 for asset,label in [("Asphalt001","Asphalt"),("Concrete005","Concrete"),("Bricks059","Brick")]:
     try:material(asset,label)
@@ -99,4 +114,5 @@ try:vehicles()
 except Exception as ex:print("Optional vehicles unavailable:",ex,flush=True)
 detailed_vehicles()
 city_buildings()
+service_assets()
 (ROOT/"ArtCredits.txt").write_text("ambientCG Asphalt001 and Concrete005 (CC0): https://ambientcg.com/\nKenney Car Kit 3.1 (CC0): https://kenney.nl/assets/car-kit\nMint CC0 models: https://github.com/mintdotgg/free-3d-models\n",encoding="utf-8")

@@ -23,11 +23,12 @@ namespace OverPeak.EditorTools
                 importer.sRGBTexture=!normal;importer.wrapMode=TextureWrapMode.Repeat;importer.maxTextureSize=1024;importer.mipmapEnabled=true;var android=importer.GetPlatformTextureSettings("Android");android.overridden=true;android.maxTextureSize=1024;android.format=TextureImporterFormat.ASTC_6x6;android.compressionQuality=80;importer.SetPlatformTextureSettings(android);importer.SaveAndReimport();
             }
             if(!Directory.Exists(source))return;
-            Directory.CreateDirectory(Root+"/Vehicles");Directory.CreateDirectory(Root+"/Buildings");AssetDatabase.Refresh();
+            Directory.CreateDirectory(Root+"/Vehicles");Directory.CreateDirectory(Root+"/Buildings");Directory.CreateDirectory(Root+"/Props");AssetDatabase.Refresh();
             foreach(var dir in Directory.GetDirectories(source))
             {
                 bool building=Path.GetFileName(dir).StartsWith("Building",StringComparison.Ordinal);
-                var path=(dir+(building?"/Building.fbx":"/Car.fbx")).Replace('\\','/');
+                bool prop=Path.GetFileName(dir).StartsWith("Prop",StringComparison.Ordinal);
+                var path=(dir+(building?"/Building.fbx":prop?"/Prop.fbx":"/Car.fbx")).Replace('\\','/');
                 if(!File.Exists(path))continue;
                 GameObject obj=null;
                 try
@@ -37,7 +38,7 @@ namespace OverPeak.EditorTools
                     obj=UnityEngine.Object.Instantiate(model);
                     string role=Path.GetFileName(dir);
                     ExplicitCharacterMaterials.Apply(obj,path,role,false);
-                    PrefabUtility.SaveAsPrefabAsset(obj,Root+(building?"/Buildings/":"/Vehicles/")+role+".prefab");
+                    PrefabUtility.SaveAsPrefabAsset(obj,Root+(building?"/Buildings/":prop?"/Props/":"/Vehicles/")+role+".prefab");
                     Debug.Log("Prepared licensed "+(building?"building: ":"vehicle: ")+role);
                 }
                 catch(Exception ex){Debug.LogWarning("Vehicle skipped: "+ex);}

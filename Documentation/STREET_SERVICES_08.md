@@ -1,0 +1,2 @@
+# Emergency response and street assets
+Six new CC0 assets selected from Mint catalog: police sedan, ambulance, fire truck, hydrant, bus stop shelter, dumpster. Downloads and Unity imports run in CI. Emergency units follow a connected segment route and flash colored beacons, remain at response endpoint then despawn. This is a first-pass response system, not a complete police pursuit or firefighter/paramedic simulation. No external rig acquired. World streaming, collision/cloth and professionally authored animations still outstanding.
