@@ -9,13 +9,13 @@ namespace OverPeak.Sandbox
         private float flightRoll,flightSpeedBlend;
         private void UpdateFlightMotor(Vector3 motion,Vector2 axes,bool boost,float dt)
         {
-            if(!flying){airVelocity=Vector3.zero;flightIntensity=0;motor.Move((motion*walkSpeed*(boost?1.75f:1)+Vector3.up*vertical)*dt);return;}
+            if(!flying){airVelocity=Vector3.zero;flightIntensity=0;float down=vertical;var groundFlags=motor.Move((motion*walkSpeed*(boost?(civilianMode?1.5f:3.2f):1)+Vector3.up*vertical)*dt);if((groundFlags&CollisionFlags.Below)!=0&&down<-16&&!civilianMode)HeavyLanding(-down);return;}
             takeoffTime=Mathf.Max(0,takeoffTime-dt);
             var heading=Quaternion.Euler(pitch,yaw,0)*Vector3.forward;
             var side=Quaternion.Euler(0,yaw,0)*Vector3.right;
             // Forward/back uses camera pitch, lateral movement uses camera right, not the rotating body.
             var aim=Vector3.ClampMagnitude(heading*axes.y+side*axes.x,1);
-            float speed=flightSpeed*(boost?2.65f:1f)*(1+.12f*skillFlight);
+            float speed=flightSpeed*(boost?(hyperFlight?5.2f:2.65f):1f)*(1+.12f*skillFlight);
             var target=aim*speed+Vector3.up*(vertical+(takeoffTime>0?6:0));
             float damping=target.sqrMagnitude<1?11f:3.4f;
             airVelocity=Vector3.Lerp(airVelocity,target,1-Mathf.Exp(-damping*dt));
@@ -25,6 +25,7 @@ namespace OverPeak.Sandbox
             if((flags&CollisionFlags.Above)!=0&&airVelocity.y>0)airVelocity.y=0;
             float horizontal=Vector3.ProjectOnPlane(motor.velocity,Vector3.up).magnitude;
             flightIntensity=Mathf.Clamp01(horizontal/(flightSpeed*2.4f));
+            if(hyperFlight&&boost&&horizontal>flightSpeed*3.2f&&Time.time>nextSonicBurst){nextSonicBurst=Time.time+2;SonicBurst();}
             if(horizontal>2){var d=Vector3.ProjectOnPlane(motor.velocity,Vector3.up).normalized;hero.rotation=Quaternion.Slerp(hero.rotation,Quaternion.LookRotation(d),1-Mathf.Exp(-7*dt));}
             if(motor.velocity.sqrMagnitude>9)flightDirection=Vector3.Slerp(flightDirection,motor.velocity.normalized,1-Mathf.Exp(-5*dt));
             flightRoll=Mathf.Lerp(flightRoll,-axes.x*12f*flightIntensity,1-Mathf.Exp(-6*dt));

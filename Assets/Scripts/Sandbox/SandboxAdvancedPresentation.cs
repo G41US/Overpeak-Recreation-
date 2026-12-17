@@ -15,7 +15,7 @@ namespace OverPeak.Sandbox
         private int visualQuality=1;
         private readonly List<StreetCar> streetCars=new List<StreetCar>();
         private readonly List<(Vector3 a,Vector3 b,float width)> driveSegments=new List<(Vector3,Vector3,float)>();
-        private class StreetCar {public Transform obj;public int segment;public float t,speed;}
+        private class StreetCar {public Transform obj;public int segment;public float t,speed;public float frozenUntil,disabledUntil,damage;}
         private Material RealSurface(string name,Color tint)
         {
             var color=Resources.Load<Texture2D>("Environment/Surfaces/"+name+"Color");
@@ -120,10 +120,10 @@ namespace OverPeak.Sandbox
         {
             foreach(var car in streetCars)
             {
-                if(car.obj==null||car.obj==heldVehicle||car.obj==thrownVehicle)continue;
+                if(car.obj==null||car.obj==heldVehicle||car.obj==thrownVehicle||car==drivenCar||Time.time<car.frozenUntil||Time.time<car.disabledUntil)continue;
                 var s=driveSegments[car.segment];float length=Vector3.Distance(s.a,s.b);
-                float speedFactor=1;
-                foreach(var ahead in streetCars){if(ahead==car||ahead.segment!=car.segment||ahead.obj==heldVehicle||ahead.obj==thrownVehicle)continue;float gap=(ahead.t-car.t)*Mathf.Sign(car.speed)*length;if(gap>0&&gap<9)speedFactor=Mathf.Min(speedFactor,Mathf.Clamp01((gap-4)/5));}
+                float speedFactor=SignalSpeedFactor(car);
+                foreach(var ahead in streetCars){if(ahead==car||ahead.segment!=car.segment||ahead.obj==heldVehicle||ahead.obj==thrownVehicle||ahead==drivenCar)continue;float gap=(ahead.t-car.t)*Mathf.Sign(car.speed)*length;if(gap>0&&gap<9)speedFactor=Mathf.Min(speedFactor,Mathf.Clamp01((gap-4)/5));}
                 car.t+=Time.deltaTime*car.speed*speedFactor/Mathf.Max(1,length);
                 if(car.t>1)
                 {

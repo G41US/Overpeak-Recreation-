@@ -38,10 +38,11 @@ namespace OverPeak.Sandbox
         {
             rescuePoint=IncidentPoint(35,135);safePoint=IncidentPoint(12,45);
             rescueVictim=new GameObject("Civilian in distress").transform;rescueVictim.position=rescuePoint;
-            var prefab=Resources.Load<GameObject>("RealWorld/Enemy");
+            var prefab=Resources.Load<GameObject>("RealWorld/Civilian"+(rescues%3))??Resources.Load<GameObject>("RealWorld/Enemy");
             var model=SpawnVisual(prefab,rescueVictim);
             if(model==null){Part("Civilian",PrimitiveType.Capsule,rescueVictim,Vector3.up*.9f,new Vector3(.5f,.85f,.5f),Mat(new Color(.25f,.6f,.85f)));}
             rescueMarker=IncidentMarker("Rescue zone",rescuePoint,new Color(1,.55f,.1f));safeMarker=IncidentMarker("Safe zone",safePoint,Color.green);safeMarker.SetActive(false);
+            SpawnEmergencyEffects();
         }
         private void RescueAction()
         {
@@ -49,13 +50,13 @@ namespace OverPeak.Sandbox
             if(carryingVictim){if(Vector3.Distance(hero.position,safePoint)>5){PowerMessage("Carry the civilian to the green safe zone.");return;}CompleteRescue();return;}
             if(rescueVictim!=null&&Vector3.Distance(hero.position,rescueVictim.position)<4)
             {
-                carryingVictim=true;rescueMarker.SetActive(false);safeMarker.SetActive(true);PowerMessage("Civilian secured. Fly to the safe zone.");return;
+                carryingVictim=true;ClearEmergencyEffects();rescueMarker.SetActive(false);safeMarker.SetActive(true);PowerMessage("Civilian secured. Fly to the safe zone.");return;
             }
             PowerMessage("Approach the orange rescue zone first.");
         }
         private void CompleteRescue()
         {
-            carryingVictim=false;rescues++;reputation+=20;score+=350;health=Mathf.Min(maxHealth,health+25);
+            carryingVictim=false;ClearEmergencyEffects();rescues++;reputation+=20;score+=350;health=Mathf.Min(maxHealth,health+25);
             if(rescueVictim!=null)Destroy(rescueVictim.gameObject);rescueVictim=null;Destroy(rescueMarker);Destroy(safeMarker);
             nextRescue=Time.time+15;PowerMessage("RESCUE COMPLETE • +20 reputation");PlaySound(rewardSound);Save();
         }
@@ -74,7 +75,8 @@ namespace OverPeak.Sandbox
             MenuChoice("SHOCKWAVE",67,()=>{CloseGameMenu();SuperPower(false);});
             MenuChoice("FREEZE BREATH",2,()=>{CloseGameMenu();SuperPower(true);});
             MenuChoice(heldVehicle==null?"LIFT VEHICLE":"THROW VEHICLE",-63,()=>{CloseGameMenu();VehiclePower();});
-            MenuChoice("BACK",-148,CloseGameMenu);
+            MenuChoice("SENSES / FLIGHT",-128,OpenSenseMenu);
+            MenuChoice("BACK",-198,CloseGameMenu);
         }
         private void DrawHeatRay(Vector3 a,Vector3 b)
         {
@@ -82,6 +84,7 @@ namespace OverPeak.Sandbox
         }
         private void SuperPower(bool freeze)
         {
+            if(civilianMode||drivenCar!=null)return;
             if(superCooldown>0){PowerMessage("Power recharging");return;}superCooldown=freeze?4:3;attackAnim=.4f;
             var center=hero.position+Vector3.up;var aim=cameraRig.forward;
             for(int i=enemies.Count-1;i>=0;i--)
@@ -89,15 +92,18 @@ namespace OverPeak.Sandbox
                 var e=enemies[i];var delta=e.obj.transform.position+Vector3.up-center;float range=freeze?16:8;
                 if(delta.magnitude>range||(freeze&&Vector3.Dot(aim,delta.normalized)<.55f))continue;
                 if(Physics.Linecast(center+delta.normalized*.6f,e.obj.transform.position+Vector3.up,out var hit)&&hit.collider.gameObject!=e.obj)continue;
+                if(!freeze)e.knockback=delta.normalized*18+Vector3.up*3;
                 e.hitTimer=freeze?5:2;e.frozenUntil=Time.time+(freeze?4f:.6f);e.hp-=freeze?22:75;
                 ImpactFlash(e.obj.transform.position+Vector3.up,freeze);
                 if(e.hp<=0){enemyAnimators.Remove(e.obj.GetInstanceID());Destroy(e.obj);enemies.RemoveAt(i);score+=100;}
             }
+            FreezeOrPushTraffic(center,aim,freeze);
             for(int i=0;i<10;i++)ImpactFlash(center+(freeze?aim*2:Vector3.zero)+Quaternion.Euler(0,i*36,0)*Vector3.forward*(freeze?1:4),freeze);
             PlaySound(freeze?beamSound:punchSound);PowerMessage(freeze?"FREEZE BREATH":"SUPER SHOCKWAVE");
         }
         private void VehiclePower()
         {
+            if(civilianMode||drivenCar!=null)return;
             if(heldVehicle!=null)
             {
                 if(thrownVehicle!=null){PowerMessage("Previous vehicle is still moving.");return;}
@@ -126,7 +132,7 @@ namespace OverPeak.Sandbox
                 {
                     var p=thrownVehicle.position;ImpactFlash(p,false);
                     for(int i=enemies.Count-1;i>=0;i--){var e=enemies[i];if(Vector3.Distance(e.obj.transform.position,p)>5)continue;e.hp-=85;if(e.hp<=0){enemyAnimators.Remove(e.obj.GetInstanceID());Destroy(e.obj);enemies.RemoveAt(i);score+=100;}}
-                    thrownVehicle=null;
+                    MarkVehicleDamaged(thrownVehicle);thrownVehicle=null;
                 }
             }
         }

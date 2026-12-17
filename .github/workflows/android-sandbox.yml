@@ -2,7 +2,7 @@ name: Android sandbox build
 on:
   workflow_dispatch:
   push:
-    branches: [main, development/playable-sandbox, development/visual-overhaul, development/living-city]
+    branches: [main, development/playable-sandbox, development/visual-overhaul, development/living-city, development/superhero-simulation]
     paths: ['Assets/**','Packages/**','ProjectSettings/**','Tools/**','.github/workflows/android-sandbox.yml']
 concurrency:
   group: android-sandbox-${{ github.ref }}

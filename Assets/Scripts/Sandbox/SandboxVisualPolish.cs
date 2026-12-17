@@ -96,6 +96,7 @@ namespace OverPeak.Sandbox
         {
             for(int i=impacts.Count-1;i>=0;i--){var item=impacts[i];if(Time.time>=item.end){item.obj.SetActive(false);impactPool.Enqueue(item.obj);impacts.RemoveAt(i);}}
             if(!paused)UpdateStreetTraffic();
+            TickWeatherVisuals();
             if(Time.time<nextRadar)return;nextRadar=Time.time+.15f;
             if(rescueRadar!=null){rescueRadar.gameObject.SetActive(rescueVictim!=null);if(rescueVictim!=null){var p=Quaternion.Euler(0,-yaw,0)*((carryingVictim?safePoint:rescuePoint)-hero.position);rescueRadar.anchoredPosition=Vector2.ClampMagnitude(new Vector2(p.x,p.z)*.85f,60);rescueRadar.GetComponent<Image>().color=carryingVictim?Color.green:new Color(1,.65f,.1f);}}
             if(healthFill!=null)healthFill.sizeDelta=new Vector2(260*Mathf.Clamp01(health/maxHealth),9);

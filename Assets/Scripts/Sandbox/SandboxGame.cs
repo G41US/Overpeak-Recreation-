@@ -32,7 +32,7 @@ namespace OverPeak.Sandbox
         private Canvas canvas;
         private static readonly Color[] Suits = {new Color(.08f,.22f,.7f), new Color(.13f,.13f,.16f), new Color(.55f,.06f,.12f), new Color(.08f,.5f,.38f)};
         [Serializable] private class SaveData { public int version = 1, wave = 1, score, costume; public float x, y = 2, z, health = 100; }
-        private class Enemy { public GameObject obj; public CharacterController motor; public float hp = 60, hitTimer, frozenUntil; }
+        private class Enemy { public GameObject obj; public CharacterController motor; public float hp = 60, hitTimer, frozenUntil; public bool boss; public Vector3 knockback; }
         private const string SaveKey = "overpeak.sandbox.v1";
         private bool startupReady, startupFailed;
         private string startupStage="Starting game...";
@@ -95,6 +95,7 @@ namespace OverPeak.Sandbox
             LoadSkills();
             InitHeroWorld();
             InitLivingDistrict();
+            InitSimulation();
             startupReady=true;
             StartCoroutine(CheckPreviewUpdate(false));
             RefreshHud();
@@ -236,10 +237,11 @@ namespace OverPeak.Sandbox
             Button("GUIDE",Vector2.up,new Vector2(292,-42),OpenTutorialMenu);
             Button("POWER",Vector2.zero,new Vector2(245,53),OpenPowersMenu,null,new Vector2(105,55));
             Button("RESCUE",Vector2.zero,new Vector2(245,116),RescueAction,null,new Vector2(105,55));
+            Button("CITY",Vector2.zero,new Vector2(245,179),OpenCityMenu,null,new Vector2(105,55));
             if(hasRealMap) Label(Panel("Map credit",new Vector2(.5f,0),new Vector2(460,28),new Vector2(0,18),new Color(0,0,0,.65f)),"© OpenStreetMap contributors — ODbL",15);
         }
         private void ResetTouch(){touchMove=Vector2.zero; if(knob!=null)knob.anchoredPosition=Vector2.zero;}
-        private void ToggleFlight(){if(paused)return; flying=!flying;vertical=0;airVelocity=Vector3.zero;takeoffTime=flying?.35f:0;flightLabel.text=flying?"LAND":"FLY"; PlaySound(flying?launchSound:landSound);}
+        private void ToggleFlight(){if(paused||civilianMode||drivenCar!=null)return; flying=!flying;vertical=0;airVelocity=Vector3.zero;takeoffTime=flying?.35f:0;flightLabel.text=flying?"LAND":"FLY"; PlaySound(flying?launchSound:landSound);}
         private void TogglePause(){paused=!paused;ResetTouch();ascend=descend=sprint=false;touchLook=Vector2.zero;RefreshHud();}
         private void NextCostume(){costume=(costume+1)%Suits.Length;ApplyCostume();Save();}
         private void ApplyCostume(){suitMat.color=Suits[costume];capeMat.color=costume==1?Color.gray:Color.red;cape.gameObject.SetActive(costume!=2); ApplyOutfitDetails(); LoadHumanVisual();}
@@ -259,7 +261,7 @@ namespace OverPeak.Sandbox
         }
         private void Attack(bool beam)
         {
-            if(paused||cooldown>0||health<=0)return;
+            if(paused||cooldown>0||health<=0||drivenCar!=null||civilianMode)return;
             cooldown=beam ? .9f : .38f; attackAnim=.65f; PlaySound(beam?beamSound:punchSound);
             Enemy best=null;float bestDistance=beam?beamRange:punchRange;
             Vector3 origin=hero.position+Vector3.up;Vector3 forward=beam?cameraRig.forward:hero.forward;
@@ -279,14 +281,15 @@ namespace OverPeak.Sandbox
                 DrawHeatRay(eye-hero.right*.039f,end);DrawHeatRay(eye+hero.right*.039f,end);
             }
             if(best!=null)ImpactFlash(best.obj.transform.position+Vector3.up,beam);
-            if(best==null){TryBreakProp(origin,forward,beam?beamRange:punchRange);return;}
-            best.hp-=beam?55+skillBeam*10:35+skillPunch*8;if(best.hp<=0){enemyAnimators.Remove(best.obj.GetInstanceID());Destroy(best.obj);enemies.Remove(best);score+=100;PlaySound(rewardSound);}
+            if(best==null){if(!TryDamageStreetVehicle(origin,forward,beam?beamRange:punchRange,beam))TryBreakProp(origin,forward,beam?beamRange:punchRange);return;}
+            best.hp-=beam?55+skillBeam*10:35+skillPunch*8;if(!beam)best.knockback=hero.forward*12+Vector3.up*2;if(best.hp<=0){enemyAnimators.Remove(best.obj.GetInstanceID());Destroy(best.obj);enemies.Remove(best);score+=100;PlaySound(rewardSound);}
         }
         private void Update()
         {
             if(!startupReady||hero==null)return;
             var k=Keyboard.current;
             if(k!=null&&k.escapeKey.wasPressedThisFrame)OpenPauseMenu();
+            if(Gamepad.current!=null&&paused&&Gamepad.current.startButton.wasPressedThisFrame){CloseGameMenu();return;}
             TickVisualPolish();
             if(paused)return;
             if(k!=null)
@@ -299,23 +302,28 @@ namespace OverPeak.Sandbox
                 if(k.hKey.wasPressedThisFrame)ToggleTime();
             }
             float dt=Time.deltaTime;cooldown=Mathf.Max(0,cooldown-dt);
+            var pad=Gamepad.current;
+            if(pad!=null){if(pad.buttonNorth.wasPressedThisFrame)ToggleFlight();if(pad.buttonWest.wasPressedThisFrame)Attack(false);if(pad.rightShoulder.wasPressedThisFrame)Attack(true);if(pad.buttonEast.wasPressedThisFrame)UseVehicle();if(pad.startButton.wasPressedThisFrame){OpenPauseMenu();return;}}
             var look=input.Look+touchLook;touchLook=Vector2.zero;yaw+=look.x*.13f;pitch=Mathf.Clamp(pitch-look.y*.13f,-40,75);
             var axes=Vector2.ClampMagnitude(input.Move+touchMove,1);
             var facing=Quaternion.Euler(0,yaw,0);var motion=facing*new Vector3(axes.x,0,axes.y);
-            bool boost=sprint||(k!=null&&k.leftShiftKey.isPressed);
+            bool boost=sprint||(k!=null&&k.leftShiftKey.isPressed)||(pad!=null&&pad.leftShoulder.isPressed);
+            if(drivenCar!=null){TickDriving(axes,dt,boost);TickHeroWorld(dt);TickLivingDistrict(dt);TickSimulation(dt);RefreshHud();return;}
             if(!flying&&motion.sqrMagnitude>.002f)hero.rotation=Quaternion.Slerp(hero.rotation,Quaternion.LookRotation(motion),dt*13);
             bool jump=input.ConsumeJump();
-            if(flying) vertical=((ascend||(k!=null&&k.spaceKey.isPressed)?1:0)-(descend||(k!=null&&k.leftCtrlKey.isPressed)?1:0))*flightSpeed*.6f;
+            if(flying) vertical=((ascend||(k!=null&&k.spaceKey.isPressed)||(pad!=null&&pad.rightTrigger.isPressed)?1:0)-(descend||(k!=null&&k.leftCtrlKey.isPressed)||(pad!=null&&pad.leftTrigger.isPressed)?1:0))*flightSpeed*.6f;
             else{if(motor.isGrounded){vertical=-2;if(jump){vertical=Mathf.Sqrt(2*gravity*jumpHeight);PlaySound(launchSound);}}vertical-=gravity*dt;}
             UpdateFlightMotor(motion,axes,boost,dt);
-            if(hero.position.y < -12 || hero.position.y > 180 || Mathf.Abs(hero.position.x)>WorldExtent || Mathf.Abs(hero.position.z)>WorldExtent)Teleport(new Vector3(0,2,0));
+            KeepWithinDistrict();
             gait+=dt*axes.magnitude*10;float swing=Mathf.Sin(gait)*axes.magnitude*35;attackAnim=Mathf.Max(0,attackAnim-dt);
             leftLeg.localRotation=Quaternion.Euler(flying?12:swing,0,0);rightLeg.localRotation=Quaternion.Euler(flying?12:-swing,0,0);
             leftArm.localRotation=Quaternion.Euler(-swing,0,0);rightArm.localRotation=Quaternion.Euler(attackAnim>0?-90:swing,0,0);cape.localRotation=Quaternion.Euler(flying?55:axes.magnitude*18,0,0);
             for(int i=enemies.Count-1;i>=0;i--)
             {
                 var e=enemies[i];var delta=hero.position-e.obj.transform.position;var flat=Vector3.ProjectOnPlane(delta,Vector3.up);e.hitTimer-=dt;
+                if(e.knockback.sqrMagnitude>.1f){e.motor.Move(e.knockback*dt);e.knockback=Vector3.Lerp(e.knockback,Vector3.zero,dt*5);}
                 if(Time.time<e.frozenUntil){AnimateEnemy(e.obj,false,false);continue;}
+                if(e.boss){TickVillain(e,dt);continue;}
                 AnimateEnemy(e.obj,flat.magnitude>1.6f,delta.magnitude<2.2f&&e.hitTimer<=0);
                 if(flat.magnitude>1.6f&&flat.sqrMagnitude>.01f)
                 {
@@ -334,9 +342,9 @@ namespace OverPeak.Sandbox
                 else if(delta.magnitude<2.2f&&e.hitTimer<=0){e.hitTimer=1.25f;if(Time.time>=nextHeroDamage){health-=flying?2:4;nextHeroDamage=Time.time+.65f;}}
             }
             if(health<=0){health=maxHealth;nextHeroDamage=Time.time+3f;flying=false;vertical=0;flightLabel.text="FLY";Teleport(new Vector3(0,2,0));}
-            if(enemies.Count==0){wave++;health=maxHealth;SpawnWave();Save();}
+            if(enemies.Count==0&&Time.time>=nextPatrolWave){wave++;nextPatrolWave=Time.time+25;SpawnWave();Save();}
             timeSinceSave+=dt;if(timeSinceSave>30){timeSinceSave=0;Save();}
-            TickHeroWorld(dt); TickLivingDistrict(dt); UpdateExpansion(dt,axes.magnitude,boost); AnimateHuman(axes.magnitude,boost); effects.RemoveAll(o=>o==null);RefreshHud();
+            TickHeroWorld(dt); TickLivingDistrict(dt); TickSimulation(dt); UpdateExpansion(dt,axes.magnitude,boost); AnimateHuman(axes.magnitude,boost); effects.RemoveAll(o=>o==null);RefreshHud();
         }
         private void LateUpdate()
         {
@@ -347,7 +355,7 @@ namespace OverPeak.Sandbox
             var rotation=Quaternion.Euler(pitch,yaw,0);
             var focus=hero.position+Vector3.up*(flying?1.12f:1.28f);
             var dir=-(rotation*Vector3.forward);
-            float desired=flying?Mathf.Lerp(3.65f,4.45f,flightIntensity):3.35f;
+            float desired=drivenCar!=null?6.5f:flying?Mathf.Lerp(3.65f,4.45f,flightIntensity):3.35f;
             cameraFollowDistance=Mathf.Lerp(cameraFollowDistance,desired,1-Mathf.Exp(-8*dt));
             float distance=cameraFollowDistance;
             foreach(var hit in Physics.SphereCastAll(focus,.18f,dir,distance))
@@ -359,12 +367,13 @@ namespace OverPeak.Sandbox
             cameraRig.position=focus+dir*distance;
             cameraRig.rotation=Quaternion.LookRotation(focus-cameraRig.position,Vector3.up);
             ApplyCinematicFlight();
+            UpdateSenseMarkers();
             var cam=cameraRig.GetComponent<Camera>();
             cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,flying?Mathf.Lerp(57,68,flightIntensity):57,1-Mathf.Exp(-5*dt));
         }
-        private void RefreshHud(){if(hud==null)return;hud.text=$"HP {Mathf.CeilToInt(health)}   |   SCORE {score}   |   WAVE {wave}";notice.text=paused?"PAUSED — tap PAUSE to resume":HeroWorldStatus()+$" | Hostiles {enemies.Count}";}
+        private void RefreshHud(){if(hud==null)return;hud.text=$"HP {Mathf.CeilToInt(health)}   |   SCORE {score}   |   WAVE {wave}";notice.text=paused?"PAUSED — tap PAUSE to resume":SimulationStatus()+$" | Hostiles {enemies.Count}";}
         private void Teleport(Vector3 p){airVelocity=Vector3.zero;motor.enabled=false;hero.position=p;motor.enabled=true;vertical=0;}
-        private void Save(){if(hero==null)return;var p=hero.position;PlayerPrefs.SetString(SaveKey,JsonUtility.ToJson(new SaveData{wave=wave,score=score,costume=costume,x=p.x,y=p.y,z=p.z,health=health}));SaveExpansion();SaveHeroWorld();PlayerPrefs.Save();}
+        private void Save(){if(hero==null)return;var p=hero.position;PlayerPrefs.SetString(SaveKey,JsonUtility.ToJson(new SaveData{wave=wave,score=score,costume=costume,x=p.x,y=p.y,z=p.z,health=health}));SaveExpansion();SaveHeroWorld();SaveSimulation();PlayerPrefs.Save();}
         private void Load()
         {
             if(!PlayerPrefs.HasKey(SaveKey))return;

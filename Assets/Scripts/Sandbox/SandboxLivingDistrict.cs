@@ -6,7 +6,7 @@ namespace OverPeak.Sandbox
     {
         private GameObject[] districtBuildings;
         private readonly List<Citizen> citizens=new List<Citizen>();
-        private class Citizen {public Transform root;public Animator animator;public int segment;public float t,speed,sign;public float scaredUntil;public Vector3 last;}
+        private class Citizen {public Transform root;public Animator animator;public int segment;public float t,speed,sign,side;public float scaredUntil;public Vector3 last;}
         private void PrepareDistrictAssets()
         {
             districtBuildings=Resources.LoadAll<GameObject>("Environment/Buildings");
@@ -61,14 +61,14 @@ namespace OverPeak.Sandbox
                 if(v==null){Destroy(root.gameObject);continue;}
                 var animator=v.GetComponentInChildren<Animator>();
                 if(animator!=null)animator.cullingMode=AnimatorCullingMode.CullCompletely;
-                var c=new Citizen{root=root,animator=animator,segment=segment,t=(i%9)/9f,sign=i%2==0?1:-1,speed=1.15f+(i%4)*.17f};
+                var c=new Citizen{root=root,animator=animator,segment=segment,t=(i%9)/9f,sign=i%2==0?1:-1,side=i%2==0?1:-1,speed=1.15f+(i%4)*.17f};
                 citizens.Add(c);PlaceCitizen(c);
             }
         }
         private void PlaceCitizen(Citizen c)
         {
             var s=driveSegments[c.segment];var d=(s.b-s.a).normalized;var lateral=Vector3.Cross(Vector3.up,d);
-            var p=Vector3.Lerp(s.a,s.b,c.t)+lateral*(s.width*.5f+.7f)*c.sign+Vector3.up*.1f;
+            var p=Vector3.Lerp(s.a,s.b,c.t)+lateral*(s.width*.5f+.7f)*c.side+Vector3.up*.1f;
             c.root.position=p;c.root.rotation=Quaternion.LookRotation(d*c.sign);c.last=p;
         }
         private void TickLivingDistrict(float dt)
