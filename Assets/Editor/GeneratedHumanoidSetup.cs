@@ -61,6 +61,7 @@ namespace OverPeak.EditorTools
                     controller=AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
                     controller.AddParameter("Speed",AnimatorControllerParameterType.Float);
                     controller.AddParameter("Flying",AnimatorControllerParameterType.Bool);
+                    controller.AddParameter("Hovering",AnimatorControllerParameterType.Bool);
                     controller.AddParameter("Grounded",AnimatorControllerParameterType.Bool);
                     controller.AddParameter("Attacking",AnimatorControllerParameterType.Bool);
                     var sm=controller.layers[0].stateMachine;
@@ -71,6 +72,7 @@ namespace OverPeak.EditorTools
                     AssetDatabase.AddObjectToAsset(blend,controller);
                     blend.AddChild(idle,0);blend.AddChild(walk,.7f);blend.AddChild(run,1.5f);
                     var state=sm.AddState("Locomotion");state.motion=blend;sm.defaultState=state;
+                    AddState(sm,state,"Hover",idle,"Hovering");
                     AddState(sm,state,"Airborne",Find(clips,"skydive")??Find(clips,"jump"),"Flying");
                     AddState(sm,state,"Attack",clips.FirstOrDefault(c=>c.name.IndexOf("combo",StringComparison.OrdinalIgnoreCase)>=0)??Find(clips,"punch"),"Attacking");
                 }
@@ -86,7 +88,7 @@ namespace OverPeak.EditorTools
         {
             if(clip==null)return;
             var state=sm.AddState(name);state.motion=clip;
-            var enter=sm.AddAnyStateTransition(state);enter.canTransitionToSelf=false;enter.hasExitTime=false;enter.duration=.1f;if(condition=="Flying")enter.AddCondition(AnimatorConditionMode.IfNot,0,"Attacking");enter.AddCondition(AnimatorConditionMode.If,0,condition);
+            var enter=sm.AddAnyStateTransition(state);enter.canTransitionToSelf=false;enter.hasExitTime=false;enter.duration=.1f;if(condition=="Flying"||condition=="Hovering")enter.AddCondition(AnimatorConditionMode.IfNot,0,"Attacking");enter.AddCondition(AnimatorConditionMode.If,0,condition);
             var exit=state.AddTransition(locomotion);exit.hasExitTime=false;exit.duration=.15f;exit.AddCondition(AnimatorConditionMode.IfNot,0,condition);
         }
     }

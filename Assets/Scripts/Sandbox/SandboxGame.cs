@@ -331,10 +331,10 @@ namespace OverPeak.Sandbox
         private void LateUpdate()
         {
             if(!startupReady||hero==null)return;
-            var rotation=Quaternion.Euler(pitch,yaw,0);var focus=hero.position+Vector3.up*1.35f;var dir=-(rotation*Vector3.forward);float distance=flying?4.8f:3.4f;
+            var rotation=Quaternion.Euler(pitch,yaw,0);var focus=hero.position+Vector3.up*1.35f;var dir=-(rotation*Vector3.forward);float distance=flying?(cruisePose?4.8f:3.8f):3.4f;
             foreach(var hit in Physics.SphereCastAll(focus,.18f,dir,distance)){if(hit.collider.transform.IsChildOf(hero))continue;distance=Mathf.Min(distance,Mathf.Max(.65f,hit.distance-.2f));}
             cameraRig.position=Vector3.Lerp(cameraRig.position,focus+dir*distance,1-Mathf.Exp(-16*Time.deltaTime));cameraRig.rotation=rotation;
-            var cam=cameraRig.GetComponent<Camera>();cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,flying?64:55,Time.deltaTime*4);
+            var cam=cameraRig.GetComponent<Camera>();cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,cruisePose?64:55,Time.deltaTime*4);
         }
         private void RefreshHud(){if(hud==null)return;hud.text=$"HP {Mathf.CeilToInt(health)}   |   SCORE {score}   |   WAVE {wave}";notice.text=paused?"PAUSED — tap PAUSE to resume":$"Defeat the hostiles at the central plaza: {enemies.Count} remaining"+MissionStatus();}
         private void Teleport(Vector3 p){motor.enabled=false;hero.position=p;motor.enabled=true;vertical=0;}

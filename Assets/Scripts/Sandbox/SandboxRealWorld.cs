@@ -203,12 +203,15 @@ namespace OverPeak.Sandbox
             string key=heroPrefabOverride!=null?"override":"Hero"+costume;
             var prefab=heroPrefabOverride!=null?heroPrefabOverride:Resources.Load<GameObject>("RealWorld/"+key);
             if(prefab==null){key="Hero";prefab=Resources.Load<GameObject>("RealWorld/Hero");}
-            if(key==loadedHeroKey&&importedHero!=null){ApplyImportedPalette();return;}
+            if(key==loadedHeroKey&&importedHero!=null)return;
             if(prefab==null)return;
             var candidate=SpawnVisual(prefab,hero);if(candidate==null)return;
             if(importedHero!=null)Destroy(importedHero);importedHero=candidate;loadedHeroKey=key;
             foreach(var r in prototypeRenderers)if(r!=null)r.enabled=false;
             ApplyImportedPalette();heroAnimator=importedHero.GetComponentInChildren<Animator>();animationParams.Clear();
+            if(heroAnimator!=null)BuildHeroCostume(heroAnimator);
+            heroRestPosition=importedHero.transform.localPosition;
+            heroRestRotation=importedHero.transform.localRotation;
             if(heroAnimator!=null&&heroAnimator.runtimeAnimatorController!=null)foreach(var a in heroAnimator.parameters)animationParams[a.name]=a.type;
         }
         private readonly Dictionary<int,Animator> enemyAnimators=new Dictionary<int,Animator>();
@@ -230,7 +233,7 @@ namespace OverPeak.Sandbox
                     string n=m.name.ToLowerInvariant();
                     if(n.Contains("skin")||n.Contains("hair")||n.Contains("eye")||n.Contains("teeth")||n.Contains("body"))continue;
                     if(!(n.Contains("shirt")||n.Contains("trouser")||n.Contains("outfit")||n.Contains("cloth")||n.Contains("jacket")||n.Contains("pants")||n.Contains("suit")||n.Contains("tank_top")||n.Contains("cargo")||n.Contains("uniform")||n.Contains("armor")||n.Contains("fatigue")||n.Contains("vest")))continue;
-                    var block=new MaterialPropertyBlock();r.GetPropertyBlock(block,i);if(m.HasProperty("_BaseColor"))block.SetColor("_BaseColor",palette);if(m.HasProperty("_Color"))block.SetColor("_Color",palette);r.SetPropertyBlock(block,i);
+                    var block=new MaterialPropertyBlock();r.GetPropertyBlock(block,i);var tint=n.Contains("pants")||n.Contains("trouser")?Color.Lerp(palette,Color.black,.35f):palette; if(m.HasProperty("_BaseColor"))block.SetColor("_BaseColor",tint);if(m.HasProperty("_Color"))block.SetColor("_Color",tint);r.SetPropertyBlock(block,i);
                 }
             }
         }
@@ -245,7 +248,14 @@ namespace OverPeak.Sandbox
         {
             if(heroAnimator==null||heroAnimator.runtimeAnimatorController==null)return;
             if(animationParams.TryGetValue("Speed",out var speedType)&&speedType==AnimatorControllerParameterType.Float)heroAnimator.SetFloat("Speed",speed*(boost?1.75f:1));
-            SetHumanBool("Flying",flying);SetHumanBool("Grounded",motor.isGrounded);SetHumanBool("Attacking",attackAnim>0);
+            var planar=new Vector3(motor.velocity.x,0,motor.velocity.z).magnitude;
+            // Hysteresis prevents a flickering flight pose around the transition threshold.
+            cruisePose=flying&&(cruisePose?planar>4f:planar>6f);
+            SetHumanBool("Flying",cruisePose);
+            SetHumanBool("Hovering",flying&&!cruisePose);
+            if(flying&&!cruisePose&&animationParams.ContainsKey("Speed"))heroAnimator.SetFloat("Speed",0f);
+            SetHumanBool("Grounded",!flying&&motor.isGrounded);SetHumanBool("Attacking",attackAnim>0);
+            UpdateHeroPresentation(planar,boost);
         }
         private void SetHumanBool(string name,bool value){if(animationParams.TryGetValue(name,out var t)&&t==AnimatorControllerParameterType.Bool)heroAnimator.SetBool(name,value);}
     }
