@@ -56,7 +56,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: Library
-          key: unity-6000.0.32f1-android-v3-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/**', 'Assets/**') }}
+          key: unity-6000.0.32f1-android-v4-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/**', 'Assets/**') }}
+      - name: Clear native compiler intermediates
+        run: rm -rf Library/Bee Library/Il2cppBuildCache Library/BuildPlayerData
       - name: Build Unity Android APK
         uses: game-ci/unity-builder@v4
         env:
@@ -89,6 +91,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish direct APK preview release
+        continue-on-error: true
         if: github.ref == 'refs/heads/development/visual-overhaul'
         env:
           GH_TOKEN: ${{ github.token }}
