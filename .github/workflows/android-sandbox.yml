@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [development/playable-sandbox, development/visual-overhaul]
-    paths: ['Assets/**','Packages/**','ProjectSettings/**','.github/workflows/android-sandbox.yml']
+    paths: ['Assets/**','Packages/**','ProjectSettings/**','Tools/**','.github/workflows/android-sandbox.yml']
 concurrency:
   group: android-sandbox-${{ github.ref }}
   cancel-in-progress: true

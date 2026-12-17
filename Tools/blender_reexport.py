@@ -100,6 +100,8 @@ for idx, material in enumerate(list(bpy.data.materials)):
       "metallic":pbr.get("metallicFactor",0),"roughness":pbr.get("roughnessFactor",.65),
       "alpha":source.get("alphaMode","OPAQUE"),"cutoff":source.get("alphaCutoff",.5),
       "doubleSided":source.get("doubleSided",False)})
+    if not static and src.stem in ("Hero","Hero0") and any(term in original.lower() for term in ("boot","shoe")):
+        manifest[-1].update({"color":[.5,.025,.045,1],"albedo":"","roughness":.48,"metallic":0})
     if original=="PeakSuitFabric":
         manifest[-1].update({"original":"Fitted superhero suit","color":[1,1,1,1],"albedo":"Textures/suit_fabric.png","roughness":.72,"metallic":0})
     if not static and src.stem in ("Hero","Hero0") and ("underwear" in original.lower() or "boxer" in original.lower()):

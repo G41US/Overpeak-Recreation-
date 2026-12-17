@@ -56,7 +56,7 @@ def models():
             # in Blender before the FBX reaches Unity. No unclothed model is used in game.
             custom.update({"gender":1,"muscle":.95,"weight":.48,"height":.68,"hair":"short02","hairTint":"#17151a",
                 "facialHair":"none","outfit":"none","top":"none","bottom":"none","shoes":"combat_boots",
-                "accessories":[],"carry":"none","garmentStyles":{"combat_boots":{"pattern":"solid","color":"#9b1827"}}})
+                "accessories":[],"carry":"none","garmentStyles":{}})
         params.write_text(json.dumps({"kind":"ara-character","version":1,"preset":preset,"params":custom}),encoding="utf-8")
         subprocess.run(["npx","--yes","ara3d@"+VERSION,"export","--params",str(params),"--formats","fbx,zip","--detail",("low" if role=="Enemy" else "medium"),"--animations","idle,walk,run,jump,punch,punch_combo,skydive","--out",str(work)],check=True)
         candidates=list(work.rglob("*.fbx"))
