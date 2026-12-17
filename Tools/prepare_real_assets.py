@@ -31,7 +31,7 @@ def map_data():
 def models():
     # Clothed fictional adult presets; no external portraits or proprietary game art.
     for role, preset, age in [
-        ("Hero","The Adventurer",28), ("Hero0","The Adventurer",28),
+        ("Hero","The Soldier",30), ("Hero0","The Soldier",30),
         ("Hero1","The Soldier",28), ("Hero2","The Adventurer",34),
         ("Hero3","The Soldier",34), ("Enemy","The Soldier",39)
     ]:
@@ -44,10 +44,12 @@ def models():
         params=work/"character.json"
         colors={"Hero":"#153d91","Hero0":"#153d91","Hero1":"#252b3b","Hero2":"#8c1729","Hero3":"#08705f"}
         custom={"name":role,"ageYears":age}
+        if role in ("Hero","Hero0"):
+            custom.update({"gender":1,"muscle":.95,"weight":.45})
         if role!="Enemy":
             # Use validated clothing identifiers from the exported source presets.
             color=colors[role]
-            custom.update({"muscle":.78,"top":"fatigue_shirt","bottom":"fatigue_pants","shoes":"combat_boots",
+            custom.update({"muscle":.95 if role in ("Hero","Hero0") else .78,"top":"fatigue_shirt","bottom":"fatigue_pants","shoes":"combat_boots",
                 "garmentStyles":{"fatigue_shirt":{"pattern":"solid","color":color},"fatigue_pants":{"pattern":"solid","color":"#252b37"}}})
         params.write_text(json.dumps({"kind":"ara-character","version":1,"preset":preset,"params":custom}),encoding="utf-8")
         subprocess.run(["npx","--yes","ara3d@"+VERSION,"export","--params",str(params),"--formats","fbx,zip","--detail",("low" if role=="Enemy" else "medium"),"--animations","idle,walk,run,jump,punch,punch_combo,skydive","--out",str(work)],check=True)

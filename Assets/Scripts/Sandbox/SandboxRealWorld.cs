@@ -251,9 +251,9 @@ namespace OverPeak.Sandbox
             var planar=new Vector3(motor.velocity.x,0,motor.velocity.z).magnitude;
             // Hysteresis prevents a flickering flight pose around the transition threshold.
             cruisePose=flying&&(cruisePose?planar>4f:planar>6f);
-            SetHumanBool("Flying",cruisePose);
-            SetHumanBool("Hovering",flying&&!cruisePose);
-            if(flying&&!cruisePose&&animationParams.ContainsKey("Speed"))heroAnimator.SetFloat("Speed",0f);
+            SetHumanBool("Flying",false);
+            SetHumanBool("Hovering",flying);
+            if(flying&&animationParams.ContainsKey("Speed"))heroAnimator.SetFloat("Speed",0f);
             SetHumanBool("Grounded",!flying&&motor.isGrounded);SetHumanBool("Attacking",attackAnim>0);
             UpdateHeroPresentation(planar,boost);
         }

@@ -55,10 +55,30 @@ def vehicles():
             print("CC0 vehicle prepared:",name,flush=True)
         licenses=[n for n in z.namelist() if "license" in Path(n).name.lower() and n.lower().endswith(".txt")]
         if licenses:(ROOT/"KenneyLicense.txt").write_bytes(z.read(licenses[0]))
+def detailed_vehicles():
+    models=[
+      ("BlackSedan","781544459e0c069e93fd903d4bcb32cbbcd73169a61dc66e90f6a8bc2fb5a1e6"),
+      ("CompactSUV","c0118492f69ae7890372491a5e76ec428b89544a44a9edd22d7e6d52285fdd39"),
+      ("SilverSedan","f25096fa940b1ece067017b70fff6d9dff65aa610aabb08c3015b545d4a9c379"),
+      ("YellowTaxi","6b6203883c279bfad13d080cf069b777eb0ae4cc70e04533f9e52360c744ad91"),
+      ("TaxiVan","a39f68026f666a03216181bf42196238ec7949e3db6b2d17e5d78650990c49bf")]
+    for name,digest in models:
+        folder=SRC/("HD"+name);folder.mkdir(parents=True,exist_ok=True)
+        source=folder/"source.glb"
+        try:
+            with urllib.request.urlopen(urllib.request.Request("https://cdn.mint.gg/owned-artifacts/"+digest,headers={"User-Agent":"PeakSandbox/0.5"}),timeout=50) as response:
+                data=response.read(20*1024*1024+1)
+            if data[:4]!=b"glTF" or len(data)>20*1024*1024:raise RuntimeError("Invalid GLB")
+            source.write_bytes(data)
+            subprocess.run([shutil.which("blender") or "blender","-b","--python-exit-code","1","--python","Tools/blender_reexport.py","--",str(source),str(folder/"Car.fbx"),"static"],check=True)
+            print("Detailed CC0 vehicle prepared:",name,flush=True)
+        except Exception as ex:print("Detailed vehicle skipped:",name,ex,flush=True)
+        finally:source.unlink(missing_ok=True)
 ROOT.mkdir(parents=True,exist_ok=True)
 for asset,label in [("Asphalt001","Asphalt"),("Concrete005","Concrete")]:
     try:material(asset,label)
     except Exception as ex:print("Optional surface unavailable:",ex,flush=True)
 try:vehicles()
 except Exception as ex:print("Optional vehicles unavailable:",ex,flush=True)
-(ROOT/"ArtCredits.txt").write_text("ambientCG Asphalt001 and Concrete005 (CC0): https://ambientcg.com/\nKenney Car Kit 3.1 (CC0): https://kenney.nl/assets/car-kit\n",encoding="utf-8")
+detailed_vehicles()
+(ROOT/"ArtCredits.txt").write_text("ambientCG Asphalt001 and Concrete005 (CC0): https://ambientcg.com/\nKenney Car Kit 3.1 (CC0): https://kenney.nl/assets/car-kit\nMint CC0 models: https://github.com/mintdotgg/free-3d-models\n",encoding="utf-8")

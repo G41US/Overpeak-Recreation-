@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Rendering;
@@ -73,13 +74,14 @@ namespace OverPeak.Sandbox
             MenuChoice("GRAPHICS: "+new[]{"LOW","MEDIUM","HIGH"}[visualQuality],56,()=>{ApplyQuality((visualQuality+1)%3);Destroy(gameMenu.gameObject);gameMenu=null;OpenPauseMenu();});
             MenuChoice("CHANGE HERO",-20,()=>{Destroy(gameMenu.gameObject);gameMenu=null;OpenSuitMenu();});
             MenuChoice("SAVE & RESUME",-96,()=>{Save();CloseGameMenu();});
+            MenuChoice("DAY / NIGHT",-162,()=>ToggleTime());
         }
         private void OpenSuitMenu()
         {
             if(gameMenu!=null){Destroy(gameMenu.gameObject);gameMenu=null;}
             paused=true;ResetTouch();ascend=descend=sprint=false;
             MakeMenu("CHOOSE YOUR HERO");
-            var names=new[]{"AZURE VANGUARD","NIGHT GUARD","CRIMSON FORCE","EMERALD WARDEN"};
+            var names=new[]{"AZURE TITAN","NIGHT GUARD","CRIMSON FORCE","EMERALD WARDEN"};
             for(int i=0;i<4;i++){int index=i;MenuChoice(names[i]+(costume==i?"  •":""),132-i*65,()=>{costume=index;ApplyCostume();Save();CloseGameMenu();});}
             MenuChoice("BACK",-144,CloseGameMenu);
         }
@@ -97,9 +99,10 @@ namespace OverPeak.Sandbox
         private void BuildStreetTraffic()
         {
             if(driveSegments.Count==0)return;
-            var prefabs=Resources.LoadAll<GameObject>("Environment/Vehicles");
+            var prefabs=Resources.LoadAll<GameObject>("Environment/Vehicles").Where(p=>p.name.StartsWith("HD")).ToArray();
+            if(prefabs.Length==0)prefabs=Resources.LoadAll<GameObject>("Environment/Vehicles");
             if(prefabs.Length==0){Debug.LogWarning("No downloaded vehicle prefabs; street traffic omitted.");return;}
-            for(int i=0;i<Mathf.Min(14,driveSegments.Count);i++)
+            for(int i=0;i<Mathf.Min(24,driveSegments.Count);i++)
             {
                 int index=(i*37)%driveSegments.Count;
                 var root=new GameObject("Street vehicle "+i).transform;
