@@ -29,6 +29,9 @@ namespace OverPeak.EditorTools
             importer.animationType=ModelImporterAnimationType.Human;
             importer.avatarSetup=ModelImporterAvatarSetup.CreateFromThisModel;
             importer.importAnimation=true;
+            importer.materialImportMode=ModelImporterMaterialImportMode.ImportStandard;
+            importer.materialLocation=ModelImporterMaterialLocation.InPrefab;
+            importer.materialName=ModelImporterMaterialName.BasedOnMaterialName;
             importer.SaveAndReimport();
             Debug.Log("Animation import (humanoid) "+role+": "+importer.defaultClipAnimations.Length+" takes.");
             if(importer.defaultClipAnimations.Length==0)

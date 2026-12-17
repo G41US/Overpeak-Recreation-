@@ -54,7 +54,14 @@ for idx, material in enumerate(list(bpy.data.materials)):
       "doubleSided":source.get("doubleSided",False)})
 if not static and not any(m["albedo"] for m in manifest):
     raise RuntimeError("No original color textures matched the imported materials")
-(dst.parent/"MaterialManifest.json").write_text(json.dumps({"materials":manifest},indent=2))
+mesh_slots=[]
+for i,obj in enumerate([o for o in bpy.context.scene.objects if o.type=="MESH"]):
+    stable="PeakMesh_"+str(i).zfill(3)
+    obj.name=stable
+    obj.data.name=stable
+    slots=[s.material.name if s.material else "" for s in obj.material_slots]
+    mesh_slots.append({"name":stable,"slots":slots})
+(dst.parent/"MaterialManifest.json").write_text(json.dumps({"materials":manifest,"meshes":mesh_slots},indent=2))
 print("Explicit texture materials:",[(m["original"],m["albedo"]) for m in manifest],flush=True)
 bpy.context.scene.render.fps=30
 bpy.ops.export_scene.fbx(filepath=str(dst.resolve()), object_types={'ARMATURE','MESH','EMPTY'},
@@ -62,6 +69,6 @@ bpy.ops.export_scene.fbx(filepath=str(dst.resolve()), object_types={'ARMATURE','
     bake_anim_use_all_bones=True, bake_anim_use_nla_strips=False,
     bake_anim_use_all_actions=True, bake_anim_force_startend_keying=True,
     bake_anim_step=1.0,bake_anim_simplify_factor=0.0,
-    path_mode='STRIP',embed_textures=False,axis_forward='-Z',axis_up='Y')
+    path_mode='COPY',embed_textures=True,axis_forward='-Z',axis_up='Y')
 if not dst.is_file() or dst.stat().st_size<1024: raise RuntimeError("FBX export failed")
 print("Converted FBX:",dst,dst.stat().st_size,flush=True)

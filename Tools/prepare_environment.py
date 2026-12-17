@@ -23,7 +23,7 @@ def material(asset,label):
             (root/(label+suffix+ext)).write_bytes(z.read(files[0]))
     print("Licensed CC0 surface ready:",asset,flush=True)
 def vehicles():
-    with get("https://kenney.nl/media/pages/assets/car-kit/1a312ec241-1775131960/kenney_car-kit.zip") as z:
+    with get("https://opengameart.org/sites/default/files/kenney_car-kit_3.1.zip") as z:
         files=[n for n in z.namelist() if n.lower().endswith(".glb") and not n.endswith("/")]
         if not files: raise RuntimeError("Car Kit archive has no GLB models")
         chosen=[]

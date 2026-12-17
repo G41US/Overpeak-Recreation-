@@ -10,7 +10,8 @@ namespace OverPeak.EditorTools
 {
     public static class ExplicitCharacterMaterials
     {
-        [Serializable] private class Manifest { public Entry[] materials; }
+        [Serializable] private class Manifest { public Entry[] materials; public MeshEntry[] meshes; }
+        [Serializable] private class MeshEntry {public string name;public string[] slots;}
         [Serializable] private class Entry
         {
             public string name, original, albedo, normal, alpha;
@@ -67,15 +68,22 @@ namespace OverPeak.EditorTools
                 materials[e.name]=m;
             }
             int bound=0,textured=0,total=0;
+            var meshMap=(data.meshes??Array.Empty<MeshEntry>()).ToDictionary(e=>e.name,e=>e.slots,StringComparer.OrdinalIgnoreCase);
             foreach(var renderer in model.GetComponentsInChildren<Renderer>(true))
             {
+                var mesh=renderer is SkinnedMeshRenderer skin?skin.sharedMesh:renderer.GetComponent<MeshFilter>()?.sharedMesh;
+                if(mesh==null||mesh.subMeshCount==0)continue;
+                if(requireTextures && !(renderer is SkinnedMeshRenderer)){renderer.enabled=false;continue;}
                 var slots=renderer.sharedMaterials;
+                var meshKey=meshMap.Keys.FirstOrDefault(k=>renderer.name.StartsWith(k,StringComparison.OrdinalIgnoreCase)||mesh.name.StartsWith(k,StringComparison.OrdinalIgnoreCase));
+                string[] sourceSlots=meshKey!=null?meshMap[meshKey]:null;
                 for(int i=0;i<slots.Length;i++)
                 {
                     total++;
                     string n=slots[i]!=null?slots[i].name:"";
                     var key=materials.Keys.FirstOrDefault(k=>n.Equals(k,StringComparison.OrdinalIgnoreCase)||n.StartsWith(k+" ",StringComparison.OrdinalIgnoreCase)||n.StartsWith(k+".",StringComparison.OrdinalIgnoreCase));
-                    if(key==null)throw new Exception("Unmapped character material "+role+": "+n);
+                    if(key==null && sourceSlots!=null && sourceSlots.Length==slots.Length && materials.ContainsKey(sourceSlots[i]))key=sourceSlots[i];
+                    if(key==null)throw new Exception("Unmapped character material "+role+": "+n+" on "+renderer.name+" / "+mesh.name+" slot "+i+" of "+slots.Length);
                     slots[i]=materials[key];bound++;
                     if(slots[i].mainTexture!=null)textured++;
                 }
