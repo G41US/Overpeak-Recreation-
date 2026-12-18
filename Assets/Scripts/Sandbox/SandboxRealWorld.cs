@@ -195,7 +195,7 @@ namespace OverPeak.Sandbox
             obj.transform.localPosition-=new Vector3(b.center.x,b.min.y,b.center.z)*factor;
             foreach(var a in obj.GetComponentsInChildren<Animator>(true))a.cullingMode=AnimatorCullingMode.CullUpdateTransforms;
             // GLB source is one skinned character. Do not let imported static rig helpers obscure it.
-            if(prefab.name!="LicensedSuperman")foreach(var r in obj.GetComponentsInChildren<MeshRenderer>(true))r.enabled=false;
+            if(prefab.name!="LicensedHero")foreach(var r in obj.GetComponentsInChildren<MeshRenderer>(true))r.enabled=false;
             Debug.Log("Character normalized "+prefab.name+" from "+b.size+" to 1.9m");
             return obj;
         }
@@ -203,7 +203,7 @@ namespace OverPeak.Sandbox
         {
             if(!preferImportedHumanoids)return;
             string key=heroPrefabOverride!=null?"override":"Hero"+costume;
-            if(costume==0&&heroPrefabOverride==null&&Resources.Load<GameObject>("RealWorld/LicensedSuperman")!=null)key="LicensedSuperman";
+            if(costume==0&&heroPrefabOverride==null&&Resources.Load<GameObject>("RealWorld/LicensedHero")!=null)key="LicensedHero";
             var prefab=heroPrefabOverride!=null?heroPrefabOverride:Resources.Load<GameObject>("RealWorld/"+key);
             if(prefab==null){key="Hero";prefab=Resources.Load<GameObject>("RealWorld/Hero");}
             if(key==loadedHeroKey&&importedHero!=null)return;
@@ -211,8 +211,8 @@ namespace OverPeak.Sandbox
             var candidate=SpawnVisual(prefab,hero);if(candidate==null)return;
             if(importedHero!=null)Destroy(importedHero);capeSimulation=null;flightPoseBlend=0;importedHero=candidate;loadedHeroKey=key;
             foreach(var r in prototypeRenderers)if(r!=null)r.enabled=false;
-            if(key!="LicensedSuperman")ApplyImportedPalette();heroAnimator=importedHero.GetComponentInChildren<Animator>();animationParams.Clear();
-            if(heroAnimator!=null && loadedHeroKey!="LicensedSuperman")BuildHeroCostume(heroAnimator);
+            if(key!="LicensedHero")ApplyImportedPalette();heroAnimator=importedHero.GetComponentInChildren<Animator>();animationParams.Clear();
+            if(heroAnimator!=null && loadedHeroKey!="LicensedHero")BuildHeroCostume(heroAnimator);
             heroRestPosition=importedHero.transform.localPosition;
             heroRestRotation=importedHero.transform.localRotation;
             if(heroAnimator!=null&&heroAnimator.runtimeAnimatorController!=null)foreach(var a in heroAnimator.parameters)animationParams[a.name]=a.type;

@@ -61,7 +61,7 @@ def models():
         if role.startswith("Civilian"):
             custom.update({"gender":0 if role=="Civilian1" else 1,"muscle":.3 if role=="Civilian1" else .48,"weight":.42 if role=="Civilian0" else .6,"accessories":[],"carry":"none"})
         params.write_text(json.dumps({"kind":"ara-character","version":1,"preset":preset,"params":custom}),encoding="utf-8")
-        subprocess.run(["npx","--yes","ara3d@"+VERSION,"export","--params",str(params),"--formats","fbx,zip","--detail",("low" if role=="Enemy" or role.startswith("Civilian") else "medium"),"--animations","idle,walk,run,jump,punch,punch_combo,skydive","--out",str(work)],check=True)
+        subprocess.run(["npx","--yes","ara3d@"+VERSION,"export","--params",str(params),"--formats","fbx,zip","--detail",("low" if role=="Enemy" else "medium"),"--animations","idle,walk,run,jump,punch,punch_combo,skydive","--out",str(work)],check=True)
         candidates=list(work.rglob("*.fbx"))
         if len(candidates)!=1: raise RuntimeError(f"Expected one FBX for {role}, found {len(candidates)}")
         fbx=candidates[0]

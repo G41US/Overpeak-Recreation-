@@ -12,7 +12,7 @@ namespace OverPeak.Sandbox
         private float driveSpeed,nextSonicBurst,nextPatrolWave,nextCrime,nextBoss,weatherChange,nextThunder,weatherBlend;
         private int storyChapter,crimesStopped,bossesDefeated,weatherMode;
         private float lastThreatNotice,nextSenseRefresh;
-        private GameObject emergencyFx,kryptoniteNode,bossMarker;
+        private GameObject emergencyFx,alienCrystal,bossMarker;
         private Enemy activeVillain;
         private Vector3? cityWaypoint;
         private RectTransform senseLayer;
@@ -214,8 +214,8 @@ namespace OverPeak.Sandbox
         private void StartVillain()
         {
             Vector3 p=IncidentPoint(55,120);activeVillain=MakeIncidentEnemy(p,560,true);bossMarker=IncidentMarker("Armored invader",p,Color.magenta);
-            kryptoniteNode=Shape("Alien energy crystal",PrimitiveType.Cube,p+Vector3.right*3+Vector3.up*.8f,new Vector3(.7f,1.5f,.7f),HeroGlow(new Color(.25f,1,.15f)),null,false);
-            kryptoniteNode.transform.rotation=Quaternion.Euler(20,35,30);villainAttackAt=Time.time+3;PowerMessage("INVADER DETECTED • alien energy nearby");
+            alienCrystal=Shape("Alien energy crystal",PrimitiveType.Cube,p+Vector3.right*3+Vector3.up*.8f,new Vector3(.7f,1.5f,.7f),HeroGlow(new Color(.25f,1,.15f)),null,false);
+            alienCrystal.transform.rotation=Quaternion.Euler(20,35,30);villainAttackAt=Time.time+3;PowerMessage("INVADER DETECTED • alien energy nearby");
         }
         private void TickVillain(Enemy e,float dt)
         {
@@ -261,9 +261,9 @@ namespace OverPeak.Sandbox
                 crimeEnemies.RemoveAll(e=>e.obj==null||!enemies.Contains(e));
                 if(crimeEnemies.Count==0){crimesStopped++;reputation+=30;score+=500;Destroy(crimeMarker);crimeMarker=null;nextCrime=Time.time+45;PowerMessage("Crime stopped • +30 reputation");Save();}
             }
-            if(activeVillain!=null&&(activeVillain.obj==null||!enemies.Contains(activeVillain))){activeVillain=null;bossesDefeated++;reputation+=100;score+=1500;Destroy(bossMarker);Destroy(kryptoniteNode);nextBoss=Time.time+180;PowerMessage("INVADER DEFEATED");Save();}
+            if(activeVillain!=null&&(activeVillain.obj==null||!enemies.Contains(activeVillain))){activeVillain=null;bossesDefeated++;reputation+=100;score+=1500;Destroy(bossMarker);Destroy(alienCrystal);nextBoss=Time.time+180;PowerMessage("INVADER DEFEATED");Save();}
             if(activeVillain==null&&Time.time>=nextBoss&&(manualBossChallenge||crimesStopped>=1||rescues>=2)){manualBossChallenge=false;StartVillain();nextBoss=Time.time+180;}
-            if(kryptoniteNode!=null&&Vector3.Distance(hero.position,kryptoniteNode.transform.position)<8&&!civilianMode){health-=dt*2;lastThreatNotice=Time.time+1;}
+            if(alienCrystal!=null&&Vector3.Distance(hero.position,alienCrystal.transform.position)<8&&!civilianMode){health-=dt*2;lastThreatNotice=Time.time+1;}
             int chapter=rescues>=2?1:0;if(crimesStopped>=2&&chapter>=1)chapter=2;if(bossesDefeated>=1&&chapter>=2)chapter=3;
             if(chapter>storyChapter){storyChapter=chapter;PowerMessage("CAMPAIGN CHAPTER "+(chapter+1)+" UNLOCKED");Save();}
             if(cityWaypoint.HasValue&&Vector3.Distance(hero.position,cityWaypoint.Value)<5){cityWaypoint=null;PowerMessage("Waypoint reached");}

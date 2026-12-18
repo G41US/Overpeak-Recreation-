@@ -73,18 +73,26 @@ namespace OverPeak.Sandbox
             paused=true;ResetTouch();ascend=descend=sprint=false;
             MakeMenu("PAUSED");
             MenuChoice("RESUME",132,CloseGameMenu);
-            MenuChoice("GRAPHICS: "+new[]{"LOW","MEDIUM","HIGH"}[visualQuality],56,()=>{ApplyQuality((visualQuality+1)%3);Destroy(gameMenu.gameObject);gameMenu=null;OpenPauseMenu();});
+            MenuChoice("SETTINGS",56,OpenSettingsMenu);
             MenuChoice("CHANGE HERO",-20,()=>{Destroy(gameMenu.gameObject);gameMenu=null;OpenSuitMenu();});
             MenuChoice("SAVE & RESUME",-96,()=>{Save();CloseGameMenu();});
-            MenuChoice("CHECK FOR UPDATES",-162,OpenUpdateMenu);
-            MenuChoice("DAY / NIGHT",-228,()=>ToggleTime());
+            MenuChoice("DAY / NIGHT",-162,()=>ToggleTime());
+        }
+        private void OpenSettingsMenu()
+        {
+            if(gameMenu!=null){Destroy(gameMenu.gameObject);gameMenu=null;}
+            updateMenuOpen=false;paused=true;ResetTouch();ascend=descend=sprint=false;
+            MakeMenu("SETTINGS");
+            MenuChoice("GRAPHICS: "+new[]{"LOW","MEDIUM","HIGH"}[visualQuality],132,()=>{ApplyQuality((visualQuality+1)%3);OpenSettingsMenu();});
+            MenuChoice("CHECK FOR UPDATES",56,OpenUpdateMenu);
+            MenuChoice("BACK",-20,()=>{Destroy(gameMenu.gameObject);gameMenu=null;OpenPauseMenu();});
         }
         private void OpenSuitMenu()
         {
             if(gameMenu!=null){Destroy(gameMenu.gameObject);gameMenu=null;}
             paused=true;ResetTouch();ascend=descend=sprint=false;
             MakeMenu("CHOOSE YOUR HERO");
-            var names=new[]{"SUPERMAN • CLASSIC","NIGHT GUARD","CRIMSON FORCE","EMERALD WARDEN"};
+            var names=new[]{"PEAK • CLASSIC","NIGHT GUARD","CRIMSON FORCE","EMERALD WARDEN"};
             for(int i=0;i<4;i++){int index=i;MenuChoice(names[i]+(costume==i?"  •":""),132-i*65,()=>{costume=index;ApplyCostume();Save();CloseGameMenu();});}
             MenuChoice("BACK",-144,CloseGameMenu);
         }

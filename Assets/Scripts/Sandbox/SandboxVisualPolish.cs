@@ -62,7 +62,7 @@ namespace OverPeak.Sandbox
                 Shape("Lamp pole",PrimitiveType.Cylinder,p+Vector3.up*2.6f,new Vector3(.12f,2.5f,.12f),poleMat,root,false);
                 Shape("Lamp head",PrimitiveType.Cube,p+Vector3.up*5.1f,new Vector3(.65f,.16f,.35f),stripeMat,root,false);
                 var tree=p+d.normalized*3;Shape("Street tree trunk",PrimitiveType.Cylinder,tree+Vector3.up*1.2f,new Vector3(.28f,1.2f,.28f),barkDetailMat,root,false);
-                for(int j=0;j<5;j++){float foliageAngle=j*2.39996f;var offset=new Vector3(Mathf.Cos(foliageAngle)*.55f,j*.12f,Mathf.Sin(foliageAngle)*.55f);Shape("Street tree foliage",PrimitiveType.Sphere,tree+Vector3.up*2.65f+offset,new Vector3(1.35f,1.55f,1.35f),foliageMat,root,false);}
+                TreeCanopy(tree,root,.9f+(index%5)*.07f,index);
                 var bench=tree+d.normalized*1.8f;Shape("Bench seat",PrimitiveType.Cube,bench+Vector3.up*.43f,new Vector3(1.5f,.12f,.44f),barkDetailMat,root,false);Shape("Bench back",PrimitiveType.Cube,bench+Vector3.up*.75f+side*.2f,new Vector3(1.5f,.48f,.10f),barkDetailMat,root,false);
             }
         }

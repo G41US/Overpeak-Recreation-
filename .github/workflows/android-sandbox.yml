@@ -74,6 +74,11 @@ jobs:
           buildsPath: Build
           buildName: PeakSandbox
           allowDirtyBuild: true
+          androidKeystoreName: peak.keystore
+          androidKeystoreBase64: ${{ secrets.PEAK_KEYSTORE_BASE64 }}
+          androidKeystorePass: ${{ secrets.PEAK_KEYSTORE_PASS }}
+          androidKeyaliasName: peak
+          androidKeyaliasPass: ${{ secrets.PEAK_KEYSTORE_PASS }}
       - name: Preserve Gradle diagnostics
         if: failure()
         uses: actions/upload-artifact@v4

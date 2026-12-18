@@ -127,6 +127,74 @@ namespace OverPeak.Sandbox
             cityProbe.RenderProbe();
         }
 
+        private Mesh canopyMesh;
+        private Material leafCards;
+
+        // Leaf-card canopy (crossed alpha-tested quads with sphere normals) instead of solid spheres.
+        private void TreeCanopy(Vector3 localBase,Transform root,float scale,int seed)
+        {
+            if(canopyMesh==null)canopyMesh=BuildCanopyMesh();
+            if(leafCards==null)leafCards=LeafMaterial();
+            var go=new GameObject("Street tree canopy",typeof(MeshFilter),typeof(MeshRenderer));
+            go.transform.SetParent(root,false);
+            go.transform.localPosition=localBase;go.transform.localRotation=Quaternion.Euler(0,Hash01(seed,3,9)*360,0);go.transform.localScale=Vector3.one*scale;
+            go.GetComponent<MeshFilter>().sharedMesh=canopyMesh;go.GetComponent<MeshRenderer>().sharedMaterial=leafCards;
+        }
+
+        private static Mesh BuildCanopyMesh()
+        {
+            var rnd=new System.Random(11);
+            var center=new Vector3(0,2.95f,0);
+            var verts=new System.Collections.Generic.List<Vector3>();var normals=new System.Collections.Generic.List<Vector3>();
+            var uvs=new System.Collections.Generic.List<Vector2>();var tris=new System.Collections.Generic.List<int>();
+            for(int q=0;q<14;q++)
+            {
+                var dir=new Vector3((float)rnd.NextDouble()*2-1,(float)rnd.NextDouble()*1.4f-.5f,(float)rnd.NextDouble()*2-1).normalized;
+                var c=center+Vector3.Scale(dir,new Vector3(1.05f,.85f,1.05f));
+                var rot=Quaternion.Euler((float)rnd.NextDouble()*360,(float)rnd.NextDouble()*360,(float)rnd.NextDouble()*360);
+                float size=1.6f+(float)rnd.NextDouble()*.6f;
+                var right=rot*Vector3.right*size*.5f;var up=rot*Vector3.up*size*.5f;
+                int b=verts.Count;
+                var corners=new[]{c-right-up,c+right-up,c+right+up,c-right+up};
+                var cuv=new[]{new Vector2(0,0),new Vector2(1,0),new Vector2(1,1),new Vector2(0,1)};
+                for(int k=0;k<4;k++){verts.Add(corners[k]);normals.Add((corners[k]-center+Vector3.up*.35f).normalized);uvs.Add(cuv[k]);}
+                // Both windings so the card shows from every side under a back-face-culled shader.
+                tris.AddRange(new[]{b,b+2,b+1,b,b+3,b+2,b,b+1,b+2,b,b+2,b+3});
+            }
+            var m=new Mesh{name="Leaf canopy"};
+            m.SetVertices(verts);m.SetNormals(normals);m.SetUVs(0,uvs);m.SetTriangles(tris,0);m.RecalculateBounds();
+            return m;
+        }
+
+        private Material LeafMaterial()
+        {
+            const int S=256;
+            var px=new Color32[S*S];
+            var rnd=new System.Random(7);
+            for(int k=0;k<420;k++)
+            {
+                float a=(float)rnd.NextDouble()*6.2832f,r=Mathf.Sqrt((float)rnd.NextDouble())*.40f;
+                float cx=.5f+Mathf.Cos(a)*r,cy=.5f+Mathf.Sin(a)*r*.92f;
+                float ang=(float)rnd.NextDouble()*3.1416f,L=.030f+(float)rnd.NextDouble()*.02f,W=L*.45f;
+                float shade=.55f+.45f*(float)rnd.NextDouble();
+                float cr=(.16f+.10f*(float)rnd.NextDouble())*shade,cg=(.30f+.14f*(float)rnd.NextDouble())*shade,cb=(.08f+.06f*(float)rnd.NextDouble())*shade;
+                float ca=Mathf.Cos(ang),sa=Mathf.Sin(ang);
+                int x0=Mathf.Max(0,(int)((cx-L)*S)),x1=Mathf.Min(S,(int)((cx+L)*S)+1),y0=Mathf.Max(0,(int)((cy-L)*S)),y1=Mathf.Min(S,(int)((cy+L)*S)+1);
+                for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++)
+                {
+                    float dx=(x+.5f)/S-cx,dy=(y+.5f)/S-cy,u=(dx*ca+dy*sa)/L,v=(-dx*sa+dy*ca)/W,d=u*u+v*v;
+                    if(d<=1){float e=1-.25f*d;px[y*S+x]=Px(cr*e,cg*e,cb*e,1);}
+                }
+            }
+            var tex=new Texture2D(S,S,TextureFormat.RGBA32,true);
+            tex.SetPixels32(px);tex.wrapMode=TextureWrapMode.Clamp;tex.filterMode=FilterMode.Trilinear;tex.mipMapBias=-.6f;tex.Apply(true,true);
+            var m=Mat(Color.white);m.mainTexture=tex;
+            m.SetFloat("_Mode",1);m.SetOverrideTag("RenderType","TransparentCutout");m.EnableKeyword("_ALPHATEST_ON");
+            m.SetFloat("_Cutoff",.45f);m.renderQueue=2450;
+            if(m.HasProperty("_Glossiness"))m.SetFloat("_Glossiness",.12f);
+            return m;
+        }
+
         // 0 glass offices, 1 brick apartments, 2 stone offices. One texture = 4x4 bays of 4 m x 3 m.
         private Material FacadeMaterial(int style)
         {

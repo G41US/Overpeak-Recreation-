@@ -25,19 +25,19 @@ namespace OverPeak.EditorTools
         }
         private static void PrepareLicensedHero()
         {
-            const string path="Assets/ExternalHero/Superman.fbx";
+            const string path="Assets/ExternalHero/Hero.fbx";
             if(!File.Exists(path))return;
             var importer=AssetImporter.GetAtPath(path) as ModelImporter;
-            if(importer==null)throw new Exception("External Superman FBX import missing");
+            if(importer==null)throw new Exception("External hero FBX import missing");
             importer.animationType=ModelImporterAnimationType.Human;importer.avatarSetup=ModelImporterAvatarSetup.CreateFromThisModel;importer.importAnimation=true;importer.SaveAndReimport();
-            var model=AssetDatabase.LoadAssetAtPath<GameObject>(path);if(model==null)throw new Exception("External Superman model import failed");
+            var model=AssetDatabase.LoadAssetAtPath<GameObject>(path);if(model==null)throw new Exception("External hero model import failed");
             var instance=UnityEngine.Object.Instantiate(model);
             try{
                 var animator=instance.GetComponentInChildren<Animator>();
-                if(animator==null||animator.avatar==null||!animator.avatar.isValid||!animator.avatar.isHuman||instance.GetComponentInChildren<SkinnedMeshRenderer>()==null)throw new Exception("External Superman must have a valid Unity Humanoid rig and skinned mesh");
+                if(animator==null||animator.avatar==null||!animator.avatar.isValid||!animator.avatar.isHuman||instance.GetComponentInChildren<SkinnedMeshRenderer>()==null)throw new Exception("External hero must have a valid Unity Humanoid rig and skinned mesh");
                 var controller=AssetDatabase.LoadAssetAtPath<AnimatorController>(Root+"/Hero0.controller");if(controller==null)throw new Exception("Missing retargetable Hero0 controller");
                 animator.runtimeAnimatorController=controller;animator.applyRootMotion=false;
-                PrefabUtility.SaveAsPrefabAsset(instance,Root+"/LicensedSuperman.prefab");
+                PrefabUtility.SaveAsPrefabAsset(instance,Root+"/LicensedHero.prefab");
             }finally{UnityEngine.Object.DestroyImmediate(instance);}
         }
         private static void Configure(string path,string role)

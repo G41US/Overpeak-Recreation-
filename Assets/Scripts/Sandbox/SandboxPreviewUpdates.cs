@@ -36,7 +36,7 @@ namespace OverPeak.Sandbox
             if(!string.IsNullOrEmpty(availableTag))
                 MenuChoice("DOWNLOAD APK   "+(availableBytes/1000000f).ToString("0")+" MB",-20,BeginPreviewDownload);
             MenuChoice("CHECK AGAIN",-96,()=>{if(!checkingUpdates)StartCoroutine(CheckPreviewUpdate(true));});
-            MenuChoice("BACK",-162,()=>{updateMenuOpen=false;CloseGameMenu();});
+            MenuChoice("BACK",-162,OpenSettingsMenu);
         }
         private IEnumerator CheckPreviewUpdate(bool manual)
         {

@@ -48,12 +48,14 @@ namespace OverPeak.EditorTools
                 if(shader!=null && AssetDatabase.LoadAssetAtPath<Material>(path)==null)
                     AssetDatabase.CreateAsset(new Material(shader),path);
             }
-            // Facades store smoothness in albedo alpha; keep that Standard shader variant.
-            const string facadeVariant="Assets/Resources/SandboxShaders/FacadeSmoothness.mat";
-            if(AssetDatabase.LoadAssetAtPath<Material>(facadeVariant)==null)
+            // Runtime materials use these Standard shader keywords; keep their variants in the build.
+            foreach(var keyword in new[]{"_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A","_ALPHATEST_ON"})
             {
-                var m=new Material(Shader.Find("Standard"));m.SetFloat("_SmoothnessTextureChannel",1);m.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
-                AssetDatabase.CreateAsset(m,facadeVariant);
+                string variantPath="Assets/Resources/SandboxShaders/Variant"+keyword+".mat";
+                if(AssetDatabase.LoadAssetAtPath<Material>(variantPath)!=null)continue;
+                var m=new Material(Shader.Find("Standard"));m.EnableKeyword(keyword);
+                if(keyword=="_ALPHATEST_ON"){m.SetFloat("_Mode",1);m.SetOverrideTag("RenderType","TransparentCutout");m.renderQueue=2450;}else m.SetFloat("_SmoothnessTextureChannel",1);
+                AssetDatabase.CreateAsset(m,variantPath);
             }
             // Runtime-added PostProcessLayer needs its shader resources loadable in the player.
             const string postResources="Assets/Resources/PeakPostProcessResources.asset";
@@ -108,6 +110,7 @@ namespace OverPeak.EditorTools
             PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android,false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,new[]{UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3});
+            ConfigureReleaseSigning();
             PlayerSettings.bundleVersion="0.9.0";
             PlayerSettings.Android.bundleVersionCode=14;
             PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.Android,ManagedStrippingLevel.Minimal);
@@ -118,5 +121,29 @@ namespace OverPeak.EditorTools
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{ScenePath},locationPathName="Build/Android/PeakSandbox.apk",target=BuildTarget.Android,options=BuildOptions.CompressWithLz4HC});
             if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)throw new System.Exception("Android build failed: "+report.summary.result);
         }
-    }
+    
+        // A fixed key lets in-app updates install over the previous APK. Without the secret the build falls back to Unity's debug key.
+        private static void ConfigureReleaseSigning()
+        {
+            string Arg(string name,string env)
+            {
+                var args=System.Environment.GetCommandLineArgs();
+                for(int i=0;i<args.Length-1;i++)if(args[i]=="-"+name&&!string.IsNullOrEmpty(args[i+1]))return args[i+1];
+                return System.Environment.GetEnvironmentVariable(env);
+            }
+            string file=Arg("androidKeystoreName","ANDROID_KEYSTORE_NAME"),pass=Arg("androidKeystorePass","ANDROID_KEYSTORE_PASS");
+            string alias=Arg("androidKeyaliasName","ANDROID_KEYALIAS_NAME"),aliasPass=Arg("androidKeyaliasPass","ANDROID_KEYALIAS_PASS");
+            string path=string.IsNullOrEmpty(file)?null:Path.GetFullPath(file);
+            if(path==null||!File.Exists(path)||string.IsNullOrEmpty(pass)||string.IsNullOrEmpty(alias))
+            {
+                PlayerSettings.Android.useCustomKeystore=false;
+                Debug.LogWarning("Release keystore not configured; APK uses a debug signature and cannot update earlier installs.");
+                return;
+            }
+            PlayerSettings.Android.useCustomKeystore=true;
+            PlayerSettings.Android.keystoreName=path;PlayerSettings.Android.keystorePass=pass;
+            PlayerSettings.Android.keyaliasName=alias;PlayerSettings.Android.keyaliasPass=string.IsNullOrEmpty(aliasPass)?pass:aliasPass;
+            Debug.Log("Release keystore signing enabled.");
+        }
+}
 }

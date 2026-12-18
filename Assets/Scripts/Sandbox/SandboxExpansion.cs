@@ -128,7 +128,7 @@ namespace OverPeak.Sandbox
             {
                 float px=x+(i%2==0?-5:5),pz=z+(i<2?-5:5);
                 Part("Tree trunk",PrimitiveType.Cylinder,root,new Vector3(px,1.35f,pz),new Vector3(.36f,1,.36f),barkMat);
-                Part("Tree crown",PrimitiveType.Sphere,root,new Vector3(px,3,pz),new Vector3(2.6f,2.8f,2.6f),leafMat);
+                TreeCanopy(new Vector3(px,0,pz),root,1.2f,i);
             }
         }
         private AudioClip Tone(string name,float duration,float start,float end,float noise)
