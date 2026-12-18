@@ -169,10 +169,9 @@ namespace OverPeak.Sandbox
             }
             foreach(var pair in groups)
             {
-                if(pair.Value.Count<4)continue;
                 var combined=new GameObject("Street tile",typeof(MeshFilter),typeof(MeshRenderer));combined.transform.SetParent(mapBuildRoot,false);
                 var list=new List<CombineInstance>();foreach(var rr in pair.Value)list.Add(new CombineInstance{mesh=rr.GetComponent<MeshFilter>().sharedMesh,transform=combined.transform.worldToLocalMatrix*rr.transform.localToWorldMatrix});
-                var mesh=new Mesh{indexFormat=IndexFormat.UInt32};mesh.CombineMeshes(list.ToArray(),true,true);combined.GetComponent<MeshFilter>().sharedMesh=mesh;var renderer=combined.GetComponent<MeshRenderer>();renderer.sharedMaterial=pair.Key.Item3;renderer.shadowCastingMode=ShadowCastingMode.Off;
+                var mesh=new Mesh{indexFormat=IndexFormat.UInt32};mesh.CombineMeshes(list.ToArray(),true,true);PlanarStreetUVs(mesh,combined.transform);combined.GetComponent<MeshFilter>().sharedMesh=mesh;var renderer=combined.GetComponent<MeshRenderer>();renderer.sharedMaterial=pair.Key.Item3;renderer.shadowCastingMode=ShadowCastingMode.Off;
                 foreach(var rr in pair.Value){rr.gameObject.SetActive(false);Destroy(rr.gameObject);}
             }
         }

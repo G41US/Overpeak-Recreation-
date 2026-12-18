@@ -49,12 +49,15 @@ namespace OverPeak.EditorTools
                     AssetDatabase.CreateAsset(new Material(shader),path);
             }
             // Runtime materials use these Standard shader keywords; keep their variants in the build.
-            foreach(var keyword in new[]{"_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A","_ALPHATEST_ON"})
+            foreach(var keywords in new[]{"_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A","_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A _EMISSION","_EMISSION","_ALPHATEST_ON"})
             {
-                string variantPath="Assets/Resources/SandboxShaders/Variant"+keyword+".mat";
+                string variantPath="Assets/Resources/SandboxShaders/Variant"+keywords.Replace(" ","")+".mat";
                 if(AssetDatabase.LoadAssetAtPath<Material>(variantPath)!=null)continue;
-                var m=new Material(Shader.Find("Standard"));m.EnableKeyword(keyword);
-                if(keyword=="_ALPHATEST_ON"){m.SetFloat("_Mode",1);m.SetOverrideTag("RenderType","TransparentCutout");m.renderQueue=2450;}else m.SetFloat("_SmoothnessTextureChannel",1);
+                var m=new Material(Shader.Find("Standard"));
+                foreach(var keyword in keywords.Split(' '))m.EnableKeyword(keyword);
+                if(keywords=="_ALPHATEST_ON"){m.SetFloat("_Mode",1);m.SetOverrideTag("RenderType","TransparentCutout");m.renderQueue=2450;}
+                if(keywords.Contains("_SMOOTHNESS"))m.SetFloat("_SmoothnessTextureChannel",1);
+                if(keywords.Contains("_EMISSION"))m.SetColor("_EmissionColor",Color.white);
                 AssetDatabase.CreateAsset(m,variantPath);
             }
             // Runtime-added PostProcessLayer needs its shader resources loadable in the player.
@@ -111,8 +114,8 @@ namespace OverPeak.EditorTools
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android,false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,new[]{UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3});
             ConfigureReleaseSigning();
-            PlayerSettings.bundleVersion="0.9.0";
-            PlayerSettings.Android.bundleVersionCode=14;
+            PlayerSettings.bundleVersion="0.9.1";
+            PlayerSettings.Android.bundleVersionCode=15;
             PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.Android,ManagedStrippingLevel.Minimal);
             PlayerSettings.Android.forceInternetPermission=true;
             EditorUserBuildSettings.buildAppBundle=false;

@@ -14,9 +14,9 @@ namespace OverPeak.Sandbox
         private AmbientOcclusion postAO;
         private Bloom postBloom;
         private readonly Material[] facadeMats=new Material[3];
-        private static readonly Color DaySun=new Color(1f,.86f,.68f),NightSun=new Color(.45f,.56f,.95f);
-        private static readonly Color DayHaze=new Color(.71f,.74f,.77f),NightHaze=new Color(.05f,.07f,.12f),StormHaze=new Color(.40f,.43f,.48f);
-        private const float DaySunIntensity=1.45f,NightSunIntensity=.28f,DayHazeDensity=.0028f,StormHazeDensity=.011f;
+        private static readonly Color DaySun=new Color(1f,.86f,.68f),NightSun=new Color(.55f,.65f,1f);
+        private static readonly Color DayHaze=new Color(.71f,.74f,.77f),NightHaze=new Color(.10f,.13f,.21f),StormHaze=new Color(.40f,.43f,.48f);
+        private const float DaySunIntensity=1.45f,NightSunIntensity=.55f,DayHazeDensity=.0028f,StormHazeDensity=.011f;
 
         private void SetupRealism()
         {
@@ -36,6 +36,7 @@ namespace OverPeak.Sandbox
                 skyMaterial.SetFloat("_AtmosphereThickness",.95f);skyMaterial.SetColor("_GroundColor",new Color(.40f,.38f,.35f));
             }
             QualitySettings.realtimeReflectionProbes=true;
+            Physics.queriesHitBackfaces=true;
             cityProbe=new GameObject("City reflections").AddComponent<ReflectionProbe>();
             cityProbe.mode=ReflectionProbeMode.Realtime;cityProbe.refreshMode=ReflectionProbeRefreshMode.ViaScripting;
             cityProbe.timeSlicingMode=ReflectionProbeTimeSlicingMode.IndividualFaces;
@@ -105,22 +106,57 @@ namespace OverPeak.Sandbox
             }
             if(postAO!=null)postAO.enabled.value=level==2;
             if(postBloom!=null)postBloom.fastMode.value=level<2;
+            QualitySettings.pixelLightCount=level==2?6:level==1?3:1;
             if(cityProbe!=null){cityProbe.enabled=level>0;cityProbe.resolution=level==2?256:128;nextProbeRefresh=0;}
         }
 
         private void ApplyRealismTime()
         {
             if(citySun!=null){citySun.intensity=night?NightSunIntensity:DaySunIntensity;citySun.color=night?NightSun:DaySun;}
-            RenderSettings.ambientSkyColor=night?new Color(.10f,.13f,.24f):new Color(.50f,.60f,.76f);
-            RenderSettings.ambientEquatorColor=night?new Color(.07f,.08f,.12f):new Color(.60f,.58f,.54f);
-            RenderSettings.ambientGroundColor=night?new Color(.03f,.03f,.05f):new Color(.30f,.27f,.24f);
+            // Night stays readable: moonlit blue ambient plus lit windows and street lamps.
+            RenderSettings.ambientSkyColor=night?new Color(.24f,.29f,.44f):new Color(.50f,.60f,.76f);
+            RenderSettings.ambientEquatorColor=night?new Color(.17f,.19f,.27f):new Color(.60f,.58f,.54f);
+            RenderSettings.ambientGroundColor=night?new Color(.08f,.08f,.11f):new Color(.30f,.27f,.24f);
+            foreach(var m in facadeMats)if(m!=null)m.SetColor("_EmissionColor",night?new Color(1.6f,1.25f,.85f):Color.black);
+            if(lampMat!=null)lampMat.SetColor("_EmissionColor",night?new Color(4f,3.1f,2f):new Color(.3f,.28f,.25f));
+            foreach(var l in lampLights)if(l!=null)l.enabled=night;
             RenderSettings.fogColor=night?NightHaze:DayHaze;
-            if(skyMaterial!=null){skyMaterial.SetFloat("_Exposure",night?.20f:1.3f);skyMaterial.SetColor("_SkyTint",night?new Color(.11f,.15f,.28f):new Color(.50f,.52f,.56f));}
+            if(skyMaterial!=null){skyMaterial.SetFloat("_Exposure",night?.45f:1.3f);skyMaterial.SetColor("_SkyTint",night?new Color(.11f,.15f,.28f):new Color(.50f,.52f,.56f));}
             nextProbeRefresh=0;
+        }
+
+        private readonly System.Collections.Generic.List<Vector3> lampSpots=new System.Collections.Generic.List<Vector3>();
+        private readonly Light[] lampLights=new Light[6];
+        private Material lampMat;
+        private float nextLampPlacement;
+
+        private Material LampMaterial()
+        {
+            if(lampMat!=null)return lampMat;
+            lampMat=Mat(new Color(.9f,.88f,.8f));lampMat.EnableKeyword("_EMISSION");
+            lampMat.globalIlluminationFlags=MaterialGlobalIlluminationFlags.None;lampMat.SetColor("_EmissionColor",new Color(.3f,.28f,.25f));
+            return lampMat;
+        }
+
+        // A few real lights follow the player between the nearest lamps; every lamp head still glows.
+        private void PlaceLampLights()
+        {
+            if(!night||Time.time<nextLampPlacement||hero==null||lampSpots.Count==0)return;
+            nextLampPlacement=Time.time+.5f;
+            if(lampLights[0]==null)for(int i=0;i<lampLights.Length;i++)
+            {
+                var l=new GameObject("Street lamp light").AddComponent<Light>();
+                l.type=LightType.Point;l.range=16;l.intensity=2.2f;l.color=new Color(1f,.78f,.52f);l.shadows=LightShadows.None;l.renderMode=LightRenderMode.ForcePixel;
+                lampLights[i]=l;
+            }
+            var p=hero.position;
+            lampSpots.Sort((a,b)=>(a-p).sqrMagnitude.CompareTo((b-p).sqrMagnitude));
+            for(int i=0;i<lampLights.Length;i++){lampLights[i].enabled=i<lampSpots.Count;if(i<lampSpots.Count)lampLights[i].transform.position=lampSpots[i];}
         }
 
         private void TickRealism()
         {
+            PlaceLampLights();
             if(cityProbe==null||!cityProbe.enabled||hero==null||Time.time<nextProbeRefresh)return;
             nextProbeRefresh=Time.time+3f;
             cityProbe.transform.position=hero.position+Vector3.up*25;
@@ -195,13 +231,30 @@ namespace OverPeak.Sandbox
             return m;
         }
 
+        // Street primitives are stretched cubes; tile their textures by world position (4 m) so asphalt is not smeared along the road.
+        private static void PlanarStreetUVs(Mesh mesh,Transform space)
+        {
+            var v=mesh.vertices;var uv=new Vector2[v.Length];
+            for(int i=0;i<v.Length;i++){var w=space.TransformPoint(v[i]);uv[i]=new Vector2(w.x/4,w.z/4);}
+            mesh.uv=uv;
+        }
+
         // 0 glass offices, 1 brick apartments, 2 stone offices. One texture = 4x4 bays of 4 m x 3 m.
         private Material FacadeMaterial(int style)
         {
             if(facadeMats[style]!=null)return facadeMats[style];
             const int S=512;
             var px=new Color32[S*S];
-            for(int y=0;y<S;y++)for(int x=0;x<S;x++)px[y*S+x]=FacadePixel(x,y,style);
+            var glow=new Color32[S*S];
+            for(int y=0;y<S;y++)for(int x=0;x<S;x++)
+            {
+                var c=FacadePixel(x,y,style);px[y*S+x]=c;
+                // Glass pixels (high smoothness) in about 45% of windows light up at night.
+                bool lit=c.a>=230&&Hash01(x/128,y/128,style+21)<.45f;
+                float w=.6f+.4f*Hash01(x/128,y/128,style+23);
+                glow[y*S+x]=lit?new Color32((byte)(255*w),(byte)(214*w),(byte)(160*w),255):new Color32(0,0,0,255);
+            }
+            var glowTex=new Texture2D(S,S,TextureFormat.RGBA32,true);glowTex.SetPixels32(glow);glowTex.wrapMode=TextureWrapMode.Repeat;glowTex.Apply(true,true);
             var tex=new Texture2D(S,S,TextureFormat.RGBA32,true);
             tex.SetPixels32(px);tex.wrapMode=TextureWrapMode.Repeat;tex.filterMode=FilterMode.Trilinear;tex.anisoLevel=4;tex.Apply(true,true);
             var m=Mat(Color.white);
@@ -209,6 +262,8 @@ namespace OverPeak.Sandbox
             m.SetFloat("_Metallic",style==0?.45f:style==2?.08f:0f);
             // Alpha carries smoothness: glass reflects the sky, walls stay matte.
             m.SetFloat("_GlossMapScale",1f);m.SetFloat("_SmoothnessTextureChannel",1f);m.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+            m.SetTexture("_EmissionMap",glowTex);m.EnableKeyword("_EMISSION");m.globalIlluminationFlags=MaterialGlobalIlluminationFlags.None;
+            m.SetColor("_EmissionColor",night?new Color(1.6f,1.25f,.85f):Color.black);
             return facadeMats[style]=m;
         }
 

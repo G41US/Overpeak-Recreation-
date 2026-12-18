@@ -358,10 +358,10 @@ namespace OverPeak.Sandbox
             float desired=drivenCar!=null?6.5f:flying?Mathf.Lerp(3.65f,4.45f,flightIntensity):3.35f;
             cameraFollowDistance=Mathf.Lerp(cameraFollowDistance,desired,1-Mathf.Exp(-8*dt));
             float distance=cameraFollowDistance;
-            foreach(var hit in Physics.SphereCastAll(focus,.18f,dir,distance))
+            foreach(var hit in Physics.SphereCastAll(focus,.32f,dir,distance))
             {
                 if(hit.collider.transform.IsChildOf(hero)||hit.collider is CharacterController)continue;
-                distance=Mathf.Min(distance,Mathf.Max(.65f,hit.distance-.2f));
+                distance=Mathf.Min(distance,Mathf.Max(.65f,hit.distance-.1f));
             }
             // Track the moving hero exactly; smooth orbit distance, not the world-space location.
             cameraRig.position=focus+dir*distance;

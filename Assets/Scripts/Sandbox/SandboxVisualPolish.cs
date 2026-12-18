@@ -48,7 +48,7 @@ namespace OverPeak.Sandbox
         private void AddStreetDetails(Transform root,Vector3 a,Vector3 b,float width,int index)
         {
             if(width<5)return;
-            if(sidewalkMat==null){sidewalkMat=RealSurface("Concrete",new Color(.66f,.67f,.67f));stripeMat=Mat(new Color(.9f,.88f,.75f));poleMat=Mat(new Color(.22f,.25f,.27f));foliageMat=Mat(new Color(.22f,.44f,.21f));barkDetailMat=Mat(new Color(.36f,.25f,.15f));}
+            if(sidewalkMat==null){sidewalkMat=RealSurface("Concrete",new Color(.46f,.46f,.45f));stripeMat=Mat(new Color(.9f,.88f,.75f));poleMat=Mat(new Color(.22f,.25f,.27f));foliageMat=Mat(new Color(.22f,.44f,.21f));barkDetailMat=Mat(new Color(.36f,.25f,.15f));}
             var d=b-a;float len=d.magnitude;if(len<2)return;if(width>=6&&len>=14)driveSegments.Add((a,b,width));var side=Vector3.Cross(Vector3.up,d.normalized);
             foreach(int sign in new[]{-1,1})
             {
@@ -60,7 +60,7 @@ namespace OverPeak.Sandbox
             {
                 var p=(a+b)/2+side*(width*.5f+.65f);
                 Shape("Lamp pole",PrimitiveType.Cylinder,p+Vector3.up*2.6f,new Vector3(.12f,2.5f,.12f),poleMat,root,false);
-                Shape("Lamp head",PrimitiveType.Cube,p+Vector3.up*5.1f,new Vector3(.65f,.16f,.35f),stripeMat,root,false);
+                Shape("Lamp head",PrimitiveType.Cube,p+Vector3.up*5.1f,new Vector3(.65f,.16f,.35f),LampMaterial(),root,false);lampSpots.Add(root.TransformPoint(p+Vector3.up*4.8f));
                 var tree=p+d.normalized*3;Shape("Street tree trunk",PrimitiveType.Cylinder,tree+Vector3.up*1.2f,new Vector3(.28f,1.2f,.28f),barkDetailMat,root,false);
                 TreeCanopy(tree,root,.9f+(index%5)*.07f,index);
                 var bench=tree+d.normalized*1.8f;Shape("Bench seat",PrimitiveType.Cube,bench+Vector3.up*.43f,new Vector3(1.5f,.12f,.44f),barkDetailMat,root,false);Shape("Bench back",PrimitiveType.Cube,bench+Vector3.up*.75f+side*.2f,new Vector3(1.5f,.48f,.10f),barkDetailMat,root,false);
