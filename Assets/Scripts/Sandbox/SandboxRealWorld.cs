@@ -236,7 +236,7 @@ namespace OverPeak.Sandbox
                     string n=m.name.ToLowerInvariant();
                     if(n.Contains("skin")||n.Contains("hair")||n.Contains("eye")||n.Contains("teeth")||n.Contains("body"))continue;
                     if(!(n.Contains("shirt")||n.Contains("trouser")||n.Contains("outfit")||n.Contains("cloth")||n.Contains("jacket")||n.Contains("pants")||n.Contains("suit")||n.Contains("tank_top")||n.Contains("cargo")||n.Contains("uniform")||n.Contains("armor")||n.Contains("fatigue")||n.Contains("vest")))continue;
-                    var block=new MaterialPropertyBlock();r.GetPropertyBlock(block,i);var tint=n.Contains("pants")||n.Contains("trouser")?Color.Lerp(palette,Color.black,.35f):palette; if(m.HasProperty("_BaseColor"))block.SetColor("_BaseColor",tint);if(m.HasProperty("_Color"))block.SetColor("_Color",tint);r.SetPropertyBlock(block,i);
+                    var block=new MaterialPropertyBlock();r.GetPropertyBlock(block,i);var tint=n.Contains("pants")||n.Contains("trouser")?Color.Lerp(palette,Color.black,.35f):palette; if(m.HasProperty("_BaseColor"))block.SetColor("_BaseColor",tint);if(m.HasProperty("_Color"))block.SetColor("_Color",tint);if(m.HasProperty("_MainTex"))ApplySuitFabric(block);r.SetPropertyBlock(block,i);
                 }
             }
         }

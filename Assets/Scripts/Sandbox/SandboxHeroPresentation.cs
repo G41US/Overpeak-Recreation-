@@ -99,7 +99,7 @@ namespace OverPeak.Sandbox
         }
         private void BuildCapedHeroEmblem(Transform parent,Vector3 position,Quaternion rotation)
         {
-            // Original shield mesh and letter artwork for the private fan-style costume.
+            // Original shield mesh with a mountain-peak mark.
             var shield=new GameObject("Caped hero shield",typeof(MeshFilter),typeof(MeshRenderer));
             shield.transform.position=position;shield.transform.rotation=rotation;shield.transform.SetParent(parent,true);
             var mesh=new Mesh{name="Hero shield"};
@@ -107,15 +107,8 @@ namespace OverPeak.Sandbox
             mesh.uv=new[]{new Vector2(0,.7f),new Vector2(.23f,1),new Vector2(.77f,1),new Vector2(1,.7f),new Vector2(.5f,0),new Vector2(.5f,.5f)};
             mesh.triangles=new[]{0,5,1,1,5,2,2,5,3,3,5,4,4,5,0};
             mesh.RecalculateNormals();mesh.RecalculateBounds();
-            var texture=new Texture2D(128,128,TextureFormat.RGBA32,false);
-            var red=new Color(.72f,.025f,.055f);var gold=new Color(1,.75f,.12f);
-            for(int y=0;y<128;y++)for(int x=0;x<128;x++)
-            {
-                float u=x/127f,v=y/127f;
-                bool letter=(v>.72f&&v<.87f&&u>.26f&&u<.76f)||(v>.49f&&v<.75f&&u>.24f&&u<.40f)||(v>.43f&&v<.58f&&u>.28f&&u<.72f)||(v>.23f&&v<.48f&&u>.60f&&u<.76f)||(v>.16f&&v<.30f&&u>.25f&&u<.73f);
-                texture.SetPixel(x,y,letter?red:gold);
-            }
-            texture.Apply();var mat=HeroArmor(Color.white,.08f,.3f);mat.mainTexture=texture;
+            var texture=HeroEmblemTexture();
+            var mat=HeroArmor(Color.white,.08f,.3f);mat.mainTexture=texture;
             shield.GetComponent<MeshFilter>().sharedMesh=mesh;shield.GetComponent<MeshRenderer>().sharedMaterial=mat;
         }
         private void UpdateHeroPresentation(float planar,bool boost)

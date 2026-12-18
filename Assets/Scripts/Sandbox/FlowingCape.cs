@@ -8,7 +8,8 @@ namespace OverPeak.Sandbox
         {
             var o=new GameObject("Dynamic fabric cape");o.transform.SetParent(importedHero.transform,false);
             capeSimulation=o.AddComponent<FlowingCape>();
-            capeSimulation.Initialize(chest,left,right,hero,width,HeroArmor(new Color(.65f,.025f,.045f),0,.28f));
+            var capeCloth=HeroArmor(new Color(.62f,.03f,.05f),0,.34f);capeCloth.mainTexture=SuitFabric();capeCloth.mainTextureScale=new Vector2(7,10);
+            capeSimulation.Initialize(chest,left,right,hero,width,capeCloth);
         }
         private void TickCape()
         {
