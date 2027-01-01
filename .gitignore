@@ -7,8 +7,22 @@
 /Unity/Build/
 /Unity/Obj/
 /Unity/UserSettings/
-/Unity/Assets/Resources/
+/Unity/Assets/Resources/Motions/
+/Unity/Assets/Resources/OriginalTextures/
+/Unity/Assets/Resources/Controls/
+/Unity/Assets/Resources/RecoveredHero.json
+/Unity/Assets/Resources/OriginalAvatarTpose.json
 /Unity/Assets/Editor/RecoveredData/
 /Unity/Assets/HeroGenerated/
 /Unity/Assets/Patrol.unity
 /Unity/ReferenceAssets/
+
+# Made by the build (see .github/workflows)
+/Unity/Build/
+/Unity/Assets/Resources/RealWorld/
+/Unity/Assets/Resources/Environment/
+/Unity/Assets/Resources/NYC/Materials/
+/Unity/Assets/Resources/Kept/
+/Unity/Assets/Scenes/
+/Unity/Assets/PreparedSources/
+/Unity/asset-export/

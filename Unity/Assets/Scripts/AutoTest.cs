@@ -1,0 +1,58 @@
+#if PEAK_AUTOTEST
+using System.Collections;
+using System.Diagnostics;
+using System.IO;
+using UnityEngine;
+
+// Compiled only into the CI test player: visits viewpoints, opens the menus, saves pictures and measures the city loader.
+public sealed class AutoTest : MonoBehaviour
+{
+    static readonly (string name,Vector3 at,float yaw,float pitch,bool fly,bool night,bool hud)[] Views=
+    {
+        ("01_times_square",new Vector3(0,40,0),25,6,true,false,true),("02_street",new Vector3(0,1,0),25,2,false,false,true),("03_empire_state",new Vector3(-250,230,-1450),150,8,true,false,false),
+        ("04_midtown_from_park",new Vector3(900,170,1900),205,6,true,false,false),("05_central_park",new Vector3(900,420,900),20,28,true,false,false),("06_village",new Vector3(-1500,30,-2700),60,14,true,false,false),
+        ("07_downtown",new Vector3(-2100,260,-6700),35,8,true,false,false),("08_brooklyn_bridge",new Vector3(-250,75,-6250),265,6,true,false,false),("09_liberty",new Vector3(-4750,70,-7350),215,2,true,false,false),
+        ("10_brooklyn_rows",new Vector3(900,55,-9700),330,18,true,false,false),("11_queens",new Vector3(11800,45,-4200),60,20,true,false,false),("12_high",new Vector3(-900,800,-4200),28,24,true,false,false),
+        ("13_night_midtown",new Vector3(-300,210,-900),60,10,true,true,false),("14_night_street",new Vector3(0,1,0),205,2,false,true,true),
+    };
+    CityGame game; PeakPlayer hero; string dir; double worst;
+    [RuntimeInitializeOnLoadMethod] static void Begin()=>new GameObject("Auto test").AddComponent<AutoTest>();
+    IEnumerator Shot(string name){yield return new WaitForEndOfFrame();ScreenCapture.CaptureScreenshot(Path.Combine(dir,name+".png"));yield return null;yield return null;}
+    static void Log(string s)=>UnityEngine.Debug.Log("PeakTest: "+s);
+    IEnumerator Start()
+    {
+        dir=System.Environment.GetEnvironmentVariable("PEAK_SHOTS")??"shots";Directory.CreateDirectory(dir);UnityEngine.Debug.developerConsoleVisible=false;
+        float began=Time.realtimeSinceStartup;while(!(game=CityGame.Instance)||!game.Ready){if(Time.realtimeSinceStartup-began>300){Log("FAILED to start");yield return Shot("00_failed");Application.Quit(1);yield break;}yield return null;}
+        Log("started in "+(Time.realtimeSinceStartup-began)+"s");hero=game.Player;Time.captureDeltaTime=1/30f;game.SetQuality(2);
+        var ui=game.GetComponentInChildren<GameHud>()??FindAnyObjectByType<GameHud>();
+        foreach(var v in Views)
+        {
+            if(game.Look.Night!=v.night)game.SetNight(v.night);
+            var clock=Stopwatch.StartNew();var at=v.at;
+            if(!v.fly){float best=1e9f;foreach(var l in game.Life.lanes){var m=(l.a+l.b)*.5f;if(m.sqrMagnitude<best&&m.y<.5f&&!Physics.CheckSphere(m+Vector3.up*1.5f,.6f)){best=m.sqrMagnitude;at=m+Vector3.up*.3f;}}}
+            game.Travel(at);hero.TestPose(v.yaw,v.pitch,v.fly,Vector2.zero,false);long load=clock.ElapsedMilliseconds;
+            for(int i=0;i<60;i++)yield return null;
+            foreach(var c in ui.GetComponentsInChildren<Canvas>())c.enabled=v.hud;
+            yield return Shot(v.name);Log(v.name+" load="+load+"ms at "+hero.transform.position+" street="+game.City.StreetName(hero.transform.position)+" cars="+game.Life.Cars+" people="+game.Life.People+" | "+game.City.Stats);
+        }
+        foreach(var c in ui.GetComponentsInChildren<Canvas>())c.enabled=true;game.SetNight(false);
+        // The hero himself, in every kind of movement.
+        foreach(var (name,stick,turbo) in new[]{("15_hover",Vector2.zero,false),("16_cruise",Vector2.up,false),("17_turbo",Vector2.up,true),("18_strafe",new Vector2(1,.4f),false)})
+        {
+            game.Travel(new Vector3(-1900,150,-5200));hero.TestPose(28,4,true,stick,turbo);for(int i=0;i<45;i++)yield return null;yield return Shot(name);hero.TestSide=true;yield return null;yield return Shot(name+"_side");hero.TestSide=false;
+        }
+        game.Travel(new Vector3(0,1,0));hero.TestPose(25,4,false,Vector2.up,false);for(int i=0;i<25;i++)yield return null;hero.TestSide=true;yield return null;yield return Shot("19_run");hero.TestSide=false;hero.TestPose(25,4,true,Vector2.zero,false);
+        ui.OpenPause();yield return Shot("30_pause");ui.OpenSettings();yield return Shot("31_settings");game.Waypoint=new Vector3(-4700,0,-7700);ui.OpenMap();yield return Shot("32_map");ui.Close();game.Waypoint=null;
+        // Full speed down Manhattan, then a sudden turn back.
+        game.Travel(new Vector3(-2300,170,-7000));int soft=0,shot=0;
+        for(int i=0;i<900;i++)
+        {
+            hero.TestPose(i<450?29:209,0,true,Vector2.up,true);if(!game.City.IsSolid(hero.transform.position))soft++;
+            var t=Stopwatch.StartNew();game.City.Tick(hero.transform.position,hero.View.transform.position,hero.View.transform.forward,hero.Velocity);if(i>5)worst=System.Math.Max(worst,t.Elapsed.TotalMilliseconds);
+            if(i%150==149){yield return Shot("20_flight_"+shot++);Log("flight "+i+" at "+hero.transform.position+" speed="+hero.Speed+" soft="+soft+" worstTick="+worst+"ms | "+game.City.Stats);}
+            yield return null;
+        }
+        Log("DONE soft="+soft+" worstTick="+worst+"ms managedMB="+System.GC.GetTotalMemory(false)/1048576);Application.Quit();
+    }
+}
+#endif

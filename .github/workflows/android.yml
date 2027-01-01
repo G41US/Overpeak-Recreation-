@@ -1,0 +1,82 @@
+name: Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['Unity/**','.github/workflows/android.yml']
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Cache people and vehicles
+        id: art
+        uses: actions/cache@v4
+        with:
+          path: |
+            Unity/Assets/Resources/RealWorld
+            Unity/Assets/Resources/Environment
+          key: peak-people-${{ hashFiles('Unity/Tools/prepare_people.py','Unity/Tools/prepare_vehicles.py','Unity/Tools/normalize_fbx.py','Unity/Tools/blender_reexport.py') }}
+      - name: Prepare people and vehicles
+        if: steps.art.outputs.cache-hit != 'true'
+        working-directory: Unity
+        run: |
+          python3 Tools/prepare_people.py
+          sudo apt-get update && sudo apt-get install -y blender python3-numpy
+          python3 Tools/normalize_fbx.py
+          python3 Tools/prepare_vehicles.py
+      - name: Cache Unity imports
+        uses: actions/cache@v4
+        with:
+          path: Unity/Library
+          key: peak-android-6000.3.20f1-${{ github.sha }}
+          restore-keys: peak-android-6000.3.20f1-
+      - name: Build APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          projectPath: Unity
+          unityVersion: 6000.3.20f1
+          targetPlatform: Android
+          buildMethod: OverPeak.EditorTools.PeakBuild.Android
+          allowDirtyBuild: true
+          androidKeystoreName: peak.keystore
+          androidKeystoreBase64: ${{ secrets.PEAK_KEYSTORE_BASE64 }}
+          androidKeystorePass: ${{ secrets.PEAK_KEYSTORE_PASS }}
+          androidKeyaliasName: peak
+          androidKeyaliasPass: ${{ secrets.PEAK_KEYSTORE_PASS }}
+      - name: The APK must exist
+        run: test -s Unity/Build/Android/PeakSandbox.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PeakSandbox-Android
+          path: Unity/Build/Android/PeakSandbox.apk
+      - name: Publish for the in-app update
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/.*bundleVersion="\([^"]*\)".*/\1/p' Unity/Assets/Editor/PeakBuild.cs | head -1)
+          tag="peak-android-v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag is already out; raise bundleVersion to publish again."; exit 0; fi
+          cp Unity/Build/Android/PeakSandbox.apk "$RUNNER_TEMP/" && cd "$RUNNER_TEMP" && sha256sum PeakSandbox.apk > PeakSandbox.apk.sha256
+          gh release create "$tag" PeakSandbox.apk PeakSandbox.apk.sha256 --target "$GITHUB_SHA" --title "Peak $version" --notes "Peak $version for Android" --prerelease --latest=false
