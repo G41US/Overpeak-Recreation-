@@ -1,14 +1,12 @@
-# OverPeak 0.72 Reconstruction — Dot handoff
-It includes both exact checkpoint packages used for the R5 browser preview and R6 editable source changes. No original APK, native library, audio, or video is bundled.
+# Peak
 
-## Start here
-1. Clone this repository, then run `python hydrate.py` (or `python3`). This verifies SHA-256 checksums, assembles the complete asset packs, and installs recovered assets, preserving any existing editable Unity source. No additional download is needed.
-2. Browser: run `python -m http.server 4173 --directory Browser/dist`, then open http://localhost:4173. Edit `Browser/index.template.html` and rerun hydrate to build.
-3. Android: open `Unity` in Unity Hub with 6000.3.20f1, then choose OverPeak → 1 Create patrol scene. Test Play Mode before choosing OverPeak → 2 Build Android APK. A Unity build or device test is still required.
-4. The exact R5 baseline is always available with `python hydrate.py --r5`. It restores a separate untouched checkpoint.
+A flying superhero over the whole of New York, for Android. Unity 6000.3.20f1, built-in render pipeline.
 
-## R6
-Retains all R5 geometry, textures, controls and animation samples. Adds continuous original yaw blend-tree thresholds (0/.7/1), synced flight phase, hover-speed hysteresis and eased transitions in the web browser; Lite mode also blends its animation frames. Native Unity uses original muscle samples through HumanPoseHandler and corresponding continuous yaw blend. This is a reconstruction, not the original game source or a finished clone.
+- `Unity/` the game. Open it in Unity and choose **OverPeak > 1 Prepare New York scene**, or let GitHub build it.
+- `.github/workflows/android.yml` builds the signed APK from `main` and publishes it for the in-app update. Raise `bundleVersion` in `Unity/Assets/Editor/PeakBuild.cs` for every release.
+- `.github/workflows/test-flight.yml` flies through the city in a real player and keeps the pictures as the `shots` artifact.
+- `NEW_YORK.md` describes the city file and how it is streamed; `Tools/nyc/` rebuilds it from open data.
 
-## Next work
-Compare physical-device gameplay to the original supplied reference: avatar retargeting, directional hover/turbo additive layers, cape simulation, launch/braking/landing transition timing, chase camera, and collision. Improve the city and traffic then verify Android on Galaxy S21. No paid tools or new assets required. The original package was user-supplied, not downloaded by this handoff. Do not add original recordings or music.
+## Recovered OverPeak 0.72 reference
+
+`AssetPacks/`, `Browser/` and `hydrate.py` hold the earlier reconstruction and are not part of the game. `python hydrate.py --r5` restores it into a separate `Checkpoint-R5` folder; do not run it without `--r5`, because files it puts into `Unity/Assets/Resources` stop the build on purpose.
