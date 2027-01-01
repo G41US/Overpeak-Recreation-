@@ -17,6 +17,19 @@ jobs:
             curl -fL --retry 3 "https://github.com/G41US/Overpeak-Recreation-/releases/download/peak-android-v$version/PeakSandbox.apk" -o "Peak-$version.apk"
           done
           printf '%s  %s\n' d4e82a695458d3ab51d2fae7ceb6e85ef9e4825a90bc6f6cdf53566a7b006da6 Peak-1.0.1.apk fa086595cbec23f4b625062e79ac3fbb3871ce0921a2b80ba59398c1df29333c Peak-1.0.4.apk | sha256sum -c -
+      - name: Install official Android SDK command-line tools
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$sdk/cmdline-tools"
+          curl -fsSL --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip -o "$RUNNER_TEMP/android-cli.zip"
+          printf '%s  %s\n' 004febf4fc1c08a429c3a8bb9811ce5b48c69652 "$RUNNER_TEMP/android-cli.zip" | sha1sum -c -
+          unzip -q "$RUNNER_TEMP/android-cli.zip" -d "$sdk/cmdline-tools"
+          mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          printf '%s\n' "$sdk/cmdline-tools/latest/bin" "$sdk/platform-tools" "$sdk/emulator" >> "$GITHUB_PATH"
+          (set +o pipefail; yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --licenses)
       - name: Prepare Android 15 emulator with ARM translation
         run: |
           set -euo pipefail
