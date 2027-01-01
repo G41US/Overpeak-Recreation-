@@ -154,8 +154,8 @@ namespace OverPeak.Sandbox
         private void KeepWithinDistrict()
         {
             Vector3 p=hero.position;
-            if(p.y<-12){Teleport(new Vector3(0,2,0));return;}
-            var clamped=new Vector3(Mathf.Clamp(p.x,-WorldExtent+4,WorldExtent-4),Mathf.Min(p.y,178),Mathf.Clamp(p.z,-WorldExtent+4,WorldExtent-4));
+            if(p.y<-12){Teleport(StreetStart());return;}
+            var clamped=new Vector3(Mathf.Clamp(p.x,-WorldExtent+4,WorldExtent-4),Mathf.Min(p.y,city!=null?CityCeiling:178),Mathf.Clamp(p.z,-WorldExtent+4,WorldExtent-4));
             if((clamped-p).sqrMagnitude>.01f){Teleport(clamped);PowerMessage("City boundary • turn back toward downtown");}
         }
         private void HeavyLanding(float speed)
@@ -296,7 +296,7 @@ namespace OverPeak.Sandbox
             if(rain==null||hero==null)return;rain.transform.position=hero.position+Vector3.up*12;
             weatherBlend=Mathf.Lerp(weatherBlend,weatherMode==0?0:weatherMode==1?.55f:1,Time.deltaTime*.6f);
             if(citySun!=null)citySun.intensity=(night?NightSunIntensity:DaySunIntensity)*(1-weatherBlend*.55f);
-            RenderSettings.fogDensity=Mathf.Lerp(DayHazeDensity,StormHazeDensity,weatherBlend);
+            RenderSettings.fogDensity=Mathf.Lerp(DayHaze01,StormHaze01,weatherBlend);
             RenderSettings.fogColor=Color.Lerp(night?NightHaze:DayHaze,StormHaze,weatherBlend);
         }
         private void BuildSenseUI()
@@ -335,7 +335,9 @@ namespace OverPeak.Sandbox
         }
         private void OpenCityMap()
         {
-            if(gameMenu!=null)CloseGameMenu();paused=true;ResetTouch();MakeMenu("CITY MAP • TAP TO SET WAYPOINT");BuildMapTexture();
+            if(gameMenu!=null)CloseGameMenu();paused=true;ResetTouch();MakeMenu("CITY MAP • TAP TO SET WAYPOINT");
+            if(city!=null){CityMapPanel(gameMenu);MenuChoice(mapZoom>1?"WHOLE CITY":"NEARBY",-162,()=>{mapZoom=mapZoom>1?1:6;OpenCityMap();});MenuChoice("BACK",-224,CloseGameMenu);return;}
+            BuildMapTexture();
             var p=Panel("Road map",Vector2.one*.5f,new Vector2(300,300),Vector2.zero,Color.white);p.SetParent(gameMenu,false);p.anchorMin=p.anchorMax=Vector2.one*.5f;p.anchoredPosition=new Vector2(0,22);p.GetComponent<Image>().sprite=mapSprite;
             MapDot(p,hero.position,Color.cyan);if(rescueVictim!=null)MapDot(p,carryingVictim?safePoint:rescuePoint,Color.yellow);if(crimeMarker!=null)MapDot(p,crimePoint,Color.red);if(activeVillain!=null&&activeVillain.obj!=null)MapDot(p,activeVillain.obj.transform.position,Color.magenta);
             if(cityWaypoint.HasValue)MapDot(p,cityWaypoint.Value,Color.green);

@@ -19,6 +19,8 @@ namespace OverPeak.Sandbox
             var target=aim*speed+Vector3.up*(vertical+(takeoffTime>0?6:0));
             float damping=target.sqrMagnitude<1?11f:3.4f;
             airVelocity=Vector3.Lerp(airVelocity,target,1-Mathf.Exp(-damping*dt));
+            // Never outrun the loader into a building that is not solid yet.
+            if(city!=null&&!city.IsSolid(hero.position+airVelocity*.3f))airVelocity*=Mathf.Exp(-9*dt);
             var flags=motor.Move(airVelocity*dt);
             if((flags&CollisionFlags.Sides)!=0){airVelocity.x=motor.velocity.x;airVelocity.z=motor.velocity.z;}
             if((flags&CollisionFlags.Below)!=0&&airVelocity.y<0)airVelocity.y=0;

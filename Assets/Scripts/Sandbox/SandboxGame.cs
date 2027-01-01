@@ -31,7 +31,7 @@ namespace OverPeak.Sandbox
         private RectTransform knob;
         private Canvas canvas;
         private static readonly Color[] Suits = {new Color(.08f,.22f,.7f), new Color(.13f,.13f,.16f), new Color(.55f,.06f,.12f), new Color(.08f,.5f,.38f)};
-        [Serializable] private class SaveData { public int version = 1, wave = 1, score, costume; public float x, y = 2, z, health = 100; }
+        [Serializable] private class SaveData { public int version = 1, wave = 1, score, costume; public string world=""; public float x, y = 2, z, health = 100; }
         private class Enemy { public GameObject obj; public CharacterController motor; public float hp = 60, hitTimer, frozenUntil; public bool boss; public Vector3 knockback; }
         private const string SaveKey = "overpeak.sandbox.v1";
         private bool startupReady, startupFailed;
@@ -60,7 +60,7 @@ namespace OverPeak.Sandbox
             Stage("Preparing city...");
             yield return null;
             yield return null;
-            var map=BuildRealMapSteps();
+            var map=Resources.Load<TextAsset>("NYC/map")!=null?BuildNewYorkSteps():BuildRealMapSteps();
             bool mapOk=true;
             while(true)
             {
@@ -72,6 +72,7 @@ namespace OverPeak.Sandbox
             }
             if(!mapOk||!hasRealMap)
             {
+                if(city!=null){city.Clear();Destroy(city.gameObject);city=null;driveSegments.Clear();}
                 if(mapBuildRoot!=null){mapBuildRoot.gameObject.SetActive(false);Destroy(mapBuildRoot.gameObject);}
                 hasRealMap=false;roadSpawns.Clear();
                 Stage("Preparing fallback city...");
@@ -171,7 +172,7 @@ namespace OverPeak.Sandbox
         }
         private void BuildHero()
         {
-            hero = new GameObject("Hero").transform; hero.position = new Vector3(0,2,0);
+            hero = new GameObject("Hero").transform; hero.position = StreetStart();
             motor = hero.gameObject.AddComponent<CharacterController>(); motor.height=2; motor.radius=.38f; motor.center=Vector3.up;
             input = hero.gameObject.AddComponent<PlayerInputReader>();
             suitMat = Mat(Suits[0]); capeMat = Mat(Color.red); var skin = Mat(new Color(.7f,.48f,.34f)); var dark = Mat(new Color(.09f,.1f,.15f));
@@ -238,7 +239,8 @@ namespace OverPeak.Sandbox
             Button("POWER",Vector2.zero,new Vector2(245,53),OpenPowersMenu,null,new Vector2(105,55));
             Button("RESCUE",Vector2.zero,new Vector2(245,116),RescueAction,null,new Vector2(105,55));
             Button("CITY",Vector2.zero,new Vector2(245,179),OpenCityMenu,null,new Vector2(105,55));
-            if(hasRealMap) Label(Panel("Map credit",new Vector2(.5f,0),new Vector2(460,28),new Vector2(0,18),new Color(0,0,0,.65f)),"© OpenStreetMap contributors — ODbL",15);
+            if(hasRealMap) Label(Panel("Map credit",new Vector2(.5f,0),new Vector2(460,28),new Vector2(0,18),new Color(0,0,0,.65f)),city!=null?"Map: NYC Open Data, © OpenStreetMap, Overture":"© OpenStreetMap contributors — ODbL",15);
+            if(city!=null)BuildStreetLabel();
         }
         private void ResetTouch(){touchMove=Vector2.zero; if(knob!=null)knob.anchoredPosition=Vector2.zero;}
         private void ToggleFlight(){if(paused||civilianMode||drivenCar!=null)return; flying=!flying;vertical=0;airVelocity=Vector3.zero;takeoffTime=flying?.35f:0;flightLabel.text=flying?"LAND":"FLY"; PlaySound(flying?launchSound:landSound);}
@@ -291,6 +293,7 @@ namespace OverPeak.Sandbox
             if(k!=null&&k.escapeKey.wasPressedThisFrame)OpenPauseMenu();
             if(Gamepad.current!=null&&paused&&Gamepad.current.startButton.wasPressedThisFrame){CloseGameMenu();return;}
             TickVisualPolish();
+            TickNewYork(Time.deltaTime);
             if(paused)return;
             if(k!=null)
             {
@@ -320,7 +323,7 @@ namespace OverPeak.Sandbox
             leftArm.localRotation=Quaternion.Euler(-swing,0,0);rightArm.localRotation=Quaternion.Euler(attackAnim>0?-90:swing,0,0);cape.localRotation=Quaternion.Euler(flying?55:axes.magnitude*18,0,0);
             for(int i=enemies.Count-1;i>=0;i--)
             {
-                var e=enemies[i];var delta=hero.position-e.obj.transform.position;var flat=Vector3.ProjectOnPlane(delta,Vector3.up);e.hitTimer-=dt;
+                var e=enemies[i];if(!e.obj.activeSelf)continue;var delta=hero.position-e.obj.transform.position;var flat=Vector3.ProjectOnPlane(delta,Vector3.up);e.hitTimer-=dt;
                 if(e.knockback.sqrMagnitude>.1f){e.motor.Move(e.knockback*dt);e.knockback=Vector3.Lerp(e.knockback,Vector3.zero,dt*5);}
                 if(Time.time<e.frozenUntil){AnimateEnemy(e.obj,false,false);continue;}
                 if(e.boss){TickVillain(e,dt);continue;}
@@ -341,7 +344,7 @@ namespace OverPeak.Sandbox
                 }
                 else if(delta.magnitude<2.2f&&e.hitTimer<=0){e.hitTimer=1.25f;if(Time.time>=nextHeroDamage){health-=flying?2:4;nextHeroDamage=Time.time+.65f;}}
             }
-            if(health<=0){health=maxHealth;nextHeroDamage=Time.time+3f;flying=false;vertical=0;flightLabel.text="FLY";Teleport(new Vector3(0,2,0));}
+            if(health<=0){health=maxHealth;nextHeroDamage=Time.time+3f;flying=false;vertical=0;flightLabel.text="FLY";Teleport(StreetStart());}
             if(enemies.Count==0&&Time.time>=nextPatrolWave){wave++;nextPatrolWave=Time.time+25;SpawnWave();Save();}
             timeSinceSave+=dt;if(timeSinceSave>30){timeSinceSave=0;Save();}
             TickHeroWorld(dt); TickLivingDistrict(dt); TickSimulation(dt); UpdateExpansion(dt,axes.magnitude,boost); AnimateHuman(axes.magnitude,boost); effects.RemoveAll(o=>o==null);RefreshHud();
@@ -355,7 +358,8 @@ namespace OverPeak.Sandbox
             var rotation=Quaternion.Euler(pitch,yaw,0);
             var focus=hero.position+Vector3.up*(flying?1.12f:1.28f);
             var dir=-(rotation*Vector3.forward);
-            float desired=drivenCar!=null?6.5f:flying?Mathf.Lerp(3.65f,4.45f,flightIntensity):3.35f;
+            float rush=flying?Mathf.Clamp01((airVelocity.magnitude-60)/100):0;
+            float desired=drivenCar!=null?6.5f:flying?Mathf.Lerp(3.65f,4.9f,flightIntensity)+3.5f*rush:3.35f;
             cameraFollowDistance=Mathf.Lerp(cameraFollowDistance,desired,1-Mathf.Exp(-8*dt));
             float distance=cameraFollowDistance;
             foreach(var hit in Physics.SphereCastAll(focus,.32f,dir,distance))
@@ -365,21 +369,22 @@ namespace OverPeak.Sandbox
             }
             // Track the moving hero exactly; smooth orbit distance, not the world-space location.
             cameraRig.position=focus+dir*distance;
+            cameraRig.GetComponent<Camera>().nearClipPlane=Mathf.Clamp(distance*.1f,.1f,.5f);
             cameraRig.rotation=Quaternion.LookRotation(focus-cameraRig.position,Vector3.up);
             ApplyCinematicFlight();
             UpdateSenseMarkers();
             var cam=cameraRig.GetComponent<Camera>();
-            cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,flying?Mathf.Lerp(57,68,flightIntensity):57,1-Mathf.Exp(-5*dt));
+            cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,flying?Mathf.Lerp(57,70,flightIntensity)+10*rush:57,1-Mathf.Exp(-5*dt));
         }
         private void RefreshHud(){if(hud==null)return;hud.text=$"HP {Mathf.CeilToInt(health)}   |   SCORE {score}   |   WAVE {wave}";notice.text=paused?"PAUSED — tap PAUSE to resume":SimulationStatus()+$" | Hostiles {enemies.Count}";}
-        private void Teleport(Vector3 p){airVelocity=Vector3.zero;motor.enabled=false;hero.position=p;motor.enabled=true;vertical=0;}
-        private void Save(){if(hero==null)return;var p=hero.position;PlayerPrefs.SetString(SaveKey,JsonUtility.ToJson(new SaveData{wave=wave,score=score,costume=costume,x=p.x,y=p.y,z=p.z,health=health}));SaveExpansion();SaveHeroWorld();SaveSimulation();PlayerPrefs.Save();}
+        private void Teleport(Vector3 p){if(city!=null&&!city.IsSolid(p))city.LoadNow(p,cameraRig.forward);airVelocity=Vector3.zero;motor.enabled=false;hero.position=p;motor.enabled=true;vertical=0;}
+        private void Save(){if(hero==null)return;var p=hero.position;PlayerPrefs.SetString(SaveKey,JsonUtility.ToJson(new SaveData{wave=wave,score=score,costume=costume,world=city!=null?"nyc":"",x=p.x,y=p.y,z=p.z,health=health}));SaveExpansion();SaveHeroWorld();SaveSimulation();PlayerPrefs.Save();}
         private void Load()
         {
             if(!PlayerPrefs.HasKey(SaveKey))return;
             try{var d=JsonUtility.FromJson<SaveData>(PlayerPrefs.GetString(SaveKey));if(d==null||d.version!=1)return;
                 wave=Mathf.Clamp(d.wave,1,10000);score=Mathf.Max(0,d.score);costume=Mathf.Clamp(d.costume,0,Suits.Length-1);health=Mathf.Clamp(d.health,1,maxHealth);ApplyCostume();
-                if(Mathf.Abs(d.x)<WorldExtent&&Mathf.Abs(d.z)<WorldExtent&&d.y>=0&&d.y<160)Teleport(new Vector3(d.x,d.y,d.z));
+                if((d.world??"")==(city!=null?"nyc":"")&&Mathf.Abs(d.x)<WorldExtent&&Mathf.Abs(d.z)<WorldExtent&&d.y>=0&&d.y<160)Teleport(new Vector3(d.x,d.y,d.z));
             }catch(Exception ex){Debug.LogWarning("Save ignored: "+ex.Message);}
         }
         private void OnApplicationPause(bool value){if(value){Save();ResetTouch();ascend=descend=sprint=false;}}

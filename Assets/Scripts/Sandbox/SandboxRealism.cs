@@ -17,11 +17,14 @@ namespace OverPeak.Sandbox
         private static readonly Color DaySun=new Color(1f,.86f,.68f),NightSun=new Color(.55f,.65f,1f);
         private static readonly Color DayHaze=new Color(.71f,.74f,.77f),NightHaze=new Color(.10f,.13f,.21f),StormHaze=new Color(.40f,.43f,.48f);
         private const float DaySunIntensity=1.45f,NightSunIntensity=.55f,DayHazeDensity=.0028f,StormHazeDensity=.011f;
+        // New York needs its skyline visible from kilometres away.
+        private float DayHaze01=>city!=null?.00021f:DayHazeDensity;
+        private float StormHaze01=>city!=null?.0011f:StormHazeDensity;
 
         private void SetupRealism()
         {
             var cam=cameraRig.GetComponent<Camera>();
-            cam.allowHDR=true;cam.farClipPlane=620;
+            cam.allowHDR=true;cam.farClipPlane=city!=null?8000:620;
             if(citySun!=null)
             {
                 citySun.transform.rotation=Quaternion.Euler(31,-38,0);
@@ -29,7 +32,7 @@ namespace OverPeak.Sandbox
                 RenderSettings.sun=citySun;
             }
             RenderSettings.ambientMode=AmbientMode.Trilight;
-            RenderSettings.fog=true;RenderSettings.fogMode=FogMode.ExponentialSquared;RenderSettings.fogDensity=DayHazeDensity;
+            RenderSettings.fog=true;RenderSettings.fogMode=FogMode.ExponentialSquared;RenderSettings.fogDensity=DayHaze01;
             if(skyMaterial!=null)
             {
                 skyMaterial.SetFloat("_SunSize",.035f);skyMaterial.SetFloat("_SunSizeConvergence",6f);
@@ -107,6 +110,7 @@ namespace OverPeak.Sandbox
             if(postAO!=null)postAO.enabled.value=level==2;
             if(postBloom!=null)postBloom.fastMode.value=level<2;
             QualitySettings.pixelLightCount=level==2?6:level==1?3:1;
+            if(city!=null)city.Quality=level;
             if(cityProbe!=null){cityProbe.enabled=level>0;cityProbe.resolution=level==2?256:128;nextProbeRefresh=0;}
         }
 
@@ -118,6 +122,7 @@ namespace OverPeak.Sandbox
             RenderSettings.ambientEquatorColor=night?new Color(.17f,.19f,.27f):new Color(.60f,.58f,.54f);
             RenderSettings.ambientGroundColor=night?new Color(.08f,.08f,.11f):new Color(.30f,.27f,.24f);
             foreach(var m in facadeMats)if(m!=null)m.SetColor("_EmissionColor",night?new Color(1.6f,1.25f,.85f):Color.black);
+            Shader.SetGlobalFloat("_CityNight",night?1:0);
             if(lampMat!=null)lampMat.SetColor("_EmissionColor",night?new Color(4f,3.1f,2f):new Color(.3f,.28f,.25f));
             foreach(var l in lampLights)if(l!=null)l.enabled=night;
             RenderSettings.fogColor=night?NightHaze:DayHaze;
@@ -141,8 +146,9 @@ namespace OverPeak.Sandbox
         // A few real lights follow the player between the nearest lamps; every lamp head still glows.
         private void PlaceLampLights()
         {
-            if(!night||Time.time<nextLampPlacement||hero==null||lampSpots.Count==0)return;
+            if(!night||Time.time<nextLampPlacement||hero==null)return;
             nextLampPlacement=Time.time+.5f;
+            if(city!=null){lampSpots.Clear();foreach(var s in city.LampSpots)if((s-hero.position).sqrMagnitude<60*60)lampSpots.Add(s);}
             if(lampLights[0]==null)for(int i=0;i<lampLights.Length;i++)
             {
                 var l=new GameObject("Street lamp light").AddComponent<Light>();

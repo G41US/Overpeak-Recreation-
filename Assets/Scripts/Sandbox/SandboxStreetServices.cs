@@ -22,7 +22,7 @@ namespace OverPeak.Sandbox
         }
         private void InitStreetServices()
         {
-            if(driveSegments.Count==0)return;
+            if(driveSegments.Count==0||city!=null)return; // New York brings its own street furniture
             var p=Resources.LoadAll<GameObject>("Environment/Props");
             if(p.Length==0)return;
             for(int i=0;i<Mathf.Min(48,driveSegments.Count);i++)

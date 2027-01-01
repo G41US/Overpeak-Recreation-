@@ -102,6 +102,7 @@ namespace OverPeak.EditorTools
             PrepareProject();
             GeneratedHumanoidSetup.Prepare();
             EnvironmentAssetSetup.Prepare();
+            CitySetup.Prepare();
             CreateScene();
             PlayerSettings.companyName="G41US";
             PlayerSettings.productName="Peak Sandbox";
@@ -114,8 +115,8 @@ namespace OverPeak.EditorTools
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android,false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,new[]{UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3});
             ConfigureReleaseSigning();
-            PlayerSettings.bundleVersion="0.9.1";
-            PlayerSettings.Android.bundleVersionCode=15;
+            PlayerSettings.bundleVersion="1.0.0";
+            PlayerSettings.Android.bundleVersionCode=16;
             PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.Android,ManagedStrippingLevel.Minimal);
             PlayerSettings.Android.forceInternetPermission=true;
             EditorUserBuildSettings.buildAppBundle=false;
@@ -125,6 +126,23 @@ namespace OverPeak.EditorTools
             if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)throw new System.Exception("Android build failed: "+report.summary.result);
         }
     
+        // CI only: a desktop player that flies through the city and saves pictures (see SandboxAutoTest).
+        public static void BuildTestPlayer()
+        {
+            PrepareProject();
+            GeneratedHumanoidSetup.Prepare();
+            EnvironmentAssetSetup.Prepare();
+            CitySetup.Prepare();
+            CreateScene();
+            PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Standalone,ScriptingImplementation.Mono2x);
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64,false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64,new[]{UnityEngine.Rendering.GraphicsDeviceType.OpenGLCore});
+            PlayerSettings.fullScreenMode=FullScreenMode.Windowed;PlayerSettings.runInBackground=true;
+            RelocateSourceAssets();
+            var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{ScenePath},locationPathName="Build/Test/PeakTest",target=BuildTarget.StandaloneLinux64,options=BuildOptions.Development,extraScriptingDefines=new[]{"PEAK_AUTOTEST"}});
+            if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)throw new System.Exception("Test build failed: "+report.summary.result);
+        }
+
         // A fixed key lets in-app updates install over the previous APK. Without the secret the build falls back to Unity's debug key.
         private static void ConfigureReleaseSigning()
         {

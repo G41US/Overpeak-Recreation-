@@ -68,7 +68,7 @@ namespace OverPeak.Sandbox
         private void PlaceCitizen(Citizen c)
         {
             var s=driveSegments[c.segment];var d=(s.b-s.a).normalized;var lateral=Vector3.Cross(Vector3.up,d);
-            var p=Vector3.Lerp(s.a,s.b,c.t)+lateral*(s.width*.5f+.7f)*c.side+Vector3.up*.1f;
+            var p=Vector3.Lerp(s.a,s.b,c.t)+lateral*(s.width*.5f+.7f)*c.side+Vector3.up*.12f;
             c.root.position=p;c.root.rotation=Quaternion.LookRotation(d*c.sign);c.last=p;
         }
         private void TickLivingDistrict(float dt)
@@ -79,7 +79,13 @@ namespace OverPeak.Sandbox
             {
                 if(c.root==null)continue;
                 float dist=Vector3.Distance(c.root.position,hero.position);
-                if(dist>130)
+                if(city!=null&&(dist>130||c.segment<0))
+                {
+                    c.segment=hero.position.y<100?FindStreet(20,95,true):-1;
+                    if(c.segment<0){c.root.gameObject.SetActive(false);continue;}
+                    c.t=UnityEngine.Random.value;PlaceCitizen(c);dist=Vector3.Distance(c.root.position,hero.position);
+                }
+                else if(dist>130)
                 {
                     if(driveSegments.Count>0)for(int i=0;i<8;i++){int id=UnityEngine.Random.Range(0,driveSegments.Count);var candidate=driveSegments[id];float range=Vector3.Distance((candidate.a+candidate.b)*.5f,hero.position);if(range>25&&range<90){c.segment=id;c.t=.3f;PlaceCitizen(c);break;}}
                     dist=Vector3.Distance(c.root.position,hero.position);

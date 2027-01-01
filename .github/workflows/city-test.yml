@@ -1,0 +1,73 @@
+name: New York test flight
+on:
+  workflow_dispatch:
+  push:
+    branches: [development/new-york-city, development/nyc-ci-trial]
+    paths: ['Assets/**','Packages/**','ProjectSettings/**','Tools/*.py','.github/workflows/city-test.yml']
+concurrency:
+  group: city-test-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  fly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Cache prepared characters and street art
+        id: art
+        uses: actions/cache@v4
+        with:
+          path: |
+            Assets/Resources/RealWorld
+            Assets/Resources/Environment
+          key: peak-art-${{ hashFiles('Tools/*.py') }}
+      - name: Prepare characters and street art
+        if: steps.art.outputs.cache-hit != 'true'
+        run: |
+          python3 Tools/prepare_real_assets.py all
+          sudo apt-get update && sudo apt-get install -y blender python3-numpy
+          python3 Tools/normalize_fbx.py
+          python3 Tools/prepare_environment.py
+      - name: Cache Unity imports
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: unity-linux-v1-${{ github.sha }}
+          restore-keys: unity-linux-v1-
+      - name: Build test player
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          unityVersion: 6000.0.32f1
+          targetPlatform: StandaloneLinux64
+          buildMethod: OverPeak.EditorTools.SandboxBuild.BuildTestPlayer
+          buildsPath: Build
+          buildName: PeakTest
+          allowDirtyBuild: true
+      - name: Fly through the city
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb libgl1 libgl1-mesa-dri libglx-mesa0
+          sudo chmod -R a+rwX Build && chmod +x Build/Test/PeakTest
+          mkdir -p shots
+          PEAK_SHOTS="$PWD/shots" timeout 2700 xvfb-run -a -s "-screen 0 1280x720x24" ./Build/Test/PeakTest -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -force-glcore -logFile "$PWD/shots/player.log" || echo "player exit $?"
+          grep -E "PeakTest|PeakStartup|Exception|rror" shots/player.log | head -150 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
+      - name: The flight must finish
+        run: grep -q "PeakTest. DONE" shots/player.log

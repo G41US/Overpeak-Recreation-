@@ -152,13 +152,22 @@ namespace OverPeak.Sandbox
         private Vector3 EnemySpawnPoint(Vector3 fallback,int index)
         {
             if(!hasRealMap)return fallback;
+            var centre=hero!=null?Vector3.ProjectOnPlane(hero.position,Vector3.up):Vector3.zero;
             int found=0;foreach(var p in roadSpawns)
             {
-                if(p.sqrMagnitude<49||p.sqrMagnitude>1600)continue;
+                float d=(p-centre).sqrMagnitude;if(d<49||d>1600)continue;
                 if(Physics.CheckCapsule(p+Vector3.up*.45f,p+Vector3.up*1.4f,.37f))continue;
                 if(found++==index)return p+Vector3.up*.15f;
             }
             return fallback;
+        }
+        // Times Square is the middle of the map; start on the street nearest to it.
+        private Vector3 StreetStart()
+        {
+            var from=hero!=null?Vector3.ProjectOnPlane(hero.position,Vector3.up):Vector3.zero;
+            var best=Vector3.zero;float distance=float.MaxValue;
+            if(city!=null)foreach(var p in roadSpawns){float d=(p-from).sqrMagnitude;if(d<distance&&!Physics.CheckCapsule(p+Vector3.up*.6f,p+Vector3.up*1.6f,.4f)){distance=d;best=p;}}
+            return best+Vector3.up*(city!=null?.3f:2);
         }
         private Vector3 RealMapBeacon(int index)
         {

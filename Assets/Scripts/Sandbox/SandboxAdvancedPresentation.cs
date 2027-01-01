@@ -113,7 +113,7 @@ namespace OverPeak.Sandbox
             var prefabs=Resources.LoadAll<GameObject>("Environment/Vehicles").Where(p=>p.name.StartsWith("HD")).ToArray();
             if(prefabs.Length==0)prefabs=Resources.LoadAll<GameObject>("Environment/Vehicles");
             if(prefabs.Length==0){Debug.LogWarning("No downloaded vehicle prefabs; street traffic omitted.");return;}
-            for(int i=0;i<Mathf.Min(24,driveSegments.Count);i++)
+            for(int i=0;i<Mathf.Min(city!=null?32:24,driveSegments.Count);i++)
             {
                 int index=(i*37)%driveSegments.Count;
                 var root=new GameObject("Street vehicle "+i).transform;
@@ -130,7 +130,7 @@ namespace OverPeak.Sandbox
         {
             foreach(var car in streetCars)
             {
-                if(car.obj==null||car.obj==heldVehicle||car.obj==thrownVehicle||car==drivenCar||Time.time<car.frozenUntil||Time.time<car.disabledUntil)continue;
+                if(car.obj==null||car.obj==heldVehicle||car.obj==thrownVehicle||car==drivenCar||car.segment<0||Time.time<car.frozenUntil||Time.time<car.disabledUntil)continue;
                 var s=driveSegments[car.segment];float length=Vector3.Distance(s.a,s.b);
                 float speedFactor=SignalSpeedFactor(car);
                 foreach(var ahead in streetCars){if(ahead==car||ahead.segment!=car.segment||ahead.obj==heldVehicle||ahead.obj==thrownVehicle||ahead==drivenCar)continue;float gap=(ahead.t-car.t)*Mathf.Sign(car.speed)*length;if(gap>0&&gap<9)speedFactor=Mathf.Min(speedFactor,Mathf.Clamp01((gap-4)/5));}
