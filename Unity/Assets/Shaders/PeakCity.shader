@@ -24,7 +24,7 @@ Shader "Peak/City" {
  #endif
  UNITY_DECLARE_TEX2DARRAY(_Facade);
  UNITY_DECLARE_TEX2DARRAY(_Detail);
- sampler2D _Grime; half _Bump; float _CityNight,_RowFlip;
+ sampler2D _Grime; half _Bump; float _CityNight,_RowFlip,_CityWet;
  struct Input { float2 wall; float4 dims; float4 tint : COLOR; float3 worldPos; float3 face; };
  void vert(inout appdata_full v, out Input o)
  {
@@ -50,7 +50,8 @@ Shader "Peak/City" {
   float2 grime=tex2D(_Grime,float2(IN.wall.x/19.0+IN.tint.a*7.3,IN.wall.y/23.0+IN.tint.a*3.1)).rg;
  #endif
   CitySurf s=CityShade(c,tex,det,grime,style,IN.wall,IN.dims,IN.tint,_CityNight);
-  o.Albedo=s.albedo; o.Specular=s.f0; o.Smoothness=s.smooth_; o.Occlusion=s.occ; o.Emission=s.emission; o.Alpha=1;
+  float wet=saturate(_CityWet)*lerp(.40,1,saturate(n.y))*(1-det.z);
+  o.Albedo=s.albedo*lerp(1,.77,wet); o.Specular=s.f0; o.Smoothness=lerp(s.smooth_,max(.60,s.smooth_),wet); o.Occlusion=s.occ; o.Emission=s.emission; o.Alpha=1;
   float2 xy=s.nrm*_Bump;
   o.Normal=normalize(float3(xy,1));
  }

@@ -70,13 +70,20 @@ namespace OverPeak.World
                     // No barrier where another deck joins at the same height, or traffic would have to drive through it.
                     bool raised=mid.y>.9f,leftWall=raised&&!net.OnRoad(mid.x-side.x*(half+.6f),mid.z-side.z*(half+.6f),mid.y,.2f,r),rightWall=raised&&!net.OnRoad(mid.x+side.x*(half+.6f),mid.z+side.z*(half+.6f),mid.y,.2f,r);
                     Vector3 Y(Vector3 v,float y){v.y=y;return v;}
-                    float wl=leftWall?BarrierHeight:0,wr=rightWall?BarrierHeight:0;
+                    bool leftBreak=false,rightBreak=false;
+                    if(o.bridgeCount<3&&raised&&mid.y>2.5f&&Mathf.Abs(yp-yq)<.45f&&(q-p).sqrMagnitude>9&&(r+i)%3==0&&(leftWall||rightWall))
+                    {
+                        leftBreak=leftWall&&(!rightWall||(r+i)%2==0);rightBreak=!leftBreak&&rightWall;o.bridgeCount++;
+                        o.sections.Add(new CityBreakableSection.Spec{kind=CityBreakableSection.Kind.BridgeGuardrail,left=leftBreak?Y(lq,yq):Y(hp,yp),right=leftBreak?Y(lp,yp):Y(hq,yq),height=BarrierHeight,thickness=.3f,tint=Rgb(0x9C978C,25)});
+                    }
+                    bool staticLeft=leftWall&&!leftBreak,staticRight=rightWall&&!rightBreak;
+                    float wl=staticLeft?BarrierHeight:0,wr=staticRight?BarrierHeight:0;
                     if(collisionOnly)
                     {
                         var c=o.solid;
                         c.Quad(Y(lp,yp),Y(lq,yq),Y(hq,yq),Y(hp,yp));
                         c.Quad(Y(lq,bq),Y(lq,yq+wl),Y(lp,yp+wl),Y(lp,bp));c.Quad(Y(hp,bp),Y(hp,yp+wr),Y(hq,yq+wr),Y(hq,bq));
-                        if(leftWall)c.Quad(Y(lp,yp),Y(lp,yp+wl),Y(lq,yq+wl),Y(lq,yq));if(rightWall)c.Quad(Y(hq,yq),Y(hq,yq+wr),Y(hp,yp+wr),Y(hp,yp));
+                        if(staticLeft)c.Quad(Y(lp,yp),Y(lp,yp+wl),Y(lq,yq+wl),Y(lq,yq));if(staticRight)c.Quad(Y(hq,yq),Y(hq,yq+wr),Y(hp,yp+wr),Y(hp,yp));
                         if(bp>.3f)c.Quad(Y(hp,bp),Y(hq,bq),Y(lq,bq),Y(lp,bp));
                         continue;
                     }
@@ -85,8 +92,8 @@ namespace OverPeak.World
                     m.Plain(Rgb(0x9C978C,25));
                     m.Face(Concrete,Y(lq,bq),Y(lq,yq+wl),Y(lp,yp+wl),Y(lp,bp));m.Face(Concrete,Y(hp,bp),Y(hp,yp+wr),Y(hq,yq+wr),Y(hq,bq));
                     if(bp>.3f||bq>.3f){m.Plain(Rgb(0x7C7870,15));Sheet(m,Concrete,Y(hp,bp),Y(hq,bq),Y(lq,bq),Y(lp,bp),CityMeshBuffer.Down,half*2,(q-p).magnitude);m.Plain(Rgb(0x9C978C,25));}
-                    if(leftWall)Barrier(m,Y(lp,yp),Y(lq,yq),rp*.3f,rq*.3f);
-                    if(rightWall)Barrier(m,Y(hq,yq),Y(hp,yp),rq*-.3f,rp*-.3f);
+                    if(staticLeft)Barrier(m,Y(lp,yp),Y(lq,yq),rp*.3f,rq*.3f);
+                    if(staticRight)Barrier(m,Y(hq,yq),Y(hp,yp),rq*-.3f,rp*-.3f);
                 }
                 Pillars(r,length,half,collisionOnly);
             }

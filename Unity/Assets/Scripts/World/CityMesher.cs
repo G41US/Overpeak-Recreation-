@@ -14,7 +14,9 @@ namespace OverPeak.World
         public struct Range { public int vertex,vertexEnd,index,indexEnd; public Bounds bounds; }
         public readonly List<Range> ranges=new List<Range>(); // skyline: one per tile
         public CityRoad[] roads;
-        public void Clear(){A.Clear();B.Clear();C.Clear();solid.Clear();lamps.Clear();ranges.Clear();roads=null;}
+        public readonly List<CityBreakableSection.Spec> sections=new List<CityBreakableSection.Spec>();
+        public int wallCount,bridgeCount;
+        public void Clear(){A.Clear();B.Clear();C.Clear();solid.Clear();lamps.Clear();ranges.Clear();roads=null;sections.Clear();wallCount=bridgeCount=0;}
     }
 
     // Turns tile data into vertex arrays. Pure computation; each worker owns one instance.
@@ -177,7 +179,15 @@ namespace OverPeak.World
             if(!Prepare(index,out var s))return;
             var b=tile.Buildings[index];int style=b.style<16?b.style:15,n=ring.Count;
             float roof=s.eave-(s.hip?0:s.parapet);
-            if(near){SolidBuilding(b,s,roof);if(!s.hip){RoofEdge(index,b,s,roof,style);Clutter(index,b,s,roof,style);}return;}
+            int breakEdge=BreakEdge(index,b,s,roof);
+            if(breakEdge>=0)
+            {
+                ChainWalls();
+                Vector2 p=ring[breakEdge],q=ring[(breakEdge+1)%n],d=(q-p).normalized;float l=(q-p).magnitude;
+                var normal=new Vector2(d.y,-d.x);float start=(l-2.4f)*.5f;Vector2 a=p+d*start,c=a+d*2.4f;
+                o.sections.Add(new CityBreakableSection.Spec{kind=CityBreakableSection.Kind.Facade,left=new Vector3(a.x,b.bottom,a.y),right=new Vector3(c.x,b.bottom,c.y),height=2.7f,thickness=.22f,tint=s.tint,wallU=walls[breakEdge].x+start,wallLength=walls[breakEdge].y,eave=s.eave,floor=s.floor,style=style,flags=WallFlags(index,b,style,p,q,d,l,normal)});
+            }
+            if(near){SolidBuilding(b,s,roof,breakEdge);if(!s.hip){RoofEdge(index,b,s,roof,style);Clutter(index,b,s,roof,style);}return;}
 
             var m=o.A;ChainWalls();
             for(int i=0;i<n;i++)
@@ -185,17 +195,19 @@ namespace OverPeak.World
                 Vector2 p=ring[i],q=ring[(i+1)%n],d=q-p;float l=d.magnitude;d/=l;
                 var normal=new Vector2(d.y,-d.x);
                 if(Hidden(index,b,p,d,l,normal))continue;
-                int flags=0;
-                if(b.bottom<.5f)
-                {
-                    if(l>4&&b.top<50&&style!=4&&style!=5&&style!=13&&(b.flags&CityBuilding.Raised)==0&&Touches(index,p+d*(l*.3f)+normal*1.2f)&&Touches(index,p+d*(l*.7f)+normal*1.2f))flags=PartyWall;
-                    else if((b.flags&CityBuilding.Shop)!=0){var front=(p+q)*.5f+normal*6;if(net.OnRoad(front.x,front.y,0,5))flags=Shopfront;}
-                }
+                int flags=WallFlags(index,b,style,p,q,d,l,normal);
                 m.Surface(s.tint,walls[i].y,s.eave,s.floor,style,flags);
                 uint na=CityMeshBuffer.Normal(normal.x,0,normal.y); // flat: the shader picks windows by the normal
                 float u=walls[i].x;
-                int k=m.Vertex(p.x,b.bottom,p.y,na,u,b.bottom);m.Vertex(p.x,s.eave,p.y,na,u,s.eave);m.Vertex(q.x,s.eave,q.y,na,u+l,s.eave);m.Vertex(q.x,b.bottom,q.y,na,u+l,b.bottom);
-                m.Tri(Walls,k,k+1,k+2);m.Tri(Walls,k,k+2,k+3);
+                if(i==breakEdge)
+                {
+                    float start=(l-2.4f)*.5f,end=start+2.4f,top=b.bottom+2.7f;
+                    Vector2 a=p+d*start,c=p+d*end;
+                    WallQuad(m,p,a,b.bottom,s.eave,na,u,u+start);
+                    WallQuad(m,c,q,b.bottom,s.eave,na,u+end,u+l);
+                    WallQuad(m,a,c,top,s.eave,na,u+start,u+end);
+                }
+                else WallQuad(m,p,q,b.bottom,s.eave,na,u,u+l);
             }
             m.Surface(s.tint,Mathf.Sqrt(s.area),b.top,s.floor,RoofStyle);
             if(s.hip)HipRoof(s,b.top);
@@ -210,6 +222,37 @@ namespace OverPeak.World
                     for(int i=0;i<t.Count;i+=3)m.Tri(Walls,k+t[i],k+t[i+2],k+t[i+1]);
                 }
             }
+        }
+
+        private int WallFlags(int index,in CityBuilding b,int style,Vector2 p,Vector2 q,Vector2 d,float l,Vector2 normal)
+        {
+            if(b.bottom>=.5f)return 0;
+            if(l>4&&b.top<50&&style!=4&&style!=5&&style!=13&&(b.flags&CityBuilding.Raised)==0&&Touches(index,p+d*(l*.3f)+normal*1.2f)&&Touches(index,p+d*(l*.7f)+normal*1.2f))return PartyWall;
+            if((b.flags&CityBuilding.Shop)!=0){var front=(p+q)*.5f+normal*6;if(net.OnRoad(front.x,front.y,0,5))return Shopfront;}
+            return 0;
+        }
+        private static void WallQuad(CityMeshBuffer m,Vector2 p,Vector2 q,float bottom,float top,uint n,float u,float end)
+        {
+            if(top<=bottom+.01f||(q-p).sqrMagnitude<.001f)return;
+            m.Quad(Walls,new Vector3(p.x,bottom,p.y),new Vector3(p.x,top,p.y),new Vector3(q.x,top,q.y),new Vector3(q.x,bottom,q.y),n,u,bottom,end,top);
+        }
+        // Stable selection for both detail and collision jobs. Only ground-floor external strips; roof and load-bearing collision remain.
+        private int BreakEdge(int index,in CityBuilding b,in Shape s,float roof)
+        {
+            if(o.wallCount>=6||index%9!=0||b.bottom>.15f||s.hip||roof-b.bottom<3.2f||(b.flags&CityBuilding.Raised)!=0)return -1;
+            int best=-1;float score=-1f;
+            for(int i=0;i<ring.Count;i++)
+            {
+                Vector2 p=ring[i],q=ring[(i+1)%ring.Count];float len=(q-p).magnitude;
+                if(len<5)continue;var d=(q-p)/len;var normal=new Vector2(d.y,-d.x);
+                if(Hidden(index,b,p,d,len,normal))continue;
+                var mid=(p+q)*.5f;
+                if(Touches(index,mid+normal*.9f)||Touches(index,mid+d+normal*.9f)||Touches(index,mid-d+normal*.9f))continue;
+                float rank=(net.OnRoad(mid.x+normal.x*5,mid.y+normal.y*5,0,5)?100:0)+len;
+                if(rank>score){score=rank;best=i;}
+            }
+            if(best>=0)o.wallCount++;
+            return best;
         }
 
         private Vector2 EdgeNormal(int i){var d=(ring[(i+1)%ring.Count]-ring[i]).normalized;return new Vector2(d.y,-d.x);}
@@ -252,12 +295,20 @@ namespace OverPeak.World
             m.Tri(Walls,k,k+1,k+2);if(!tip)m.Tri(Walls,k,k+2,k+3);
         }
 
-        private void SolidBuilding(in CityBuilding b,in Shape s,float roof)
+        private void SolidBuilding(in CityBuilding b,in Shape s,float roof,int breakEdge)
         {
             var c=o.solid;int n=ring.Count,k=c.v.n;
             foreach(var p in ring)c.v.Add(new Vector3(p.x,b.bottom,p.y));
             foreach(var p in ring)c.v.Add(new Vector3(p.x,roof,p.y));
-            for(int i=0;i<n;i++){int j=(i+1)%n;c.Tri(k+i,k+n+i,k+n+j);c.Tri(k+i,k+n+j,k+j);}
+            for(int i=0;i<n;i++)
+            {
+                int j=(i+1)%n;
+                if(i!=breakEdge){c.Tri(k+i,k+n+i,k+n+j);c.Tri(k+i,k+n+j,k+j);continue;}
+                Vector2 p=ring[i],q=ring[j],d=(q-p).normalized;float l=(q-p).magnitude;
+                Vector2 a=p+d*((l-2.4f)*.5f),r=a+d*2.4f;
+                void Quad(Vector2 x,Vector2 y,float lo,float hi){c.Quad(new Vector3(x.x,lo,x.y),new Vector3(x.x,hi,x.y),new Vector3(y.x,hi,y.y),new Vector3(y.x,lo,y.y));}
+                Quad(p,a,b.bottom,roof);Quad(r,q,b.bottom,roof);Quad(a,r,b.bottom+2.7f,roof);
+            }
             if(s.hip)
             {
                 HipCorners(s,b.top,out var e0,out var e1,out var e2,out var e3,out var r0,out var r1);int h=c.v.n;

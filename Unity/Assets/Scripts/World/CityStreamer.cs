@@ -28,8 +28,8 @@ namespace OverPeak.World
         private sealed class Tile
         {
             public Vector2Int id; public Job detailJob,nearJob; public TileView view;
-            public bool detail,near,solid,shown,failed; public int nearQuality; public float lastWanted,score;
-            public Mesh bakingMesh; public CityRoad[] roads; public Vector3[] lamps;
+            public bool detail,near,solid,shown,failed,sectionsInstalled; public int nearQuality; public float lastWanted,score;
+            public readonly List<CityBreakableSection> sections=new List<CityBreakableSection>(); public Mesh bakingMesh; public CityRoad[] roads; public Vector3[] lamps;
         }
         private sealed class TileView { public GameObject root,visual; public MeshFilter[] filters; public MeshRenderer[] renderers; public MeshCollider collider; public readonly long[] sizes=new long[Layers]; }
         private const int Buildings=0,Ground=1,FarTrees=2,RoofTrim=3,Props=4,Layers=5;
@@ -386,14 +386,15 @@ namespace OverPeak.World
             {
                 case Kind.Detail:
                     if(t.view==null)t.view=TakeView(t.id);
-                    if(step==0){Show(t,Buildings,d.A,0);return true;}
+                    if(step==0){Show(t,Buildings,d.A,0);InstallSections(t,d.sections);return true;}
                     if(step==1){Show(t,Ground,d.B,1);return true;}
                     Show(t,FarTrees,d.C,2);t.detail=true;t.detailJob=null;Reveal(t);return false;
                 case Kind.Near:
                     if(t.view==null)t.view=TakeView(t.id);
                     if(step==0)
                     {
-                        if(d.solid.t.n==0){t.solid=true;return true;}
+                        InstallSections(t,d.sections);
+                        if(d.solid.t.n==0){t.solid=true;SetSectionsNear(t,true);return true;}
                         var mesh=CityUpload.Solid(d.solid.v.a,d.solid.v.n,d.solid.t.a,d.solid.t.n,"City");
                         t.bakingMesh=mesh;lock(gate){Queue(new Job{kind=Kind.Bake,tile=t,meshId=mesh.GetInstanceID(),score=t.score-500});Monitor.Pulse(gate);}
                         bakes[mesh.GetInstanceID()]=mesh;return true;
@@ -417,7 +418,34 @@ namespace OverPeak.World
             var mesh=bakes[j.meshId];bakes.Remove(j.meshId);var t=j.tile;
             if(t.bakingMesh!=mesh||t.view==null){CityBackdrop.Dispose(mesh);return;}
             var old=t.view.collider.sharedMesh;t.view.collider.sharedMesh=mesh;if(old!=null)CityBackdrop.Dispose(old);
-            t.bakingMesh=null;t.solid=true;
+            t.bakingMesh=null;t.solid=true;SetSectionsNear(t,true);
+        }
+
+        private void InstallSections(Tile t,List<CityBreakableSection.Spec> specs)
+        {
+            // Whichever job reaches upload first installs the same deterministic sections.
+            // Do not recreate broken sections when near quality changes/detail finishes.
+            if(t.sectionsInstalled)return;t.sectionsInstalled=true;
+            foreach(var spec in specs)
+            {
+                var section=CityBreakableSection.Create(t.view.root.transform,spec,materials.city,materials.landmark);
+                section.SetVisible(t.shown);section.SetNear(t.solid);t.sections.Add(section);
+            }
+        }
+        private void SetSectionsNear(Tile t,bool near){foreach(var section in t.sections)if(section)section.SetNear(near);}
+        public CityBreakableSection FindBreakable(Vector3 point,CityBreakableSection.Kind kind,float maxDistance)
+        {
+            CityBreakableSection nearest=null;float best=maxDistance*maxDistance;
+            foreach(var t in tiles.Values)
+            {
+                if(!t.solid||!t.shown)continue;
+                foreach(var section in t.sections)
+                {
+                    if(!section||!section.CollisionEnabled||section.Type!=kind||section.Broken)continue;
+                    float d=(section.transform.position-point).sqrMagnitude;if(d<best){nearest=section;best=d;}
+                }
+            }
+            return nearest;
         }
 
         private void Show(Tile t,int layer,CityMeshBuffer b,int set)
@@ -494,13 +522,14 @@ namespace OverPeak.World
                 if(!chunks.TryGetValue(ChunkOf(t.id),out var c)||!c.ready||!c.split)return; // comes back here when the chunk is split
                 boxes=c.parts[Slot(t.id)];
             }
-            t.view.visual.SetActive(true);t.shown=true;if(boxes!=null)boxes.enabled=false;
+            t.view.visual.SetActive(true);t.shown=true;foreach(var section in t.sections)if(section)section.SetVisible(true);if(boxes!=null)boxes.enabled=false;
         }
 
         // ---- leaving -----------------------------------------------------------------------------------------------
 
         private void DropNear(Tile t)
         {
+            SetSectionsNear(t,false);
             for(int i=RoofTrim;i<=Props;i++)Empty(t,i);
             if(t.view.filters[FarTrees].sharedMesh!=null)t.view.renderers[FarTrees].enabled=true;
             var solid=t.view.collider.sharedMesh;t.view.collider.sharedMesh=null;if(solid!=null)CityBackdrop.Dispose(solid);
@@ -517,6 +546,8 @@ namespace OverPeak.World
             if(t.shown&&chunks.TryGetValue(ChunkOf(t.id),out var c)&&c.split){var boxes=c.parts[Slot(t.id)];if(boxes!=null)boxes.enabled=true;}
             if(t.view!=null)
             {
+                foreach(var section in t.sections)if(section){section.SetNear(false);section.gameObject.SetActive(false);CityBackdrop.Dispose(section.gameObject);}
+                t.sections.Clear();
                 if(t.near)DropNear(t);
                 t.bakingMesh=null;var solid=t.view.collider.sharedMesh;if(solid!=null){t.view.collider.sharedMesh=null;CityBackdrop.Dispose(solid);}
                 for(int i=0;i<Layers;i++)Empty(t,i);

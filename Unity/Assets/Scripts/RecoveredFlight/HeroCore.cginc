@@ -27,6 +27,7 @@ float3 HeroBend(float3 N, float3 p, float2 uv, float2 slope)
 // ---- skin: vertex colour r = hair roots, g = blood near the surface, b = occlusion, a = lips
 HeroSurf HeroSkinSurf(sampler2D detail, sampler2D strands, float2 uv, float4 c, float3 skin, float3 hair)
 {
+    c = saturate(c);                                                    // antialiasing reads past a triangle's edge, and a root of less than 0 blooms red
     HeroSurf o; float4 d = tex2D(detail, uv * 14.0);
     float2 p = uv - float2(0.516, 0.70);                               // hair grows away from the face, which is the middle of the head's map
     float2 flow = float2(atan2(p.x, p.y + 0.0001) * 1.9, length(p) * 0.9);
@@ -36,7 +37,7 @@ HeroSurf HeroSkinSurf(sampler2D detail, sampler2D strands, float2 uv, float4 c, 
     a *= lerp(float3(1.0, 1.0, 1.0), float3(1.06, 0.80, 0.78), c.g);   // blood
     a *= lerp(float3(1.0, 1.0, 1.0), float3(0.86, 0.52, 0.55), c.a);   // lips
     o.albedo = lerp(a, hair * (0.25 + 0.95 * s.r), o.hair);
-    o.nrm = (d.rg * 2.0 - 1.0) * 0.20 * (1.0 - o.hair);
+    o.nrm = (d.rg * 2.0 - 1.0) * 0.16 * (1.0 - o.hair);
     o.smooth_ = lerp(0.40 + 0.12 * (d.b - 0.5) + 0.14 * c.a + 0.05 * c.g, 0.25, o.hair); o.occ = c.b;
     return o;
 }
@@ -46,7 +47,7 @@ float3 HeroSkinLit(HeroSurf s, float3 N, float3 V, float3 L, float3 light, float
     float skin = 1.0 - s.hair, nl = dot(N, L), open = saturate(light.g / max(raw.g, 0.0001)), nv = HeroFresnel(N, V);
     float3 wrap = float3(0.22, 0.09, 0.06) * skin + 0.06;
     float3 d = saturate((nl + wrap) / (1.0 + wrap)), reach = float3(lerp(open, sqrt(open), skin), open, open), ao = float3(lerp(s.occ, sqrt(s.occ), skin * 0.5), s.occ, s.occ);
-    float3 c = s.albedo * (raw * reach * d * lerp(float3(1.0, 1.0, 1.0), ao, 0.5) + ambient * ao);
+    float3 c = s.albedo * (raw * reach * d * saturate(ao * 1.5) + ambient * ao);
     c += light * (0.030 + 0.02 * s.hair) * HeroSpec(N, V, L, s.smooth_) * s.occ;
     c += (env * (0.022 + 0.10 * nv) * 0.8 + ambient * s.albedo * nv * 0.5) * s.occ * s.occ;
     return c;
@@ -56,7 +57,7 @@ float3 HeroSkinLit(HeroSurf s, float3 N, float3 V, float3 L, float3 light, float
 HeroSurf HeroEyeSurf(sampler2D eye, float2 uv, float4 c)
 {
     HeroSurf o; float3 t = tex2D(eye, uv).rgb; float red = saturate((t.r - t.b) * 2.0);
-    o.albedo = lerp(t * float3(0.72, 0.74, 0.76), t * 1.25, red * step(t.r, 0.5)); o.nrm = float2(0.0, 0.0); o.smooth_ = 0.90; o.occ = c.b; o.hair = 0.0;
+    o.albedo = lerp(t * float3(0.72, 0.74, 0.76), t * 1.25, red * step(t.r, 0.5)); o.nrm = float2(0.0, 0.0); o.smooth_ = 0.90; o.occ = saturate(c.b); o.hair = 0.0;
     return o;
 }
 float3 HeroEyeLit(HeroSurf s, float3 N, float3 V, float3 L, float3 light, float3 ambient, float3 env)
@@ -97,7 +98,7 @@ HeroSurf HeroSuitSurf(sampler2D suit, sampler2D map, sampler2D weave, float2 uv,
     float knit = m.a * HeroNear(uv * 832.0);
     o.albedo = t.rgb * (1.0 + (w.b - 0.5) * 0.5 * knit) * lerp(0.65, 1.12, m.b);
     o.nrm = m.rg * 2.0 - 1.0 + (w.rg * 2.0 - 1.0) * 0.45 * knit;
-    o.smooth_ = lerp(0.26, 0.56, t.a) * lerp(0.6, 1.0, m.b); o.occ = c.b * lerp(0.45, 1.0, m.b); o.hair = knit;
+    o.smooth_ = lerp(0.26, 0.56, t.a) * lerp(0.6, 1.0, m.b); o.occ = saturate(c.b) * lerp(0.45, 1.0, m.b); o.hair = knit;
     return o;
 }
 float3 HeroSuitLit(HeroSurf s, float3 N, float3 V, float3 L, float3 light, float3 ambient, float3 env, float night)

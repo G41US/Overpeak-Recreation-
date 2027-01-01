@@ -5,17 +5,15 @@ using UnityEngine;
 // and both are kept behind capsules fitted to the skinned body.
 public sealed class HeroCape
 {
-    const int W=21,H=24,N=W*H,Pinned=2,Window=4;
-    const float Top=.05f,Hem=1.47f,SheetGap=.024f,MeshGap=.015f,Reach=.55f;
+    const int W=21,H=24,N=W*H,Pinned=2,Window=4,Parts=4,Part=(W-1)/Parts,Busy=7;
+    const float Top=.05f,Hem=1.47f,SheetGap=.024f,MeshGap=.015f,Reach=1.3f,Spacing=.06f,Yoke=.35f;
     struct Link{public int a,b;public float rest,k;}
-    struct Cap{public int ba,bb;public Vector3 pa,pb,a0,b0,a1,b1,a,e,f;public float ra,dr,ee,ff,ed;public Vector3 lo,hi;}
+    struct Probe{public int a,b,c;public float u,v,w,k,gap;}
+    struct Cap{public int ba,bb;public Vector3 pa,pb,a0,b0,a1,b1,a,e,f,exit;public int arm;public float ra,dr,ee,ff,ed;public Vector3 lo,hi;}
 
     // Body capsules in bind space: bone,x,y,z,radius twice, then 1 when mirrored to the right side.
+    // The later ones win where two disagree, so cloth squeezed by his head or arms still ends up outside the torso.
     static readonly float[] Body={
-        3,0f,1.495f,.047f,.075f,0,0f,1.242f,-.001f,.163f,0, // spine
-        3,-.115f,1.441f,-.072f,.152f,1,-.098f,1.364f,.004f,.139f,1, // lat
-        3,-.07f,1.524f,-.112f,.09f,7,-.099f,1.522f,-.094f,.095f,1, // trap
-        1,-.083f,1.345f,-.081f,.116f,0,-.016f,1.014f,.057f,.122f,1, // hipside
         4,0f,1.607f,-.026f,.1f,5,0f,1.61f,-.015f,.102f,0, // neck
         5,0f,1.756f,-.028f,.108f,5,0f,1.796f,-.046f,.12f,0, // head
         5,0f,1.735f,-.174f,.088f,5,0f,1.71f,.061f,.05f,0, // skull
@@ -25,6 +23,10 @@ public sealed class HeroCape
         10,-.407f,1.011f,.006f,.038f,10,-.453f,.878f,.034f,.036f,1, // hand
         15,-.399f,.869f,-.039f,.032f,20,-.447f,.834f,.077f,.037f,1, // fingers
         10,-.409f,.933f,.069f,.044f,12,-.436f,.919f,.092f,.055f,1, // thumb
+        3,0f,1.495f,.047f,.075f,0,0f,1.242f,-.001f,.163f,0, // spine
+        3,-.115f,1.441f,-.072f,.152f,1,-.098f,1.364f,.004f,.139f,1, // lat
+        3,-.07f,1.524f,-.112f,.09f,7,-.099f,1.522f,-.094f,.095f,1, // trap
+        1,-.083f,1.345f,-.081f,.116f,0,-.016f,1.014f,.057f,.122f,1, // hipside
         0,-.109f,.966f,-.166f,.052f,55,-.016f,.958f,-.071f,.128f,1, // butt
         0,-.048f,1.102f,-.035f,.117f,55,-.106f,.817f,-.034f,.124f,1, // buttlow
         55,-.066f,.967f,.002f,.124f,55,-.148f,.621f,-.039f,.088f,1, // thigh
@@ -33,16 +35,16 @@ public sealed class HeroCape
         57,-.194f,.045f,-.13f,.064f,58,-.261f,.031f,.034f,.068f,1, // foot
     };
 
-    readonly Vector3[] rest,mesh,normals,skinned,faces;
+    readonly Vector3[] rest,mesh,normals,skinned,faces,raw;
     readonly int[] weld,tri,first;readonly BoneWeight[] weights;readonly Matrix4x4[] bind,skin=new Matrix4x4[65];
     readonly bool[] used=new bool[65];
-    readonly Cap[] caps;readonly Link[] links;readonly uint[] near=new uint[H];
+    readonly Cap[] caps;readonly Link[] links;readonly ulong[] near=new ulong[H*Parts];
     readonly Vector3[] x=new Vector3[N],last=new Vector3[N],v=new Vector3[N],carry=new Vector3[N],nrm=new Vector3[N],shape=new Vector3[N];
     readonly Vector3[] pin0=new Vector3[W*Pinned],pin1=new Vector3[W*Pinned];
     readonly int[] pinTri=new int[W*Pinned*3];readonly float[] pinBary=new float[W*Pinned*3],hang=new float[N];
-    readonly int[] cell;readonly float[] wu,wv,follow,gap,lift;
+    readonly int[] cell,under,yoke;readonly float[] share,ruffle;readonly float[] wu,wv,follow,gap,snug,lift;readonly ulong[] hug;readonly ulong head;readonly Probe[] probes;
     readonly float[] rowSin=new float[H*2],rowCos=new float[H*2],colSin=new float[W*2],colCos=new float[W*2];
-    Vector3 lastVelocity,air,back,up,behind,hinge;float time,phase,heading;bool live;
+    Vector3 lastVelocity,air,back,up,behind,hinge,leftExit,rightExit;float time,phase,heading;bool live;
 
     public Vector3[] Positions=>mesh;
     public Vector3[] Normals=>normals;
@@ -50,7 +52,7 @@ public sealed class HeroCape
     public HeroCape(Vector3[] rest,int[] triangles,BoneWeight[] weights,Matrix4x4[] bind)
     {
         int count=rest.Length;this.rest=rest;this.weights=weights;this.bind=bind;
-        mesh=new Vector3[count];normals=new Vector3[count];skinned=new Vector3[count];faces=new Vector3[count];
+        mesh=new Vector3[count];normals=new Vector3[count];skinned=new Vector3[count];faces=new Vector3[count];raw=new Vector3[count];
         weld=new int[count];tri=new int[triangles.Length];first=new int[count];
         var seen=new System.Collections.Generic.Dictionary<Vector3Int,int>();
         for(int i=0;i<count;i++)
@@ -95,7 +97,7 @@ public sealed class HeroCape
             }
         }
         var list=new System.Collections.Generic.List<Link>();
-        void Tie(int a,int b,float k)=>list.Add(new Link{a=a,b=b,rest=(shape[a]-shape[b]).magnitude,k=k});
+        void Tie(int a,int b,float k)=>list.Add(new Link{a=a,b=b,rest=(shape[a]-shape[b]).sqrMagnitude,k=k});
         for(int j=Pinned;j<H;j++)for(int i=0;i<W;i++)
         {
             int n=j*W+i;Tie(n-W,n,1);hang[n]=hang[n-W]+(shape[n]-shape[n-W]).magnitude;
@@ -107,14 +109,14 @@ public sealed class HeroCape
         }
         links=list.ToArray();
 
-        cell=new int[count];wu=new float[count*4];wv=new float[count*4];follow=new float[count];gap=new float[count];lift=new float[count];
+        cell=new int[count];under=new int[count];wu=new float[count*4];wv=new float[count*4];follow=new float[count];gap=new float[count];snug=new float[count];hug=new ulong[count];lift=new float[count];
         for(int i=0;i<count;i++)
         {
             follow[i]=first[i]==0?0:Smooth(s[i]/Row(1));if(follow[i]<=0)continue;
             float r=s[i]<Row(1)?s[i]/Row(1):1+(s[i]-Row(1))*(H-2)/(Hem-Row(1));int j=Mathf.Clamp((int)r,0,H-2);
             float l=Mathf.LerpUnclamped(left[j],left[j+1],r-j),c=(rest[i].x-l)/(Mathf.LerpUnclamped(right[j],right[j+1],r-j)-l)*(W-1);
             int col=Mathf.Clamp((int)c,0,W-2);
-            cell[i]=Spline(r-j,j,H,wv,i*4)*W+Spline(c-col,col,W,wu,i*4);
+            under[i]=j*Parts+col/Part;cell[i]=Spline(r-j,j,H,wv,i*4)*W+Spline(c-col,col,W,wu,i*4);
             lift[i]=Vector3.Dot(rest[i]-Blend(shape,i),Vector3.Cross(shape[j*W+col+1]-shape[j*W+col],shape[j*W+col+W]-shape[j*W+col]).normalized);
         }
 
@@ -125,25 +127,53 @@ public sealed class HeroCape
             int Bone(float b)=>side==0?(int)b:b>=55?(int)b+5:b>=7?(int)b+24:(int)b;
             float m=side==0?1:-1;
             caps[made++]=new Cap{ba=Bone(Body[i]),pa=new Vector3(Body[i+1]*m,Body[i+2],Body[i+3]),ra=Body[i+4],
-                bb=Bone(Body[i+5]),pb=new Vector3(Body[i+6]*m,Body[i+7],Body[i+8]),dr=Body[i+9]-Body[i+4]};
+                bb=Bone(Body[i+5]),pb=new Vector3(Body[i+6]*m,Body[i+7],Body[i+8]),dr=Body[i+9]-Body[i+4],arm=Body[i]>=8&&Body[i]<=30?(side==0?1:-1):0};
         }
-        foreach(var c in caps)used[c.ba]=used[c.bb]=true;
+        for(int c=0;c<caps.Length;c++){used[caps[c].ba]=used[caps[c].bb]=true;if(caps[c].bb==5)head|=1ul<<c;}
         used[3]=true;
         for(int i=0;i<count;i++)
         {
             var w=weights[i];if(w.weight0>0)used[w.boneIndex0]=true;if(w.weight1>0)used[w.boneIndex1]=true;
             if(w.weight2>0)used[w.boneIndex2]=true;if(w.weight3>0)used[w.boneIndex3]=true;
         }
-        // Cloth that the artist laid tight on the shoulders may stay as tight as it is.
+        // Cloth that the artist laid tight on a shoulder may stay as tight on that one capsule as it is at rest.
         for(int i=0;i<count;i++)
         {
-            gap[i]=MeshGap;
+            gap[i]=snug[i]=MeshGap;
             for(int c=0;c<caps.Length;c++)
             {
-                Vector3 e=caps[c].pb-caps[c].pa,q=rest[i]-caps[c].pa;float t=Mathf.Clamp01(Vector3.Dot(q,e)/Vector3.Dot(e,e));
-                gap[i]=Mathf.Min(gap[i],(q-e*t).magnitude-caps[c].ra-caps[c].dr*t);
+                Vector3 e=caps[c].pb-caps[c].pa,q=rest[i]-caps[c].pa;float t=Mathf.Clamp01(Vector3.Dot(q,e)/(Vector3.Dot(e,e)+1e-9f));
+                t=(q-e*t).magnitude-caps[c].ra-caps[c].dr*t;
+                if(t<snug[i]){gap[i]=snug[i];snug[i]=t;hug[i]=1ul<<c;}else gap[i]=Mathf.Min(gap[i],t);
             }
         }
+        var edge=new System.Collections.Generic.List<int>();share=new float[count];ruffle=new float[count];
+        for(int t=0;t<tri.Length;t+=3)
+        {
+            int a=tri[t],b=tri[t+1],c=tri[t+2];if(first[a]==0||Mathf.Min(s[a],Mathf.Min(s[b],s[c]))>Yoke)continue;
+            edge.Add(a);edge.Add(b);edge.Add(c);share[a]+=2;share[b]+=2;share[c]+=2;
+        }
+        yoke=edge.ToArray();for(int i=0;i<count;i++)if(s[i]>Yoke)share[i]=0;
+        // Some triangles are longer than his arm is thick, so the cloth between the vertices is checked as well.
+        var points=new System.Collections.Generic.List<Probe>();var done=new System.Collections.Generic.HashSet<long>();
+        void Probe(int a,int b,int c,float u,float v)
+        {
+            float w=1-u-v;points.Add(new Probe{a=a,b=b,c=c,u=u,v=v,w=w,k=1/(u*u+v*v+w*w),gap=Mathf.Min(snug[a],Mathf.Min(snug[b],snug[c]))});
+        }
+        for(int t=0;t<tri.Length;t+=3)
+        {
+            int a=tri[t],b=tri[t+1],c=tri[t+2];if(first[a]==0||s[a]<0||s[b]<0||s[c]<0)continue;
+            for(int e=0;e<3;e++)
+            {
+                if(done.Add((long)Math.Min(a,b)*count+Math.Max(a,b)))
+                {
+                    int n=(int)((rest[a]-rest[b]).magnitude/Spacing);for(int i=1;i<=n;i++)Probe(a,b,a,0,i/(n+1f));
+                }
+                int q=a;a=b;b=c;c=q;
+            }
+            if(Vector3.Cross(rest[b]-rest[a],rest[c]-rest[a]).magnitude>Spacing*Spacing)Probe(a,b,c,1/3f,1/3f);
+        }
+        probes=points.ToArray();
     }
     static float Row(int j)=>j<1?0:Top+(Hem-Top)*(j-1)/(H-2f);
     static float Smooth(float t){t=Mathf.Clamp01(t);return t*t*(3-2*t);}
@@ -187,7 +217,7 @@ public sealed class HeroCape
         Pose(bones);
         // The sheet and the last body pose turn with his heading, so a sudden about-face never sweeps him through the cloth.
         // The heading is eased, or the twist of every running stride would throw the cape about.
-        float gap=Mathf.Repeat(Heading()-heading+Mathf.PI,Mathf.PI*2)-Mathf.PI,slack=Mathf.Clamp(gap*Mathf.Exp(-dt*6),-.45f,.45f);
+        float gap=Mathf.Repeat(Heading()-heading+Mathf.PI,Mathf.PI*2)-Mathf.PI,slack=Mathf.Clamp(gap*Mathf.Exp(-dt*9),-.3f,.3f);
         float turn=gap-slack,cos=Mathf.Cos(turn),sin=Mathf.Sin(turn);heading=Mathf.Repeat(heading+turn,Mathf.PI*2);
         Vector3 Turned(Vector3 p)=>new Vector3(p.x*cos+p.z*sin,p.y,p.z*cos-p.x*sin);
         for(int i=0;i<N;i++)
@@ -197,7 +227,8 @@ public sealed class HeroCape
         }
         for(int i=0;i<pin0.Length;i++)pin0[i]=Turned(pin0[i]);
         for(int c=0;c<caps.Length;c++){caps[c].a0=Turned(caps[c].a0);caps[c].b0=Turned(caps[c].b0);}
-        var push=Limit(velocity-lastVelocity,12*Mathf.Min(dt,.03f));lastVelocity=velocity;
+        var push=Limit(velocity-lastVelocity,12*Mathf.Min(dt,.03f));lastVelocity=velocity;push.y=Mathf.Min(push.y,0);
+        push-=up*Mathf.Min(0,Vector3.Dot(push,up)); // a sudden stop may not throw it over his head
         for(int i=Pinned*W;i<N;i++)v[i]-=push;
 
         float speed=velocity.magnitude,flow=17*(1-Mathf.Exp(-speed/24));
@@ -205,12 +236,12 @@ public sealed class HeroCape
         var wind=speed>.01f?velocity*(-flow/speed):Vector3.zero;
         // Air from below lifts it behind an upright body; air from behind may not blow it over his head.
         float upright=Mathf.Clamp01(up.y),fall=Mathf.Max(0,wind.y)*upright;wind.y-=fall*.6f;
-        wind-=up*(Mathf.Max(0,Vector3.Dot(wind,up))*(1-upright)*.9f);
+        wind-=up*(Mathf.Max(0,Vector3.Dot(wind,up))*(1-upright)*1.5f);
         wind+=back*((.9f+.5f*Mathf.Sin(time*.9f)+.3f*Mathf.Sin(time*2.3f+1))*upright*upright+flow*.05f+fall*.7f)
             +new Vector3(.3f*Mathf.Sin(time*.7f+2),0,.3f*Mathf.Cos(time*.53f));
         // His wake dies slowly: after a sudden stop it still carries the cape out behind him instead of dropping it in a heap.
-        air+=(wind-air)*(1-Mathf.Exp(-dt*(Vector3.Dot(wind-air,air)<0?4:14)));
-        int steps=Mathf.Clamp(Mathf.CeilToInt(dt*170),1,8);float h=Mathf.Min(dt,.08f)/steps;
+        air+=(wind-air)*(1-Mathf.Exp(-dt*(Vector3.Dot(wind-air,air)<0?3:14)));
+        int steps=Mathf.Clamp(Mathf.CeilToInt(dt*119),1,8);float h=Mathf.Min(dt,.08f)/steps;
         for(int i=1;i<=steps;i++)Substep(h,i/(float)steps,air,moved/steps,floor,flow);
         Array.Copy(pin1,pin0,pin1.Length);
         for(int c=0;c<caps.Length;c++){caps[c].a0=caps[c].a1;caps[c].b0=caps[c].b1;}
@@ -241,8 +272,16 @@ public sealed class HeroCape
         // Nothing may swing over his shoulders: the limit opens downwards as he leans, so the cape can still hang behind a crouch.
         up=(skin[3].MultiplyVector(Vector3.up)+skin[0].MultiplyVector(Vector3.up)).normalized;
         back=-(skin[3].MultiplyVector(Vector3.forward)+skin[0].MultiplyVector(Vector3.forward)).normalized;
+        leftExit=ArmExit(8,-1);rightExit=ArmExit(32,1);
         float tilt=.9f+1.9f*(1-Mathf.Max(up.y,.1f));
         behind=back*Mathf.Cos(tilt)-up*Mathf.Sin(tilt);hinge=skin[3].MultiplyPoint3x4(new Vector3(0,1.53f,-.1f));
+    }
+    // Cloth leaves the body at his back, but an arm thrown backwards passes outside the cape: there it leaves towards the spine.
+    Vector3 ArmExit(int arm,int side)
+    {
+        var reach=skin[arm+2].MultiplyPoint3x4(new Vector3(side*.41f,1,0))-skin[arm].MultiplyPoint3x4(new Vector3(side*.19f,1.48f,-.07f));
+        float w=Smooth((Vector3.Dot(reach,back)*2-.35f)*2.5f);
+        return w>0?(back*(1-w)+Vector3.Cross(up,back)*(w*side)).normalized:back;
     }
     Vector3 Skinned(int i)=>follow[i]<1?skinned[i]:skin[3].MultiplyPoint3x4(rest[i]);
 
@@ -250,6 +289,8 @@ public sealed class HeroCape
     {
         for(int i=0;i<pin0.Length;i++)x[i]=Vector3.LerpUnclamped(pin0[i],pin1[i],at);
         Ready(at);
+        // A raised arm can swallow the seam where the cape leaves the shoulders; the sheet then starts from beside the arm.
+        for(int i=W;i<W*Pinned;i++)Clear(ref x[i],~head,0,ref last[i]);
         for(int j=0;j<H;j++)
         {
             float a=j*.42f-phase,b=j*.23f-phase*.61f;
@@ -260,7 +301,7 @@ public sealed class HeroCape
             float a=i*.38f+time*.6f,b=-i*.62f+time*.4f;
             colSin[i]=Mathf.Sin(a);colCos[i]=Mathf.Cos(a);colSin[i+W]=Mathf.Sin(b);colCos[i+W]=Mathf.Cos(b);
         }
-        float still=2.4f+flow*.14f,ripple=.5f+flow*.6f,damp=Mathf.Exp(-h*.8f),push=.6f+.11f*flow,drag=.5f+flow*.05f,weight=9.81f*(1-flow*.02f);
+        float still=2.8f+flow*.2f,ripple=.5f+flow*.6f,damp=Mathf.Exp(-h*.8f),push=.6f+.11f*flow,drag=.5f+flow*.05f,weight=11.5f*(1-flow*.02f);
         for(int j=Pinned;j<H;j++)for(int i=0;i<W;i++)
         {
             int n=j*W+i;
@@ -277,21 +318,27 @@ public sealed class HeroCape
             {
                 ref Link l=ref links[i];ref Vector3 a=ref x[l.a];ref Vector3 b=ref x[l.b];
                 float dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,len=dx*dx+dy*dy+dz*dz,k=l.k;
-                if(k<0){if(len>=l.rest*l.rest)continue;k=len<l.rest*l.rest*.36f?.5f:-k;}
-                len=Mathf.Sqrt(len)+1e-9f;k*=(len-l.rest)/len;
-                if(l.a<Pinned*W){b.x-=dx*k;b.y-=dy*k;b.z-=dz*k;continue;}
-                k*=.5f;dx*=k;dy*=k;dz*=k;a.x+=dx;a.y+=dy;a.z+=dz;b.x-=dx;b.y-=dy;b.z-=dz;
+                if(k<0){if(len>=l.rest)continue;k=len<l.rest*.36f?.5f:-k;}
+                k*=.5f-l.rest/(len+l.rest);dx*=k;dy*=k;dz*=k; // first order of (length-rest)/length/2, without the root
+                if(l.a<Pinned*W){b.x-=dx*2;b.y-=dy*2;b.z-=dz*2;continue;}
+                a.x+=dx;a.y+=dy;a.z+=dz;b.x-=dx;b.y-=dy;b.z-=dz;
             }
             for(int n=Pinned*W;n<N;n++)
             {
                 Vector3 r=x[n]-x[W+n%W];float l=r.sqrMagnitude,m=hang[n];
                 if(l>m*m)x[n]-=r*(1-m/Mathf.Sqrt(l));
-                l=Vector3.Dot(x[n]-hinge,behind);if(l<0){x[n]-=behind*l;l=Vector3.Dot(x[n]-last[n],behind);if(l>0)last[n]+=behind*l;}
+                r=x[n]-hinge;l=Vector3.Dot(r,behind);
+                if(l<0)
+                {
+                    // Swing it down about his shoulders at its own length; a plain projection would crumple it.
+                    Vector3 flat=r-behind*l;x[n]=hinge+flat*Mathf.Min(1.5f,Mathf.Sqrt(r.sqrMagnitude/(flat.sqrMagnitude+1e-6f)));l=Vector3.Dot(x[n]-last[n],behind);if(l>0)last[n]+=behind*l;
+                }
             }
+            if(pass==0)continue;
             Near();
             for(int j=Pinned;j<H;j++)for(int i=0,n=j*W;i<W;i++,n++)
             {
-                if(near[j]!=0)Clear(ref x[n],near[j],SheetGap,ref last[n]);
+                ulong m=near[j*Parts+Math.Min(i/Part,Parts-1)];if(m!=0)Clear(ref x[n],m,SheetGap,ref last[n]);
                 if(x[n].y<floor+.016f)
                 {
                     x[n].y=floor+.016f;last[n].y=Mathf.Min(last[n].y,x[n].y);last[n].y=x[n].y;
@@ -307,23 +354,25 @@ public sealed class HeroCape
         for(int c=0;c<caps.Length;c++)
         {
             ref Cap k=ref caps[c];k.a=Vector3.LerpUnclamped(k.a0,k.a1,at);Vector3 b=Vector3.LerpUnclamped(k.b0,k.b1,at);
-            k.e=b-k.a;k.ee=1/(k.e.sqrMagnitude+1e-9f);k.ed=Vector3.Dot(k.e,back);k.f=k.e-back*k.ed;k.ff=1/(k.f.sqrMagnitude+1e-5f);
-            float r=Mathf.Max(k.ra,k.ra+k.dr)+.06f;var far=back*-Reach;
+            k.e=b-k.a;k.ee=1/(k.e.sqrMagnitude+1e-9f);
+            k.exit=k.arm==0?back:k.arm>0?leftExit:rightExit;
+            k.ed=Vector3.Dot(k.e,k.exit);k.f=k.e-k.exit*k.ed;k.ff=1/(k.f.sqrMagnitude+1e-5f);
+            float r=Mathf.Max(k.ra,k.ra+k.dr)+.06f;var far=k.exit*-Reach;
             k.lo=Vector3.Min(Vector3.Min(k.a,b),Vector3.Min(k.a+far,b+far))-new Vector3(r,r,r);
             k.hi=Vector3.Max(Vector3.Max(k.a,b),Vector3.Max(k.a+far,b+far))+new Vector3(r,r,r);
         }
     }
     void Near()
     {
-        for(int j=0;j<H;j++)
+        for(int j=0;j<near.Length;j++)
         {
-            Vector3 lo=x[j*W],hi=lo;
-            for(int i=1;i<W;i++){ref Vector3 p=ref x[j*W+i];if(p.x<lo.x)lo.x=p.x;if(p.y<lo.y)lo.y=p.y;if(p.z<lo.z)lo.z=p.z;if(p.x>hi.x)hi.x=p.x;if(p.y>hi.y)hi.y=p.y;if(p.z>hi.z)hi.z=p.z;}
-            uint m=0;
+            int o=j/Parts*W+j%Parts*Part;Vector3 lo=x[o],hi=lo;
+            for(int i=1;i<=Part;i++){ref Vector3 p=ref x[o+i];if(p.x<lo.x)lo.x=p.x;if(p.y<lo.y)lo.y=p.y;if(p.z<lo.z)lo.z=p.z;if(p.x>hi.x)hi.x=p.x;if(p.y>hi.y)hi.y=p.y;if(p.z>hi.z)hi.z=p.z;}
+            ulong m=0;
             for(int c=0;c<caps.Length;c++)
             {
                 ref Cap k=ref caps[c];
-                if(lo.x<k.hi.x&&hi.x>k.lo.x&&lo.y<k.hi.y&&hi.y>k.lo.y&&lo.z<k.hi.z&&hi.z>k.lo.z)m|=1u<<c;
+                if(lo.x<k.hi.x&&hi.x>k.lo.x&&lo.y<k.hi.y&&hi.y>k.lo.y&&lo.z<k.hi.z&&hi.z>k.lo.z)m|=1ul<<c;
             }
             near[j]=m;
         }
@@ -331,29 +380,30 @@ public sealed class HeroCape
 
     // Pushes a point out of the capsules. Each capsule is solid all the way to his front, so cloth that ends up inside
     // or on the wrong side always comes out at his back, or round the side when that is much nearer.
-    void Clear(ref Vector3 p,uint mask,float margin,ref Vector3 before)
+    void Clear(ref Vector3 p,ulong mask,float margin,ref Vector3 before,bool behind=true)
     {
-        for(int c=0;mask!=0;c++,mask>>=1)
+        for(int c=0;c<caps.Length&&mask!=0;c++,mask>>=1)
         {
+            while((mask&15)==0){mask>>=4;c+=4;}
             if((mask&1)==0)continue;
-            ref Cap k=ref caps[c];
+            ref Cap k=ref caps[c];bool plain=!behind||(head>>c&1)!=0;
             float qx=p.x-k.a.x,qy=p.y-k.a.y,qz=p.z-k.a.z,t=(qx*k.e.x+qy*k.e.y+qz*k.e.z)*k.ee;t=t<0?0:t>1?1:t;
             float nx=qx-k.e.x*t,ny=qy-k.e.y*t,nz=qz-k.e.z*t,r=k.ra+k.dr*t+margin,out1;
-            if(nx*back.x+ny*back.y+nz*back.z>=0)
+            if(plain||nx*k.exit.x+ny*k.exit.y+nz*k.exit.z>=0)
             {
                 float l=nx*nx+ny*ny+nz*nz;if(l>=r*r)continue;
                 l=Mathf.Sqrt(l)+1e-9f;nx/=l;ny/=l;nz/=l;out1=r-l;
             }
             else
             {
-                float depth=qx*back.x+qy*back.y+qz*back.z;
-                float sx=qx-back.x*depth,sy=qy-back.y*depth,sz=qz-back.z*depth;
+                float depth=qx*k.exit.x+qy*k.exit.y+qz*k.exit.z;
+                float sx=qx-k.exit.x*depth,sy=qy-k.exit.y*depth,sz=qz-k.exit.z*depth;
                 t=(sx*k.f.x+sy*k.f.y+sz*k.f.z)*k.ff;t=t<0?0:t>1?1:t;depth-=t*k.ed;
                 nx=sx-k.f.x*t;ny=sy-k.f.y*t;nz=sz-k.f.z*t;r=k.ra+k.dr*t+margin;
                 float l=nx*nx+ny*ny+nz*nz;if(l>=r*r||depth<-Reach)continue;
                 float through=Mathf.Sqrt(r*r-l)-depth;l=Mathf.Sqrt(l)+1e-9f;
                 if(through<=0)continue;
-                if(r-l<through*.3f){nx/=l;ny/=l;nz/=l;out1=r-l;}else{nx=back.x;ny=back.y;nz=back.z;out1=through;}
+                if(r-l<Mathf.Min(through,r*.35f)){nx/=l;ny/=l;nz/=l;out1=r-l;}else{nx=k.exit.x;ny=k.exit.y;nz=k.exit.z;out1=through;}
             }
             p.x+=nx*out1;p.y+=ny*out1;p.z+=nz*out1;
             // No bounce, and a little grip along the suit.
@@ -363,21 +413,66 @@ public sealed class HeroCape
         }
     }
 
+    void Snug(ref Vector3 p,ulong mask,int i,ref Vector3 spare)
+    {
+        bool free=follow[i]>=1; // the collar belongs on the front of his shoulders too
+        if(free&&snug[i]>=MeshGap){Clear(ref p,mask,MeshGap,ref spare);return;}
+        var was=p;if(!free)mask&=~head;
+        Clear(ref p,mask&~hug[i],gap[i],ref spare,free);Clear(ref p,mask&hug[i],snug[i],ref spare,free);
+        if(!free)p=was+Limit(p-was,.035f);
+    }
+
+    // Points that a raised arm pushed far apart are eased towards their neighbours, or the shoulders would bristle.
+    bool Iron()
+    {
+        bool any=false;
+        for(int i=0;i<mesh.Length;i++)if(share[i]>0){ruffle[i]=.6f*Mathf.Clamp01(((mesh[i]-raw[i]).sqrMagnitude-.0002f)*1500);any|=ruffle[i]>0;}
+        for(int pass=0;any&&pass<4;pass++)
+        {
+            Array.Clear(faces,0,faces.Length);
+            for(int t=0;t<yoke.Length;t+=3)
+            {
+                int a=yoke[t],b=yoke[t+1],c=yoke[t+2];Vector3 pa=mesh[a],pb=mesh[b],pc=mesh[c];
+                faces[a]+=pb+pc;faces[b]+=pa+pc;faces[c]+=pa+pb;
+            }
+            for(int i=0;i<mesh.Length;i++)if(share[i]>0&&ruffle[i]>0)mesh[i]=Vector3.LerpUnclamped(mesh[i],faces[i]*(1/share[i]),ruffle[i]);
+        }
+        return any;
+    }
+    void Between(int rows,ref Vector3 spare)
+    {
+        for(int i=0;i<probes.Length;i++)
+        {
+            ref Probe q=ref probes[i];int ra=under[q.a],rb=under[q.b],rc=under[q.c];if(ra>=rows*Parts)continue;
+            ulong mask=near[ra]|near[ra+Parts]|near[rb]|near[rb+Parts]|near[rc]|near[rc+Parts];if(mask==0)continue;
+            ref Vector3 a=ref mesh[q.a];ref Vector3 b=ref mesh[q.b];ref Vector3 c=ref mesh[q.c];
+            var p=new Vector3(a.x*q.w+b.x*q.v+c.x*q.u,a.y*q.w+b.y*q.v+c.y*q.u,a.z*q.w+b.z*q.v+c.z*q.u);var was=p;
+            Clear(ref p,mask,q.gap,ref spare);if(p.x==was.x&&p.y==was.y&&p.z==was.z)continue;
+            p=(p-was)*q.k;a+=p*q.w;b+=p*q.v;if(q.u>0)c+=p*q.u;
+        }
+    }
+
     void Output(float floor)
     {
-        Near();var spare=Vector3.zero;
+        Near();var spare=Vector3.zero;ulong top=0;for(int j=0;j<2*Parts;j++)top|=near[j];
         for(int i=0;i<mesh.Length;i++)
         {
-            if(weld[i]!=i){mesh[i]=mesh[weld[i]];continue;}
+            if(weld[i]!=i)continue;
             float f=follow[i];
-            if(f<=0){mesh[i]=skinned[i];if(first[i]!=0)Clear(ref mesh[i],near[0]|near[1],gap[i],ref spare);continue;}
+            if(f<=0){mesh[i]=raw[i]=skinned[i];if(first[i]!=0)Snug(ref mesh[i],top,i,ref spare);continue;}
             var p=Blend(x,i);int n=cell[i]+W+1;
             if(lift[i]!=0){var face=Vector3.Cross(x[n+1]-x[n],x[n+W]-x[n]);p+=face*(lift[i]/Mathf.Sqrt(face.sqrMagnitude+1e-12f));}
             if(f<1)p=Vector3.LerpUnclamped(skinned[i],p,f);
-            int row=cell[i]/W;Clear(ref p,near[row]|near[row+1]|near[row+2]|near[row+3],gap[i],ref spare);
-            if(p.y<floor+.008f)p.y=floor+.008f;
+            raw[i]=p;int row=under[i];Snug(ref p,near[row]|near[row+Parts],i,ref spare);
             mesh[i]=p;
         }
+        Between(H,ref spare);
+        if(Iron())
+        {
+            for(int i=0;i<mesh.Length;i++)if(follow[i]>=1&&weld[i]==i&&under[i]<Busy*Parts)Snug(ref mesh[i],near[under[i]]|near[under[i]+Parts],i,ref spare);
+            Between(Busy,ref spare);
+        }
+        for(int i=0;i<mesh.Length;i++){if(weld[i]!=i)mesh[i]=mesh[weld[i]];else if(mesh[i].y<floor+.008f)mesh[i].y=floor+.008f;}
         Array.Clear(faces,0,faces.Length);
         for(int t=0;t<tri.Length;t+=3)
         {

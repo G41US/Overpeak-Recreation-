@@ -2,8 +2,8 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, development/new-york, dot/new-york-recovered-hero, development/hero-polish]
-    paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','Tools/verify_recovered_apk.py','.github/workflows/android.yml']
+    branches: [main, development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2, dot/overpeak-gameplay-1.0.3, development/hero-polish]
+    paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','Tools/restore_recovered_pedestrians.py','AssetPacks/Pedestrians/**','AssetPacks/PedestrianMotions/**','AssetPacks/RecoveredTraffic.json.gz','Tools/verify_recovered_apk.py','.github/workflows/android.yml']
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
@@ -23,7 +23,9 @@ jobs:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - name: Restore recovered hero and animations
-        run: python3 Tools/restore_recovered_hero.py
+        run: |
+          python3 Tools/restore_recovered_hero.py
+          python3 Tools/restore_recovered_pedestrians.py
       - name: Cache people and vehicles
         id: art
         uses: actions/cache/restore@v4
@@ -85,7 +87,8 @@ jobs:
           name: Peak-APK
           path: Unity/Build/Android/PeakSandbox.apk
       - name: Publish for the in-app update
-        if: github.ref == 'refs/heads/main'
+        # Only when someone presses Run workflow on main; a push builds and checks the APK but does not release it.
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

@@ -2,8 +2,8 @@ name: Test flight
 on:
   workflow_dispatch:
   push:
-    branches: [development/new-york, dot/new-york-recovered-hero, development/hero-polish]
-    paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','.github/workflows/test-flight.yml']
+    branches: [development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2, dot/overpeak-gameplay-1.0.3, development/hero-polish]
+    paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','Tools/restore_recovered_pedestrians.py','AssetPacks/Pedestrians/**','AssetPacks/PedestrianMotions/**','AssetPacks/RecoveredTraffic.json.gz','.github/workflows/test-flight.yml']
 concurrency:
   group: test-flight-${{ github.ref }}
   cancel-in-progress: true
@@ -13,6 +13,10 @@ jobs:
   fly:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [city, hero]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,7 +27,9 @@ jobs:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - name: Restore recovered hero and animations
-        run: python3 Tools/restore_recovered_hero.py
+        run: |
+          python3 Tools/restore_recovered_hero.py
+          python3 Tools/restore_recovered_pedestrians.py
       - name: Cache people and vehicles
         id: art
         uses: actions/cache/restore@v4
@@ -73,18 +79,29 @@ jobs:
           sudo apt-get update && sudo apt-get install -y xvfb libgl1 libgl1-mesa-dri libglx-mesa0
           sudo chmod -R a+rwX Unity/Build && sudo chmod +x Unity/Build/Test/PeakTest
           mkdir -p shots
-          PEAK_SHOTS="$PWD/shots" timeout 3000 xvfb-run -a -s "-screen 0 1280x720x24" ./Unity/Build/Test/PeakTest -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -force-glcore -logFile "$PWD/shots/player.log" || echo "player exit $?"
+          PEAK_PART=${{ matrix.part }} PEAK_SHOTS="$PWD/shots" timeout 3000 xvfb-run -a -s "-screen 0 1280x720x24" ./Unity/Build/Test/PeakTest -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -force-glcore -logFile "$PWD/shots/player.log" || echo "player exit $?"
           grep -E "PeakTest|PeakStartup|Exception|rror" shots/player.log | head -150 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: shots
+          name: shots-${{ matrix.part }}
           path: shots
       - name: The flight must finish
         run: |
-          grep -q "PeakHero: RECOVERED READY bones=65 tracks=15" shots/player.log
+          if [ "${{ matrix.part }}" = hero ]; then grep -q "PeakTest: DONE hero" shots/player.log; exit; fi
+          grep -q "PeakHero: RECOVERED READY bones=65 tracks=53" shots/player.log
           grep -q "PeakTest: recovered touch controls OK" shots/player.log
           grep -q "PeakTest: recovered 15_hover state=hover clip=1907" shots/player.log
           grep -q "PeakTest: recovered 16_cruise state=flight clip=1891" shots/player.log
           grep -q "PeakTest: recovered 17_turbo state=turbo clip=1875" shots/player.log
+          grep -q "PeakTest: recovered actors OK" shots/player.log
+          grep -q "PeakTest: directional flight and effects OK" shots/player.log
+          grep -q "PeakTest: interactive lift, prop break and rescue/pursuit/debris mission tests OK" shots/player.log
+          grep -q "PeakTest: mobile quality policy OK" shots/player.log
+          grep -q "PeakTest: wardrobe preview and progression OK" shots/player.log
+          grep -q "PeakTest: recovered transport routes OK" shots/player.log
+          grep -q "PeakTest: facade bridge vehicle and bounded recovered debris OK" shots/player.log
+          grep -q "PeakTest: police and emergency responder routing OK" shots/player.log
+          grep -q "PeakTest: combo charge laser and three-phase boss OK" shots/player.log
+          grep -q "PeakTest: weather and bounded rain effects OK" shots/player.log
           grep -q "PeakTest. DONE" shots/player.log

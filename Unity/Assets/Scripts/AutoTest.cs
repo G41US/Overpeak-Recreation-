@@ -20,11 +20,42 @@ public sealed class AutoTest : MonoBehaviour
     IEnumerator Shot(string name){yield return new WaitForEndOfFrame();ScreenCapture.CaptureScreenshot(Path.Combine(dir,name+".png"));yield return null;yield return null;}
     static void Show(GameHud ui,bool on){foreach(var c in ui.GetComponentsInChildren<Canvas>())c.enabled=on;}
     static void Log(string s)=>UnityEngine.Debug.Log("PeakTest: "+s);
+    // The hero alone, filmed from every side; a second test run does this so neither takes an hour.
+    IEnumerator HeroScenes(GameHud ui,RecoveredFlightHero recovered)
+    {
+        // On the ground, in a sunny street: standing from all sides, close up, walking, running, a hard landing and a camera turn.
+        Show(ui,false);Vector3 road=hero.transform.position;{float best=1e9f;foreach(var l in game.Life.lanes){var m=(l.a+l.b)*.5f;if(m.sqrMagnitude<best&&m.y<.5f&&!Physics.CheckSphere(m+Vector3.up*1.5f,.6f)&&!Physics.Raycast(m+Vector3.up*2,-RenderSettings.sun.transform.forward,400)){best=m.sqrMagnitude;road=m;}}}
+        IEnumerator Look(string name,float angle,float range,float aim){hero.TestSide=true;hero.TestAngle=angle;hero.TestRange=range;hero.TestAim=aim;yield return Shot(name);}
+        game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,Vector2.zero,false);for(int i=0;i<60;i++)yield return null;
+        Log("standing state="+recovered.CurrentState+" gap="+recovered.SoleGap);
+        foreach(float angle in new[]{0f,60f,120f,180f,240f,300f})yield return Look("41_stand_"+angle,angle,3.4f,1);
+        yield return Look("42_face",20,1.1f,1.68f);yield return Look("42_face_side",80,1.1f,1.68f);yield return Look("42_back_of_head",165,1.3f,1.7f);yield return Look("42_chest",-25,1.7f,1.35f);
+        foreach(var (name,stick) in new[]{("43_walk",new Vector2(0,.45f)),("44_run",Vector2.up)})
+        {
+            game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,stick,false);for(int i=0;i<35;i++)yield return null;
+            for(int i=0;i<4;i++){yield return Look(name+"_"+i,i<3?100:160,3.6f,1);Log(name+" state="+recovered.CurrentState+" speed="+hero.Speed+" gap="+recovered.SoleGap);yield return null;yield return null;}
+        }
+        game.Travel(road+Vector3.up*45);hero.TestPose(25,4,false,Vector2.zero,false);int wait=0;while(!recovered.CurrentState.EndsWith("land")&&wait++<200){if(wait==40)yield return Look("45_fall",100,3.8f,1);yield return null;}
+        for(int i=0;i<9;i++){yield return Look("45_land_"+i,i%3==0?100:i%3==1?25:170,3.6f,.8f);Log("land "+i+" state="+recovered.CurrentState+" gap="+recovered.SoleGap);yield return null;yield return null;yield return null;}
+        if(wait>=200){Log("FAILED no landing");Application.Quit(1);yield break;}
+        hero.TestSide=false;game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,Vector2.zero,false);for(int i=0;i<40;i++)yield return null;
+        foreach(float turn in new[]{25f,115f,205f,295f}){hero.TestOrbit(turn,8);for(int i=0;i<12;i++)yield return null;yield return Shot("46_orbit_"+turn);}
+        Log("orbit hero="+hero.Yaw+" camera="+hero.LookYaw);if(Mathf.Abs(Mathf.DeltaAngle(hero.Yaw,25))>1){Log("FAILED the hero turned with the camera");Application.Quit(1);yield break;}
+        game.Travel(new Vector3(-1900,150,-5200));hero.TestPose(28,4,true,Vector2.zero,false);for(int i=0;i<40;i++)yield return null;hero.TestOrbit(190,2);for(int i=0;i<12;i++)yield return null;yield return Shot("47_hover_orbit");
+        foreach(var (name,stick,turbo) in new[]{("48_cruise",Vector2.up,false),("48_turbo",Vector2.up,true)}){game.Travel(new Vector3(-1900,190,-5200));hero.TestPose(28,0,true,stick,turbo);for(int i=0;i<40;i++)yield return null;yield return Look(name+"_back",150,3.6f,1);yield return Look(name+"_top",200,3.6f,1.9f);yield return Look(name+"_front",40,3.6f,1);hero.TestSide=false;}
+        hero.TestAngle=115;game.SetNight(true);game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,Vector2.zero,false);for(int i=0;i<50;i++)yield return null;yield return Look("49_night_front",25,3.2f,1);yield return Look("49_night_back",200,3.2f,1);hero.TestSide=false;game.SetNight(false);
+
+        // His other suits keep the same quality.
+        var wardrobe=hero.GetComponent<PeakWardrobe>();game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,Vector2.zero,false);for(int i=0;i<40;i++)yield return null;
+        foreach(int suit in new[]{1,3,5,8}){wardrobe.PreviewSuit(suit);yield return Look("50_suit_"+suit,suit%2==0?200:25,3.2f,1);}wardrobe.CancelPreview();
+        foreach(bool charged in new[]{false,true}){hero.TestMelee(charged);for(int i=0;i<4;i++){for(int k=0;k<5;k++)yield return null;yield return Look("51_punch_"+(charged?"charged_":"")+i,100,3.6f,1);}for(int i=0;i<30;i++)yield return null;}
+        hero.TestSide=false;
+    }
     IEnumerator Start()
     {
         dir=System.Environment.GetEnvironmentVariable("PEAK_SHOTS")??"shots";Directory.CreateDirectory(dir);UnityEngine.Debug.developerConsoleVisible=false;
         float began=Time.realtimeSinceStartup;while(!(game=CityGame.Instance)||!game.Ready){if(Time.realtimeSinceStartup-began>300){Log("FAILED to start");yield return Shot("00_failed");Application.Quit(1);yield break;}yield return null;}
-        Log("started in "+(Time.realtimeSinceStartup-began)+"s");hero=game.Player;var recovered=hero.GetComponent<RecoveredFlightHero>();if(!recovered||!recovered.Ready||recovered.RigBoneCount!=65||hero.GetComponentInChildren<HeroBody>()){Log("FAILED recovered hero rig");Application.Quit(1);yield break;}Time.captureDeltaTime=1/30f;game.SetQuality(2);
+        Log("started in "+(Time.realtimeSinceStartup-began)+"s");hero=game.Player;var recovered=hero.GetComponent<RecoveredFlightHero>();if(!recovered||!recovered.Ready||recovered.RigBoneCount!=65||recovered.TrackCount!=53||hero.GetComponentInChildren<HeroBody>()){Log("FAILED recovered hero rig");Application.Quit(1);yield break;}Time.captureDeltaTime=1/30f;game.SetQuality(2);
         var ui=game.GetComponentInChildren<GameHud>()??FindAnyObjectByType<GameHud>();
         yield return null;
         float u=hero.Unit/60f;
@@ -35,6 +66,19 @@ public sealed class AutoTest : MonoBehaviour
            !Resources.Load<Texture2D>("RecoveredFlight/Controls/Button_Boost"))
         {Log("FAILED recovered touch controls");Application.Quit(1);yield break;}
         Log("recovered touch controls OK");
+        if(RecoveredPedestrian.VariantCount!=11||game.Life.RecoveredPeople<11||game.Life.OriginalGaitPeople<10||game.Life.RecoveredVehicleVariants!=11)
+        {Log("FAILED recovered city actor variants");Application.Quit(1);yield break;}
+        Log("recovered actors OK: 11 vehicles, 11 civilian variants, "+game.Life.OriginalGaitPeople+" active original-gait rigs");
+        if(!MobilePerformanceController.PolicySelfTest()||!PeakProgression.VerifyProgression()){Log("FAILED mobile/wardrobe policy");Application.Quit(1);yield break;}
+        Log("mobile quality policy OK");
+        var wardrobe=hero.GetComponent<PeakWardrobe>();int equipped=PeakProgression.EquippedSuit;
+        if(!wardrobe||PeakProgression.SuitCount!=14){Log("FAILED wardrobe initialization");Application.Quit(1);yield break;}
+        wardrobe.PreviewSuit(2);if(wardrobe.ShownSuit!=2){Log("FAILED transient wardrobe preview");Application.Quit(1);yield break;}
+        wardrobe.CancelPreview();if(wardrobe.ShownSuit!=equipped){Log("FAILED wardrobe preview restoration");Application.Quit(1);yield break;}
+        Log("wardrobe preview and progression OK");
+        if(!game.Life.Transport||game.Life.Transport.CarrierCount!=15){Log("FAILED recovered transport models/routes");Application.Quit(1);yield break;}
+        Log("recovered transport routes OK: "+game.Life.Transport.CarrierCount+" carriers");
+        if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="hero"){yield return HeroScenes(ui,recovered);Log("DONE hero");Application.Quit();yield break;}
         foreach(var v in Views)
         {
             if(game.Look.Night!=v.night)game.SetNight(v.night);
@@ -55,28 +99,109 @@ public sealed class AutoTest : MonoBehaviour
             if(recovered.CurrentState!=expected){Log("FAILED expected "+expected);yield return Shot(name+"_failed");Application.Quit(1);yield break;}
             yield return Shot(name);Show(ui,false);hero.TestSide=true;yield return null;yield return Shot(name+"_side");hero.TestSide=false;Show(ui,true);
         }
-        // On the ground, in a sunny street: standing from all sides, close up, walking, running, a hard landing and a camera turn.
-        Show(ui,false);Vector3 road=hero.transform.position;{float best=1e9f;foreach(var l in game.Life.lanes){var m=(l.a+l.b)*.5f;if(m.sqrMagnitude<best&&m.y<.5f&&!Physics.CheckSphere(m+Vector3.up*1.5f,.6f)&&!Physics.Raycast(m+Vector3.up*2,-RenderSettings.sun.transform.forward,400)){best=m.sqrMagnitude;road=m;}}}
-        IEnumerator Look(string name,float angle,float range,float aim){hero.TestSide=true;hero.TestAngle=angle;hero.TestRange=range;hero.TestAim=aim;yield return Shot(name);}
-        game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,Vector2.zero,false);for(int i=0;i<60;i++)yield return null;
-        Log("standing state="+recovered.CurrentState+" gap="+recovered.SoleGap);
-        foreach(float angle in new[]{0f,60f,120f,180f,240f,300f})yield return Look("21_stand_"+angle,angle,3.4f,1);
-        yield return Look("22_face",20,1.1f,1.68f);yield return Look("22_face_side",80,1.1f,1.68f);yield return Look("22_back_of_head",165,1.3f,1.7f);yield return Look("22_chest",-25,1.7f,1.35f);
-        foreach(var (name,stick) in new[]{("23_walk",new Vector2(0,.45f)),("24_run",Vector2.up)})
+        var fx=hero.GetComponent<FlightEffects>();
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(28,4,true,Vector2.left,false);
+        for(int i=0;i<8;i++)yield return null;float leftBank=recovered.Bank;
+        if(recovered.DirectionalBlend.x>-.1f||leftBank<5||!fx||!fx.WindTrailActive){Log("FAILED left directional flight");Application.Quit(1);yield break;}
+        yield return Shot("21_left_bank");hero.TestPose(28,4,true,Vector2.right,false);
+        for(int i=0;i<8;i++)yield return null;
+        if(recovered.DirectionalBlend.x<.1f||recovered.Bank>-5||recovered.Glide<=0){Log("FAILED right directional flight");Application.Quit(1);yield break;}
+        yield return Shot("22_right_bank");hero.TestPose(28,4,true,Vector2.up,true);
+        for(int i=0;i<40;i++)yield return null;
+        if(!fx.TurboTrailActive||fx.ActiveTrailParticleCount>200){Log("FAILED bounded turbo effects");Application.Quit(1);yield break;}
+        yield return Shot("23_turbo_trails");Log("directional flight and effects OK");
+        game.Travel(new Vector3(0,1,0));hero.TestPose(25,4,false,Vector2.up,false);for(int i=0;i<18;i++)yield return null;hero.TestSide=true;yield return null;yield return Shot("19_run");hero.TestSide=false;hero.TestPose(25,4,true,Vector2.zero,false);
+        // Real entry point checks for held, released, physically damaged and mission actors.
+        var dummy=GameObject.CreatePrimitive(PrimitiveType.Cube);dummy.name="CI test vehicle";dummy.transform.position=hero.transform.position+Vector3.forward*4+Vector3.up;
+        var actor=CityInteractable.Attach(dummy,CityInteractable.Kind.Vehicle,dummy.GetComponent<Collider>(),"Test vehicle");
+        int completed=game.Missions.Completed;
+        game.Missions.TestBegin(actor,SideMissionDirector.MissionKind.Pursuit,hero.transform.position);
+        if(!hero.TestHold(actor)||!actor.IsHeld||!actor.Detached){Log("FAILED lift vehicle");Application.Quit(1);yield break;}
+        game.Missions.TestEvaluate();
+        if(actor.IsHeld||hero.Holding||game.Missions.Completed!=completed+1||!actor.Detached){Log("FAILED pursuit objective");Application.Quit(1);yield break;}
+        Destroy(dummy);
+        var prop=GameObject.CreatePrimitive(PrimitiveType.Cube);prop.transform.position=hero.transform.position+Vector3.right*3;
+        var debris=CityInteractable.Attach(prop,CityInteractable.Kind.Prop,prop.GetComponent<Collider>(),"Test debris");
+        game.Missions.TestBegin(debris,SideMissionDirector.MissionKind.ClearDebris,hero.transform.position);
+        debris.Impact(80,Vector3.forward);game.Missions.TestEvaluate();
+        if(!debris.IsDamaged||!debris.Detached||game.Missions.Completed!=completed+2){Log("FAILED prop destruction / debris objective");Application.Quit(1);yield break;}
+        Destroy(prop);
+        var person=GameObject.CreatePrimitive(PrimitiveType.Capsule);person.transform.position=hero.transform.position+Vector3.left*3;
+        var civilian=CityInteractable.Attach(person,CityInteractable.Kind.Person,person.GetComponent<Collider>(),"Test rescue");
+        game.Missions.TestBegin(civilian,SideMissionDirector.MissionKind.Rescue,hero.transform.position);
+        if(!hero.TestHold(civilian)){Log("FAILED lift civilian");Application.Quit(1);yield break;}
+        game.Missions.TestEvaluate();
+        if(civilian.IsHeld||hero.Holding||game.Missions.Completed!=completed+3){Log("FAILED rescue objective");Application.Quit(1);yield break;}
+        Destroy(person);Log("interactive lift, prop break and rescue/pursuit/debris mission tests OK");
+        // Real streamed facade collision opens after damage; vehicle destruction and pooled original shards.
+        game.Travel(new Vector3(0,35,0));hero.TestPose(25,2,true,Vector2.zero,false);
+        for(int i=0;i<45;i++)yield return null;
+        var wall=game.City.FindBreakable(hero.transform.position,OverPeak.World.CityBreakableSection.Kind.Facade,600);
+        if(!wall||!wall.CollisionEnabled){Log("FAILED loaded facade section");Application.Quit(1);yield break;}
+        Physics.SyncTransforms();
+        if(!Physics.Raycast(wall.transform.position+wall.SurfaceNormal*.5f,-wall.SurfaceNormal,out var wallHit,1f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||wallHit.collider.GetComponentInParent<OverPeak.World.CityBreakableSection>()!=wall){Log("FAILED intact facade collision");Application.Quit(1);yield break;}
+        wall.Impact(200,wall.transform.position,Vector3.forward);Physics.SyncTransforms();
+        if(!wall.Broken||wall.CollisionEnabled){Log("FAILED breakable facade");Application.Quit(1);yield break;}
+        if(Physics.Raycast(wall.transform.position+wall.SurfaceNormal*.5f,-wall.SurfaceNormal,out var afterHit,1f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&afterHit.collider.GetComponentInParent<OverPeak.World.CityBreakableSection>()==wall){Log("FAILED facade collision still active");Application.Quit(1);yield break;}
+        game.Travel(new Vector3(-250,75,-6250));hero.TestPose(265,6,true,Vector2.zero,false);
+        for(int i=0;i<50;i++)yield return null;
+        var bridge=game.City.FindBreakable(hero.transform.position,OverPeak.World.CityBreakableSection.Kind.BridgeGuardrail,700);
+        if(!bridge||!bridge.CollisionEnabled){Log("FAILED loaded bridge guardrail");Application.Quit(1);yield break;}
+        bridge.Impact(200,bridge.transform.position,Vector3.forward);
+        if(!bridge.Broken||bridge.CollisionEnabled){Log("FAILED bridge section destruction");Application.Quit(1);yield break;}
+        var wreck=GameObject.CreatePrimitive(PrimitiveType.Cube);wreck.transform.position=hero.transform.position+Vector3.up;
+        var wreckActor=CityInteractable.Attach(wreck,CityInteractable.Kind.Vehicle,wreck.GetComponent<Collider>(),"Test wreck");
+        wreckActor.Impact(220,Vector3.forward);
+        if(!wreckActor.IsDamaged||!wreckActor.VisualDestroyed||wreck.GetComponent<Collider>().enabled||game.IncidentFx.RecoveredFragmentCount!=8||game.IncidentFx.ActiveDebrisCount>game.IncidentFx.DebrisCapacity||game.IncidentFx.DebrisCapacity!=24){Log("FAILED vehicle destruction or recovered debris pool");Application.Quit(1);yield break;}
+        wreckActor.ResetForPool();if(wreckActor.VisualDestroyed||!wreck.GetComponent<Collider>().enabled){Log("FAILED reset pooled wreck");Application.Quit(1);yield break;}
+        Destroy(wreck);Log("facade bridge vehicle and bounded recovered debris OK");yield return Shot("24_bridge_destruction");
+        // Verified real road routing and public in-game police/emergency dispatch.
+        game.Travel(new Vector3(0,8,0));hero.TestPose(0,0,true,Vector2.zero,false);
+        for(int i=0;i<35;i++)yield return null;
+        bool routed=false;Vector3 call=hero.transform.position;
+        foreach(var lane in game.Life.lanes)
         {
-            game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,stick,false);for(int i=0;i<35;i++)yield return null;
-            for(int i=0;i<4;i++){yield return Look(name+"_"+i,i<3?100:160,3.6f,1);Log(name+" state="+recovered.CurrentState+" speed="+hero.Speed+" gap="+recovered.SoleGap);yield return null;yield return null;}
+            var mid=(lane.a+lane.b)*.5f;if((mid-call).sqrMagnitude>130*130||Mathf.Abs(mid.y)>3)continue;
+            if(game.Life.TryResponderPath(mid,null,out var route)&&route.Length>=2){call=mid;routed=true;break;}
         }
-        game.Travel(road+Vector3.up*45);hero.TestPose(25,4,false,Vector2.zero,false);int wait=0;while(recovered.CurrentState!="land"&&wait++<200){if(wait==40)yield return Look("25_fall",100,3.8f,1);yield return null;}
-        for(int i=0;i<9;i++){yield return Look("25_land_"+i,i%3==0?100:i%3==1?25:170,3.6f,.8f);Log("land "+i+" state="+recovered.CurrentState+" gap="+recovered.SoleGap);yield return null;yield return null;yield return null;}
-        if(wait>=200){Log("FAILED no landing");Application.Quit(1);yield break;}
-        hero.TestSide=false;game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,Vector2.zero,false);for(int i=0;i<40;i++)yield return null;
-        foreach(float turn in new[]{25f,115f,205f,295f}){hero.TestOrbit(turn,8);for(int i=0;i<12;i++)yield return null;yield return Shot("26_orbit_"+turn);}
-        Log("orbit hero="+hero.Yaw+" camera="+hero.LookYaw);if(Mathf.Abs(Mathf.DeltaAngle(hero.Yaw,25))>1){Log("FAILED the hero turned with the camera");Application.Quit(1);yield break;}
-        game.Travel(new Vector3(-1900,150,-5200));hero.TestPose(28,4,true,Vector2.zero,false);for(int i=0;i<40;i++)yield return null;hero.TestOrbit(190,2);for(int i=0;i<12;i++)yield return null;yield return Shot("27_hover_orbit");
-        foreach(var (name,stick,turbo) in new[]{("28_cruise",Vector2.up,false),("28_turbo",Vector2.up,true)}){game.Travel(new Vector3(-1900,190,-5200));hero.TestPose(28,0,true,stick,turbo);for(int i=0;i<40;i++)yield return null;yield return Look(name+"_back",150,3.6f,1);yield return Look(name+"_top",200,3.6f,1.9f);yield return Look(name+"_front",40,3.6f,1);hero.TestSide=false;}
-        hero.TestAngle=115;game.SetNight(true);game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,Vector2.zero,false);for(int i=0;i<50;i++)yield return null;yield return Look("29_night_front",25,3.2f,1);yield return Look("29_night_back",200,3.2f,1);hero.TestSide=false;game.SetNight(false);
-        Show(ui,true);hero.TestPose(25,4,true,Vector2.zero,false);
+        if(!routed){Log("FAILED directed responder routing");Application.Quit(1);yield break;}
+        game.Travel(call+Vector3.up*4);hero.TestPose(0,0,true,Vector2.zero,false);
+        for(int i=0;i<12;i++)yield return null;
+        game.Life.ReportCrime(call,100);game.Life.ReportEmergency(call,false);
+        if(game.Life.Transport.WantedLevel<=0){Log("FAILED police wanted response");Application.Quit(1);yield break;}
+        for(int i=0;i<90;i++)yield return null;
+        if(game.Life.Transport.ActivePolice<1||game.Life.Transport.ActiveEmergency<1){Log("FAILED active police/emergency routing");Application.Quit(1);yield break;}
+        Log("police and emergency responder routing OK");yield return Shot("25_street_response");
+        // Controlled combat target; no story mode.
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(0,0,true,Vector2.zero,false);
+        for(int i=0;i<30;i++)yield return null;
+        var enemy=GameObject.CreatePrimitive(PrimitiveType.Sphere);enemy.transform.position=hero.transform.position+Vector3.up+hero.transform.forward*1.7f;
+        var enemyState=enemy.AddComponent<PatrolDrone>();enemyState.health=1000;Physics.SyncTransforms();
+        hero.TestMelee(false);float melee=hero.LastMeleeDamage;
+        if(hero.LastMeleeHits!=1||hero.ComboCount!=1||melee<=0||enemyState.health>=1000||enemyState.StaggerUntil<=Time.time){Log("FAILED first aerial combo");Application.Quit(1);yield break;}
+        hero.TestMelee(false);if(hero.ComboCount!=2||hero.LastMeleeDamage<=melee){Log("FAILED second combo");Application.Quit(1);yield break;}
+        hero.TestMelee(false);if(hero.ComboCount!=3||hero.LastMeleeHits!=1){Log("FAILED third combo");Application.Quit(1);yield break;}
+        hero.TestMelee(true);if(hero.ComboCount!=0||hero.LastMeleeDamage<=melee*1.5f){Log("FAILED charged punch");Application.Quit(1);yield break;}
+        Destroy(enemy);for(int i=0;i<35;i++)yield return null;
+        hero.TestCombatBeam(4,true);if(!hero.BeamCooling||hero.BeamEnergy>.01f){Log("FAILED laser overheat");Application.Quit(1);yield break;}
+        hero.TestCombatBeam(2,false);hero.TestCombatBeam(.1f,false);if(hero.BeamCooling||hero.BeamEnergy<.35f){Log("FAILED laser recharge");Application.Quit(1);yield break;}
+        if(!game.Patrol.StartBossEncounter()){Log("FAILED start boss challenge");Application.Quit(1);yield break;}
+        for(int i=0;i<90;i++){yield return null;if(game.Patrol.Drone&&game.Patrol.Drone.IsBoss)break;}
+        var boss=game.Patrol.Drone;
+        if(!game.Patrol.BossActive||!boss||!boss.IsBoss||game.Patrol.BossPhase!=1){Log("FAILED boss spawn");Application.Quit(1);yield break;}
+        boss.React(boss.health*.5f,Vector3.forward);if(game.Patrol.BossPhase!=2){Log("FAILED boss phase 2");Application.Quit(1);yield break;}
+        boss.React(boss.health*.6f,Vector3.forward);if(game.Patrol.BossPhase!=3){Log("FAILED boss phase 3");Application.Quit(1);yield break;}
+        yield return Shot("26_boss_encounter");int wins=game.Patrol.BossVictories;boss.React(10000,Vector3.forward);
+        for(int i=0;i<5;i++)yield return null;
+        if(game.Patrol.BossActive||game.Patrol.BossVictories!=wins+1){Log("FAILED boss victory");Application.Quit(1);yield break;}
+        Log("combo charge laser and three-phase boss OK");
+        game.Travel(new Vector3(0,15,0));hero.TestPose(25,4,true,Vector2.zero,false);
+        game.Look.SetWeather(CityLook.Weather.Rain);for(int i=0;i<60;i++)yield return null;
+        if(game.Look.CurrentWeather!=CityLook.Weather.Rain||game.Look.Wetness<=.01f||game.Look.RainParticleCount>game.Look.RainParticleBudget){Log("FAILED rainy weather budget");Application.Quit(1);yield break;}
+        yield return Shot("27_rain");game.Look.SetWeather(CityLook.Weather.Storm);for(int i=0;i<40;i++)yield return null;
+        if(game.Look.CurrentWeather!=CityLook.Weather.Storm||game.Look.RainParticleCount>game.Look.RainParticleBudget){Log("FAILED storm");Application.Quit(1);yield break;}
+        yield return Shot("28_storm");game.Look.SetWeather(CityLook.Weather.Clear);Log("weather and bounded rain effects OK");
+        ui.OpenHero();yield return Shot("33_hero_menu");ui.OpenWardrobe();yield return Shot("34_wardrobe");ui.OpenSkills();yield return Shot("35_skills");
         ui.OpenPause();yield return Shot("30_pause");ui.OpenSettings();yield return Shot("31_settings");game.Waypoint=new Vector3(-4700,0,-7700);ui.OpenMap();yield return Shot("32_map");ui.Close();game.Waypoint=null;
         // Full speed down Manhattan, then a sudden turn back.
         game.Travel(new Vector3(-2300,170,-7000));int soft=0,shot=0;

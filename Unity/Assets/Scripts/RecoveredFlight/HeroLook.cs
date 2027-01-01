@@ -127,29 +127,23 @@ public static class HeroLook
         for(int i=0;i<v.Length;i++)
         {
             if(!Scalp(uv[i]))continue;
-            var d=v[i]-Skull;float height=0;
+            var d=v[i]-Skull;
             for(int f=0;f<faces;f++)
             {
                 var c=Vector3.Cross(d,e2[f]);float det=Vector3.Dot(e1[f],c);if(det>-1e-9f&&det<1e-9f)continue;
                 det=1/det;float s=Vector3.Dot(a[f],c)*det,t=Vector3.Dot(d,q[f])*det,r=Vector3.Dot(e2[f],q[f])*det;
-                if(s>=0&&t>=0&&s+t<=1&&r<1.7f&&r>height)height=r;
+                if(s<0||t<0||s+t>1||r<.9f||r>1.7f)continue;
+                int b=Bin(uv[i],Bins);float from=Radius(uv[i]);near[b]=Mathf.Min(near[b],from);far[b]=Mathf.Max(far[b],from);break;
             }
-            if(height<.985f)continue; // a lock that dips under the skin does not draw the hairline
-            w[i]=1;int bin=Bin(uv[i],Bins);float from=Radius(uv[i]);near[bin]=Mathf.Min(near[bin],from);far[bin]=Mathf.Max(far[bin],from);
         }
-        // Gaps between locks belong to the hair too, and so do notches in the hairline.
+        // Everything between the hairline and the nape is hair, gaps between the locks included. Over the forehead the line is evened out.
         var line=(float[])near.Clone();
         for(int b=0;b<Bins;b++)
         {
-            float sum=0;int hits=0;for(int o=-4;o<=4;o++){float x=near[(b+o+Bins)%Bins];if(x<9){sum+=x;hits++;}}
-            if(hits>=6)line[b]=Mathf.Min(near[b],sum/hits+.004f);
+            float sum=0;int hits=0;for(int o=-3;o<=3;o++){float x=near[(b+o+Bins)%Bins];if(x<.25f){sum+=x;hits++;}}
+            if(hits>3)line[b]=sum/hits;
         }
-        near=line;
-        for(int i=0;i<v.Length;i++)if(w[i]==0&&Scalp(uv[i]))
-        {
-            int b=Bin(uv[i],Bins),l=(b+Bins-1)%Bins,r=(b+1)%Bins;float d=Radius(uv[i]);
-            if(d>Mathf.Min(near[b],Mathf.Max(near[l],near[r]))&&d<Mathf.Max(far[b],Mathf.Min(far[l],far[r])))w[i]=1;
-        }
+        for(int i=0;i<v.Length;i++)if(Scalp(uv[i])){int b=Bin(uv[i],Bins);float from=Radius(uv[i]);if(from>=line[b]&&from<=Mathf.Max(far[b],Mathf.Min(far[(b+Bins-1)%Bins],far[(b+1)%Bins])))w[i]=1;}
         var twin=Twins(v);var y=(float[])w.Clone();Spread(v.Length,tri,twin,w,(i,j)=>y[j]);
         for(int i=0;i<w.Length;i++)w[i]=(w[i]+y[i])*.5f;
         return w;
@@ -180,7 +174,7 @@ public static class HeroLook
                 k.a=Step(1.12f,.86f,new Vector2((u.x-.516f)/.038f,(u.y-.636f)/(u.y>.636f?.0195f:.0185f)).magnitude);
             }
             else if(hand&&u.x>.4f&&u.x<.7f)k.g=.25f+.5f*Step(.58f,.45f,u.x);
-            if(head)k.b*=1-.8f*Mathf.Max(Spot(u,.5025f,.687f,.014f),Step(1.1f,.7f,new Vector2((u.x-.516f)/.031f,(u.y-.637f)/.006f).magnitude)); // nostrils, line of the mouth
+            if(head)k.b*=1-.8f*Mathf.Max(Step(1.25f,.75f,new Vector2((Half(u)-.5035f)/.0095f,(u.y-.687f)/.0085f).magnitude),Step(1.1f,.7f,new Vector2((u.x-.516f)/.031f,(u.y-.637f)/.006f).magnitude)); // nostrils, line of the mouth
             if(hand||v[i].y<1.63f)k.b*=Mathf.Lerp(.45f,1,Step(0,.03f,Nearest(v[i],rim)));
             c[i]=k;
         }

@@ -1,0 +1,79 @@
+using UnityEngine;
+
+namespace OverPeak.World
+{
+    // Each section replaces a bounded piece of the actual streamed wall/bridge collision and visible mesh.
+    // The tile owns it; unloading the tile disposes its mesh and repairs the section on re-stream.
+    public sealed class CityBreakableSection : MonoBehaviour
+    {
+        public enum Kind { Facade, BridgeGuardrail }
+        public struct Spec
+        {
+            public Kind kind;
+            public Vector3 left,right;
+            public float height,thickness,wallU,wallLength,eave,floor;
+            public Color32 tint;
+            public int style,flags;
+        }
+        public Kind Type {get; private set;}
+        public bool Broken {get; private set;}
+        public bool CollisionEnabled => shape && shape.enabled;
+        public float Health {get; private set;}
+        public Vector3 SurfaceNormal {get; private set;}
+        public static int LiveCount {get; private set;}
+        public static int BrokenCount {get; private set;}
+        BoxCollider shape;MeshRenderer visual;Mesh mesh;
+        bool near;float lastHit=-10;
+        public static CityBreakableSection Create(Transform tile,Spec spec,Material city,Material concrete)
+        {
+            var go=new GameObject(spec.kind==Kind.Facade?"Breakable storefront section":"Breakable bridge guardrail");
+            go.transform.SetParent(tile,false);
+            var section=go.AddComponent<CityBreakableSection>();section.Type=spec.kind;
+            section.Health=spec.kind==Kind.Facade?85:110;
+            var direction=(spec.right-spec.left).normalized;
+            Vector3 normal=Vector3.Cross(Vector3.up,direction).normalized;section.SurfaceNormal=tile.TransformDirection(normal);
+            var bottom=(spec.left+spec.right)*.5f;
+            go.transform.localPosition=bottom+Vector3.up*spec.height*.5f;
+            // Geometry remains in tile-space relative to the section origin and uses the city's exact atlas shader.
+            var b=new CityMeshBuffer();Vector3 l=spec.left-go.transform.localPosition,r=spec.right-go.transform.localPosition,up=Vector3.up*spec.height;
+            if(spec.kind==Kind.Facade)
+            {
+                b.Surface(spec.tint,spec.wallLength,spec.eave,spec.floor,spec.style,spec.flags);
+                float w=Vector3.Distance(spec.left,spec.right);
+                b.Quad(0,l,l+up,r+up,r,CityMeshBuffer.Normal(normal.x,0,normal.z),spec.wallU,spec.left.y,spec.wallU+w,spec.left.y+spec.height);
+                b.Quad(0,r,r+up,l+up,l,CityMeshBuffer.Normal(-normal.x,0,-normal.z),spec.wallU+w,spec.left.y,spec.wallU,spec.left.y+spec.height);
+            }
+            else
+            {
+                b.Plain(spec.tint);var inside=-normal*spec.thickness;
+                b.Face(0,l,l+up,r+up,r);b.Face(0,r+inside,r+inside+up,l+inside+up,l+inside);
+                b.Face(0,l+up,l+up+inside,r+up+inside,r+up);
+                b.Face(0,l+inside,l+inside+up,l+up,l);b.Face(0,r,r+up,r+inside+up,r+inside);
+            }
+            b.Seal();section.mesh=CityUpload.Mesh(b,go.name);
+            go.AddComponent<MeshFilter>().sharedMesh=section.mesh;section.visual=go.AddComponent<MeshRenderer>();section.visual.sharedMaterial=spec.kind==Kind.Facade?city:concrete;
+            // Box child tracks the section's orientation; unlike the streamed city collider this is independently removable.
+            var collision=new GameObject("Section collider");collision.transform.SetParent(go.transform,false);
+            collision.transform.localRotation=Quaternion.LookRotation(normal,Vector3.up);
+            float width=Vector3.Distance(spec.left,spec.right);
+            section.shape=collision.AddComponent<BoxCollider>();section.shape.size=new Vector3(width,spec.height+Mathf.Abs(spec.left.y-spec.right.y),spec.thickness);
+            if(spec.kind==Kind.BridgeGuardrail)collision.transform.localPosition=-normal*spec.thickness*.5f;
+            section.shape.enabled=false;return section;
+        }
+        void OnEnable(){LiveCount++;}
+        void OnDisable(){LiveCount=Mathf.Max(0,LiveCount-1);}
+        void OnDestroy(){if(mesh)CityBackdrop.Dispose(mesh);}
+        public void SetVisible(bool value){if(visual)visual.enabled=value&&!Broken;}
+        public void SetNear(bool value){near=value;if(shape)shape.enabled=value&&!Broken;}
+        public void Hit(float amount)=>Impact(amount,transform.position,Vector3.up);
+        public bool Impact(float damage,Vector3 point,Vector3 direction)
+        {
+            if(!near||Broken||damage<=0||(float.IsNaN(damage)||float.IsInfinity(damage))||Time.time<lastHit+.075f)return false;
+            lastHit=Time.time;Health=Mathf.Max(0,Health-damage);
+            var fx=CityGame.Instance?.IncidentFx;
+            if(Health>0){fx?.Burst(point,false);return true;}
+            Broken=true;BrokenCount++;if(shape)shape.enabled=false;if(visual)visual.enabled=false;
+            fx?.ShatterStructure(point,direction,Type==Kind.BridgeGuardrail);return true;
+        }
+    }
+}
