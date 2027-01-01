@@ -12,11 +12,26 @@ public sealed class RecoveredPedestrian : MonoBehaviour
     [Serializable] sealed class MotionPack { public Motion[] tracks; }
     [Serializable] sealed class Motion { public string name;public int source,frames;public float duration;public float[] rotations; }
     [Serializable] sealed class Bone { public string name; public int parent; public float[] p,q,s; }
-    sealed class Asset { public Model data;public MotionPack motion;public Mesh[] meshes;public Material material;public float height;public Vector3 baseOffset; }
+    sealed class Asset { public Model data;public MotionPack motion,actions;public Mesh[] meshes;public Material material;public float height;public Vector3 baseOffset; }
     sealed class Rig { public Transform[] joints; public Dictionary<string,int> names;public Quaternion[] rest;public SkinnedMeshRenderer skin; }
     static readonly Dictionary<string,Asset> cached=new Dictionary<string,Asset>();
     static Index index;
     float phase,speed,fright,motionPhase,motionWeight;bool suspended;Motion idle,walk,run;
+    readonly Dictionary<string,Motion> actions=new Dictionary<string,Motion>();
+    Motion action;float actionTime,actionBlend,actionWeight,nextAmbient,photoFlashUntil;
+    bool ambientAction,passenger,carryUpper;static int ambientCount;
+    GameObject heldProp;MeshFilter propFilter;MeshRenderer propRenderer;MaterialPropertyBlock propColor;
+    string propName="";int photoEvents;
+    public string CurrentAction=>action?.name??"";
+    public int CurrentActionSource=>action?.source??0;
+    public int ActionCount=>actions.Count;
+    public int PhotoEvents=>photoEvents;
+    public bool PhotoFlashActive=>Time.time<photoFlashUntil;
+    public bool HasHeldProp=>heldProp&&heldProp.activeSelf;
+    public bool PassengerPose=>passenger;
+    public float MovementScale=>action==null?1:carryUpper?.8f:0;
+    const float Photo1=4.208333492f,Photo2=5.958333492f;
+    static readonly string[] AmbientChoices={"photo","cheer1","cheer2","cheer3","boo1","boo2","boo3","carry","hold","hold"};
     Rig[] rigs;
     int visible;
     public bool Ready=>rigs!=null&&rigs.Length>0;
@@ -38,6 +53,13 @@ public sealed class RecoveredPedestrian : MonoBehaviour
             var pack=JsonUtility.FromJson<MotionPack>(motionAsset.text);
             if(pack.tracks.Length==3){bool valid=true;foreach(var track in pack.tracks)valid&=track.frames>1&&track.duration>0&&track.rotations.Length==track.frames*25*4;if(valid)a.motion=pack;}
         }catch(Exception ex){Debug.LogWarning("Recovered gait fallback: "+ex.Message);}
+        var actionsAsset=Resources.Load<TextAsset>("RecoveredPedestrians/"+name+"Actions");
+        if(actionsAsset)try{
+            var pack=JsonUtility.FromJson<MotionPack>(actionsAsset.text);
+            bool valid=pack.tracks!=null&&pack.tracks.Length==25;
+            if(valid)foreach(var track in pack.tracks)valid&=!string.IsNullOrEmpty(track.name)&&track.frames>1&&track.duration>0&&track.rotations?.Length==track.frames*25*4;
+            if(valid)a.actions=pack;
+        }catch(Exception ex){Debug.LogWarning("NPC action fallback: "+ex.Message);}
         a.material.SetFloat("_Glossiness",.15f);
         for(int l=0;l<data.lods.Length;l++)
         {
@@ -88,16 +110,114 @@ public sealed class RecoveredPedestrian : MonoBehaviour
         }
         phase=UnityEngine.Random.value*6.28f;motionPhase=phase/6.28f;
         if(a.motion!=null)foreach(var track in a.motion.tracks){if(track.name=="idle")idle=track;else if(track.name=="walk")walk=track;else if(track.name=="run")run=track;}
+        if(a.actions!=null)foreach(var track in a.actions.tracks)actions[track.name]=track;
+        nextAmbient=Time.time+UnityEngine.Random.Range(3f,10f);
+        if(actions.Count!=0)Debug.Log("PeakPed: 25 sampled original BasePed action clips "+a.data.name);
         if(idle!=null&&walk!=null&&run!=null)Debug.Log("PeakPed: sampled original gait source 1782/1834/1829 "+a.data.name);
         Debug.Log("PeakPed: original skinned model "+a.data.name+" bones=25 lods="+rigs.Length);
     }
     float pendingPoseTime;bool forcePose=true,wasVisible;
-    public void SetSuspended(bool value){suspended=value;pendingPoseTime=0;if(!value)forcePose=true;}
+    public void SetSuspended(bool value){suspended=value;pendingPoseTime=0;if(value)StopAction();else forcePose=true;}
+    void OnDisable(){StopAction();nextAmbient=Time.time+UnityEngine.Random.Range(3f,8f);}
+    void OnDestroy(){StopAction();}
+    // NPC life driver: the lane follower multiplies movement by the result; reserved/flight-held actors cannot socialize.
+    public float UpdateAmbient(Vector3 heroPosition,bool blocked,bool frightened,float dt)
+    {
+        if(suspended||blocked){StopAction();return 1;}
+        if(passenger)return 0;
+        if(frightened){if(ambientAction)StopAction();return MovementScale;}
+        if(action!=null)return MovementScale;
+        if(actions.Count==0||Time.time<nextAmbient||(transform.position-heroPosition).sqrMagnitude>30*30)return 1;
+        nextAmbient=Time.time+UnityEngine.Random.Range(8f,18f);
+        if(ambientCount>=4||UnityEngine.Random.value>.7f)return 1;
+        string choice=AmbientChoices[UnityEngine.Random.Range(0,AmbientChoices.Length)];
+        if(BeginAction(choice,true,false)){if(choice=="hold")SetProp(UnityEngine.Random.value<.5f?"Apple":"CoffeeCup");}
+        return MovementScale;
+    }
+    public bool TryPlayAction(string name)=>BeginAction(name,false,false);
+    public bool TryHoldProp(string name)
+    {
+        if(RecoveredPedestrianProps.Get(name)==null||!BeginAction(name=="Briefcase"?"carry":"hold",false,false))return false;
+        SetProp(name);return true;
+    }
+    public bool TryStartContact(Vector3 impactDirection,bool hard)
+    {
+        if(suspended||passenger||(action!=null&&action.name.StartsWith("bump_",StringComparison.Ordinal)&&(!hard||action.name.StartsWith("bump_h_",StringComparison.Ordinal))))return false;
+        var d=transform.InverseTransformDirection(impactDirection);
+        string side=Mathf.Abs(d.x)>Mathf.Abs(d.z)?(d.x>0?"left":"right"):(d.z>0?"back":"front");
+        return BeginAction("bump_"+(hard?"h_":"s_")+side,false,false);
+    }
+    public bool SetPassengerPose(string pose)
+    {
+        if(string.IsNullOrEmpty(pose)){StopAction();return true;}
+        if(pose!="jetski"&&pose!="speedboat"&&pose!="sportboat")return false;
+        return BeginAction(pose,false,true);
+    }
+    public void StopAction()
+    {
+        if(ambientAction){ambientCount=Mathf.Max(0,ambientCount-1);ambientAction=false;}
+        action=null;passenger=carryUpper=false;actionTime=0;actionWeight=0;actionBlend=0;photoFlashUntil=0;
+        SetProp("");
+    }
+    bool BeginAction(string name,bool ambient,bool seat)
+    {
+        if(suspended||!actions.TryGetValue(name,out var track))return false;
+        StopAction();action=track;passenger=seat;ambientAction=ambient;if(ambient)ambientCount++;
+        carryUpper=name=="carry"||name=="hold";actionTime=0;actionWeight=0;actionBlend=0;forcePose=true;
+        if(name=="photo"){SetProp("Phone");photoEvents=0;}
+        else if(name=="carry")SetProp("Briefcase");
+        else if(name=="hold")SetProp("CoffeeCup");
+        return true;
+    }
+    void SetProp(string name)
+    {
+        propName=name;
+        if(string.IsNullOrEmpty(name)){if(heldProp)heldProp.SetActive(false);return;}
+        var data=RecoveredPedestrianProps.Get(name);if(data==null)return;
+        if(!heldProp){heldProp=new GameObject("NPC held prop");propFilter=heldProp.AddComponent<MeshFilter>();propRenderer=heldProp.AddComponent<MeshRenderer>();propColor=new MaterialPropertyBlock();}
+        propFilter.sharedMesh=data.mesh;propRenderer.sharedMaterial=data.material;if(propColor!=null){propColor.Clear();propRenderer.SetPropertyBlock(propColor);}AttachProp();
+    }
+    void AttachProp()
+    {
+        if(!heldProp||rigs==null)return;var data=RecoveredPedestrianProps.Get(propName);
+        var rig=rigs[visible];
+        if(data==null||!rig.names.TryGetValue("RightHand",out int hand)){heldProp.SetActive(false);return;}
+        heldProp.transform.SetParent(rig.joints[hand],false);heldProp.transform.localPosition=data.position;heldProp.transform.localRotation=data.rotation;heldProp.transform.localScale=data.scale;
+        heldProp.SetActive(visible==0);
+    }
+    void UpdateActionClock(float dt)
+    {
+        if(action==null)return;
+        actionBlend=Mathf.MoveTowards(actionBlend,1,dt*6);
+        if(passenger){actionTime=0;return;}
+        float previous=actionTime;actionTime+=dt;
+        if(action.name=="photo")
+        {
+            if(previous<Photo1&&actionTime>=Photo1){photoEvents++;photoFlashUntil=Time.time+.18f;}
+            if(previous<Photo2&&actionTime>=Photo2){photoEvents++;photoFlashUntil=Time.time+.18f;}
+            if(propRenderer&&propRenderer.gameObject.activeSelf){propColor.SetColor("_EmissionColor",PhotoFlashActive?Color.white*2:Color.black);propRenderer.SetPropertyBlock(propColor);}
+        }
+        float duration=carryUpper?UnityEngine.Mathf.Max(4f,action.duration):action.duration;
+        if(actionTime>=duration){if(action.name=="fall"&&actions.TryGetValue("stand",out var stand)){action=stand;actionTime=0;return;}StopAction();nextAmbient=Time.time+UnityEngine.Random.Range(6f,14f);}
+    }
+    void ApplyAction(Rig r)
+    {
+        if(action==null)return;
+        float t=passenger||carryUpper?0:Mathf.Clamp01(actionTime/Mathf.Max(.01f,action.duration));
+        actionWeight=passenger?1:actionBlend*Mathf.Clamp01((Mathf.Max(carryUpper?4f:0,action.duration)-actionTime)*6);
+        for(int i=0;i<r.joints.Length;i++){
+            if(carryUpper)
+            {
+                string n=r.joints[i].name;if(!(n.StartsWith("Spine")||n=="Neck"||n=="Head"||n.Contains("Shoulder")||n.Contains("Arm")||n.Contains("Hand")))continue;
+            }
+            r.joints[i].localRotation=Quaternion.Slerp(r.joints[i].localRotation,SampleClamped(action,i,t),actionWeight);
+        }
+    }
     public void SetMotion(float metresPerSecond,bool frightened=false){speed=Mathf.Max(0,metresPerSecond);fright=frightened?1:0;}
     public void SetLOD(float distance)
     {
         if(suspended||rigs==null||rigs.Length<2)return;int next=distance>32?1:distance<27?0:visible;
-        if(next==visible)return;rigs[visible].skin.gameObject.SetActive(false);visible=next;rigs[visible].skin.gameObject.SetActive(true);forcePose=true;
+        if(next==visible)return;rigs[visible].skin.gameObject.SetActive(false);visible=next;rigs[visible].skin.gameObject.SetActive(true);forcePose=true;AttachProp();
     }
     void Bend(Rig r,string name,Vector3 axis,float angle)
     {
@@ -106,6 +226,12 @@ public sealed class RecoveredPedestrian : MonoBehaviour
     Quaternion Sample(Motion m,int bone,float t)
     {
         float f=Mathf.Repeat(t,1)*(m.frames-1);int i=(int)f,j=Mathf.Min(i+1,m.frames-1);
+        int a=(i*25+bone)*4,b=(j*25+bone)*4;var q=m.rotations;
+        return Quaternion.Slerp(new Quaternion(q[a],q[a+1],q[a+2],q[a+3]).normalized,new Quaternion(q[b],q[b+1],q[b+2],q[b+3]).normalized,f-i);
+    }
+    Quaternion SampleClamped(Motion m,int bone,float t)
+    {
+        float f=Mathf.Clamp01(t)*(m.frames-1);int i=(int)f,j=Mathf.Min(i+1,m.frames-1);
         int a=(i*25+bone)*4,b=(j*25+bone)*4;var q=m.rotations;
         return Quaternion.Slerp(new Quaternion(q[a],q[a+1],q[a+2],q[a+3]).normalized,new Quaternion(q[b],q[b+1],q[b+2],q[b+3]).normalized,f-i);
     }
@@ -136,7 +262,7 @@ public sealed class RecoveredPedestrian : MonoBehaviour
         float interval=!seen?.125f:visible>0?1f/15f:0;
         if(!forcePose&&!(seen&&!wasVisible)&&pendingPoseTime<interval){wasVisible=seen;return;}
         float dt=Mathf.Min(pendingPoseTime,.25f);pendingPoseTime=0;forcePose=false;wasVisible=seen;
-        if(OriginalPose(r,dt))return;for(int i=0;i<r.joints.Length;i++)r.joints[i].localRotation=r.rest[i];
+        UpdateActionClock(dt);if(OriginalPose(r,dt)){ApplyAction(r);return;}for(int i=0;i<r.joints.Length;i++)r.joints[i].localRotation=r.rest[i];
         float amount=Mathf.Clamp01(speed/.9f),run=Mathf.InverseLerp(2,5,speed);
         phase+=dt*Mathf.Lerp(7,12,run)*amount;float swing=Mathf.Sin(phase),stride=Mathf.Lerp(25,50,run)*amount;
         Bend(r,"LeftArm",Vector3.forward,70);Bend(r,"RightArm",Vector3.forward,-70);
@@ -144,6 +270,6 @@ public sealed class RecoveredPedestrian : MonoBehaviour
         Bend(r,"LeftForeArm",Vector3.right,-Mathf.Lerp(8,60,run)*amount);Bend(r,"RightForeArm",Vector3.right,-Mathf.Lerp(8,60,run)*amount);
         Bend(r,"LeftUpLeg",Vector3.right,swing*stride);Bend(r,"RightUpLeg",Vector3.right,-swing*stride);
         Bend(r,"LeftLeg",Vector3.right,Mathf.Max(0,-swing)*stride*.9f);Bend(r,"RightLeg",Vector3.right,Mathf.Max(0,swing)*stride*.9f);
-        Bend(r,"Spine",Vector3.right,Mathf.Lerp(0,15,run)+fright*5);Bend(r,"Head",Vector3.up,Mathf.Sin(phase*.5f)*3*(1-amount));
+        Bend(r,"Spine",Vector3.right,Mathf.Lerp(0,15,run)+fright*5);Bend(r,"Head",Vector3.up,Mathf.Sin(phase*.5f)*3*(1-amount));ApplyAction(r);
     }
 }

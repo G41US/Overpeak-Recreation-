@@ -34,3 +34,18 @@ if motion_pack.exists():
    for x in p['tracks']:assert len(x['rotations'])==x['frames']*25*4
   for file in files:(target/file).write_bytes(z.read(file))
  print('PeakPed: sampled original Idle/Walk/RunPanic gait installed for ten civilians; one procedural fallback.')
+
+# 1.0.6 sampled original BasePed actions; optional for existing gait-only checkouts.
+action_pack=root/'AssetPacks/PedestrianActions'
+if action_pack.exists():
+ action_bytes=b''.join(p.read_bytes() for p in sorted(action_pack.glob('NPC-Actions.zip.part-*')))
+ assert hashlib.sha256(action_bytes).hexdigest()==(action_pack/'SHA256SUMS').read_text().split()[0]
+ ids=[1823,1778,1779,1780,1775,1776,1777,1832,1827,1783,1784,1844,1845,1846,1847,1848,1849,1850,1851,1835,1843,1854,1855,1856,1853]
+ with zipfile.ZipFile(io.BytesIO(action_bytes)) as z:
+  files={n+'Actions.json' for n in names if n!='Male_06'}
+  assert set(z.namelist())==files
+  for file in files:
+   p=json.loads(z.read(file));assert [x['source'] for x in p['tracks']]==ids
+   for x in p['tracks']:assert x['frames']>=2 and x['duration']>0 and len(x['rotations'])==x['frames']*25*4
+  for file in files:(target/file).write_bytes(z.read(file))
+ print('PeakPed: staged 25 original BasePed action samples including seated poses for ten validated civilian rigs.')

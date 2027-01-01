@@ -46,6 +46,10 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     sealed class Leg { public int hip,knee,ankle,toe; public Quaternion ankleRest,toeRest; public Vector3 heel,ball,tip,toeBall; }
     public float Bank => bank;
     public Vector2 DirectionalBlend => direction;
+    public float AnimationTime=>clock;
+    public float AnimationDuration=>clips.TryGetValue(state,out var c)?c.duration:0;
+    public float AnimationPhase=>AnimationDuration>0?(loops.Contains(state)?Mathf.Repeat(clock/AnimationDuration,1):Mathf.Clamp01(clock/AnimationDuration)):0;
+    public float ClipDuration(string name,float fallback=1)=>clips.TryGetValue(name,out var clip)?clip.duration:fallback;
     public int TrackCount => clips.Count;
     public float Glide => glide;
 
@@ -71,7 +75,7 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         player=p;controller=p.GetComponent<CharacterController>();
         var data=JsonUtility.FromJson<Model>(Asset<TextAsset>("Hero").text);
         var pack=JsonUtility.FromJson<TrackPack>(Asset<TextAsset>("Tracks").text);
-        if(data.rig.Length!=BoneCount||pack.tracks.Length<48)throw new InvalidOperationException("Incomplete original hero rig or tracks");
+        if(data.rig.Length!=BoneCount||pack.tracks.Length<63)throw new InvalidOperationException("Incomplete original hero rig or tracks");
         foreach(var clip in pack.tracks)
         {
             if(clip.frames<2||clip.duration<=0||clip.rotations.Length!=clip.frames*PoseCount*4)throw new InvalidOperationException("Invalid flight track "+clip.name);
@@ -224,18 +228,31 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         lastYaw=player.Yaw;turn=Mathf.Lerp(turn,Mathf.Clamp01(delta/Mathf.Max(.01f,dt*135)),1-Mathf.Exp(-7*dt));
         if(!player.Flying)
         {
+            if(player.ReactionState=="pushback")return "pushback";
             airTime=controller.isGrounded?0:airTime+dt;
             if(!controller.isGrounded)fallSpeed=Mathf.Max(0,-player.Velocity.y);
             if(airTime>.16f||(wasFlying&&!controller.isGrounded)||(state=="fall"&&!controller.isGrounded))return "fall"; // a kerb is not a fall
-            if(state=="fall"&&fallSpeed>4){return fallSpeed>10?"land":"hardland";}
+            if(state=="fall"&&fallSpeed>4){
+                if(fallSpeed>22&&speed>5)return "slideland";
+                if(fallSpeed>30&&speed>2)return "crashland";
+                return fallSpeed>10?"land":"hardland";
+            }
             if(player.AttackTime>Time.time&&!player.PowerPoseActive)return "punch";
+            if((state=="slideland"||state=="crashland")&&clock<Mathf.Min(clips[state].duration,1.1f))return state;
             if((state=="land"||state=="hardland")&&clock<(speed>.6f?(state=="land"?.45f:.25f):clips[state].duration-.25f))return state;
+            if(state=="sprintstop"&&clock<.55f&&player.Stick.sqrMagnitude<.04f)return state;
+            if(state=="run"&&player.Stick.sqrMagnitude<.04f)return "sprintstop";
+            if(state=="turninplace"&&clock<.5f&&speed<1)return state;
+            if(speed<.8f&&delta/Mathf.Max(.001f,dt)>120)return "turninplace";
             running=speed>(running?2.7f:3.3f);
             return running?"run":speed>.45f?"walk":"idle";
         }
         airTime=0;
         if(!wasFlying)return "boost";
-        if(state=="boost"&&clock<.65f)return "boost";
+        if(state=="boost"&&clock<Mathf.Max(.95f,PeakAnimationTiming.GroundLaunch))return "boost";
+        if(player.ReactionState=="hitfly"||player.ReactionState=="pushback"||player.ReactionState=="losecontrol")return player.ReactionState;
+        if(player.UTurnActive)return player.UTurnSign<0?"uturnleft":"uturnright";
+        if(player.FlightEngaged&&!player.FlightLaunchReady)return "takeoff";
         if(player.Turbo&&moving)return "turbo";
         if(!moving)
         {
@@ -243,7 +260,7 @@ public sealed class RecoveredFlightHero : MonoBehaviour
             if((state=="backbrake"&&clock<.45f)||(state=="brake"&&clock<.25f)||(state=="heavybrake"&&clock<.65f))return state;
             return "hover";
         }
-        if(state=="hover"||state=="idle"||state=="fall"||state=="land"||state=="hardland")return "takeoff";
+        if(state=="hover"||state=="idle"||state=="fall"||state.EndsWith("land"))return "takeoff";
         if(state=="takeoff"&&clock<.55f)return "takeoff";
         return "flight";
     }
@@ -252,13 +269,15 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         if(!ready||Time.deltaTime<=0)return;
         float dt=Mathf.Min(Time.deltaTime,.08f);
         float pace=new Vector2(player.Velocity.x,player.Velocity.z).magnitude; // steps match the ground he covers
-        clock+=dt*(state=="walk"?Mathf.Clamp(pace/1.85f,.7f,1.8f):state=="run"?Mathf.Clamp(pace/6.2f,.7f,2):state=="land"?1.2f:1);
+        float oldClock=clock;clock+=dt*(state=="walk"?Mathf.Clamp(pace/1.85f,.7f,1.8f):state=="run"?Mathf.Clamp(pace/6.2f,.7f,2):state=="land"?1.2f:1);
+        if(state=="sprintstop"&&oldClock<PeakAnimationTiming.FootSlide&&clock>=PeakAnimationTiming.FootSlide)
+            player.EmitAnimationEvent("FootSlide");
         string next=Select(dt);wasFlying=player.Flying;
         if(next!=state)
         {
             Array.Copy(displayed,from,PoseCount);
             blendRate=next.EndsWith("land")?10:state.EndsWith("land")?3.2f:5.6f;
-            clock=0;state=next;blend=0;
+            clock=0;state=next;blend=0;if(next.EndsWith("land"))player.EmitAnimationEvent("Land");
         }
         Target(to);
         if(player.PowerPoseActive && clips.ContainsKey(player.PowerPose))

@@ -12,6 +12,7 @@ public sealed class PeakSkylinePortrait : IDisposable
     RenderTexture portrait;
     int renderedSuit=-1;
     public bool Ready=>renderedSuit>=0&&portrait&&portrait.IsCreated();
+    public void Invalidate(){renderedSuit=-1;}
     static Quaternion Q(float[] values,int i)=>new Quaternion(values[i],values[i+1],values[i+2],values[i+3]).normalized;
     static Vector3 V(float[] values,int i)=>new Vector3(values[i],values[i+1],values[i+2]);
     public Texture Capture(PeakPlayer player)
@@ -46,6 +47,8 @@ public sealed class PeakSkylinePortrait : IDisposable
             foreach(var skin in skins){skin.updateWhenOffscreen=true;skin.shadowCastingMode=ShadowCastingMode.Off;skin.receiveShadows=false;}
             // The live cape is cloth-deformed in the player's frame. Use the source
             // rest vertices, original skin weights and matching bind matrices instead.
+            if(capeSource.GetComponent<MeshRenderer>().enabled)
+            {
             var cape=new GameObject("Original cape, idle pose");
             cape.transform.SetParent(clone.transform,false);
             var skinCape=cape.AddComponent<SkinnedMeshRenderer>();skinCape.sharedMaterials=capeSource.GetComponent<MeshRenderer>().sharedMaterials;
@@ -61,6 +64,7 @@ public sealed class PeakSkylinePortrait : IDisposable
             }
             capeMesh.vertices=vertices;capeMesh.normals=normals;capeMesh.boneWeights=weights;capeMesh.bindposes=skins[0].sharedMesh.bindposes;capeMesh.RecalculateBounds();
             skinCape.bones=bones;skinCape.rootBone=bones[0];skinCape.sharedMesh=capeMesh;skinCape.localBounds=new Bounds(Vector3.up,Vector3.one*5);skinCape.updateWhenOffscreen=true;skinCape.shadowCastingMode=ShadowCastingMode.Off;skinCape.receiveShadows=false;
+            }
             foreach(var t in stage.GetComponentsInChildren<Transform>(true))t.gameObject.layer=Layer;
             var cameraObject=new GameObject("Portrait camera",typeof(Camera));
             cameraObject.transform.SetParent(stage.transform,false);cameraObject.layer=Layer;

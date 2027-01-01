@@ -6,12 +6,23 @@ using UnityEngine;
 // Traffic and people on the streets that are loaded. They are reused near the hero instead of existing city-wide.
 public sealed class CityLife : MonoBehaviour
 {
-    public struct Lane { public Vector3 a,b; public float width; }
-    sealed class Car { public Transform t; public int lane; public float along,speed,now; public bool parked; public CityInteractable actor; }
+    public struct Lane { public Vector3 a,b; public float width; public int roadClass; public CityDistricts.Kind district; }
+    sealed class Car { public Transform t; public int lane; public float along,speed,now; public bool parked; public CityInteractable actor; public string model; public float length,rear; public Transform trailer; public BoxCollider trailerCollider; public float trailerLength; public Vector3 axle; }
     sealed class Walker { public Transform t; public Animator animator; public int lane; public float along,speed,sign,side; public CityInteractable actor; public RecoveredPedestrian recovered; }
 
     public PeakPlayer player;
     public LivingCityTransport Transport {get; private set;}
+    public RecoveredCityLife RecoveredCity {get;private set;}
+    public int TrailerVehicles=>cars.Count(c=>c.trailer&&c.t.gameObject.activeSelf);
+    public int TrailerVariants=>RecoveredCity?RecoveredCity.TrailerVariants:0;
+    public int BirdVariants=>RecoveredCity?RecoveredCity.BirdVariants:0;
+    public int ActiveBirds=>RecoveredCity?RecoveredCity.ActiveBirds:0;
+    public CityDistricts.Kind AreaAt(Vector3 p)=>CityDistricts.Classify(p);
+    public void CollectAudioCarriers(List<PeakFoley.VehicleSample> results,Vector3 listener,float radius)
+    {
+        float r2=radius*radius;foreach(var c in cars){if(!c.t.gameObject.activeSelf||c.parked||c.actor.Detached||c.actor.Frozen||c.now<.1f||(c.t.position-listener).sqrMagnitude>r2)continue;results.Add(new PeakFoley.VehicleSample(c.t.GetInstanceID(),c.t.position,c.now,"Car"));}
+        Transport?.CollectAudioCarriers(results,listener,radius);
+    }
     public readonly List<Lane> lanes=new List<Lane>();
     readonly Dictionary<Vector2Int,CityRoad[]> roads=new Dictionary<Vector2Int,CityRoad[]>();
     readonly Dictionary<Vector2Int,List<int>> starts=new Dictionary<Vector2Int,List<int>>(); // lanes by the 4 m cell they start in
@@ -61,10 +72,11 @@ public sealed class CityLife : MonoBehaviour
     {
         city.RoadsLoaded+=(id,r)=>{roads[id]=r;changed=true;};city.RoadsUnloaded+=id=>{roads.Remove(id);changed=true;};
     }
-    public void SetQuality(int q){quality=q;Transport?.SetQuality(q);}
+    public void SetQuality(int q){quality=q;Transport?.SetQuality(q);RecoveredCity?.SetQuality(q);}
 
     public void Populate()
     {
+        RecoveredCity=gameObject.AddComponent<RecoveredCityLife>();RecoveredCity.Begin(player);
         var hd=Resources.LoadAll<GameObject>("Environment/Vehicles");var real=hd.Where(p=>p.name.StartsWith("HD")).ToArray();if(real.Length>0)hd=real;
         var originals=Resources.LoadAll<GameObject>("Environment/RecoveredVehicles").OrderBy(p=>p.name).ToArray();
         // Original models make up most traffic, with NYC HD cars retained for variety.
@@ -78,7 +90,18 @@ public sealed class CityLife : MonoBehaviour
             foreach(var c in model.GetComponentsInChildren<Collider>(true))c.enabled=false;
             var collider=root.gameObject.AddComponent<BoxCollider>();collider.center=new Vector3(0,b.size.y*k*.5f,0);collider.size=new Vector3(Mathf.Max(.7f,b.size.x*k),Mathf.Max(.7f,b.size.y*k),Mathf.Max(1.5f,b.size.z*k))*.94f;
             var actor=CityInteractable.Attach(root.gameObject,CityInteractable.Kind.Vehicle,collider,all[i%all.Length].name);
-            root.gameObject.SetActive(false);cars.Add(new Car{t=root,lane=-1,speed=8+i%5,parked=i>=40,actor=actor});
+            var c=new Car{t=root,lane=-1,speed=8+i%5,parked=i>=40,actor=actor,model=all[i%all.Length].name,length=collider.size.z,rear=collider.size.z*.5f};
+            if(!c.parked&&c.model.Contains("Original_Truck")&&RecoveredCity.TrailerVariants>0)
+            {
+                var art=RecoveredCity.GetTrailer(cars.Count);
+                var hinge=new GameObject("Articulated "+art.name+" trailer").transform;hinge.SetParent(root,false);hinge.localPosition=Vector3.back*(c.length*.5f+.08f);
+                var g=new GameObject("Original trailer mesh");g.transform.SetParent(hinge,false);
+                float scale=Mathf.Min(8.5f/art.length,2.36f/art.width);g.transform.localScale=Vector3.one*scale;
+                g.AddComponent<MeshFilter>().sharedMesh=art.mesh;g.AddComponent<MeshRenderer>().sharedMaterial=art.material;
+                var shape=hinge.gameObject.AddComponent<BoxCollider>();shape.center=new Vector3(0,art.height*scale*.5f,-art.length*scale*.5f);shape.size=new Vector3(art.width,art.height,art.length)*scale*.93f;
+                actor.RegisterCompoundShape(shape);c.trailer=hinge;c.trailerCollider=shape;c.trailerLength=art.length*scale;c.rear+=c.trailerLength;c.speed*=.83f;
+            }
+            root.gameObject.SetActive(false);cars.Add(c);
         }
         var people=Enumerable.Range(0,3).Select(i=>Resources.Load<GameObject>("RealWorld/Civilian"+i)).Where(p=>p).ToArray();
         for(int i=0;i<30&&(people.Length>0||RecoveredPedestrian.VariantCount>0);i++)
@@ -170,9 +193,9 @@ public sealed class CityLife : MonoBehaviour
     void Rebuild()
     {
         changed=false;var old=lanes.ToArray();lanes.Clear();starts.Clear();var index=new Dictionary<(Vector3,Vector3),int>();
-        void Add(Vector3 a,Vector3 b,float width)
+        void Add(Vector3 a,Vector3 b,float width,int roadClass)
         {
-            index[(a,b)]=lanes.Count;var c=Cell(a);if(!starts.TryGetValue(c,out var l))starts[c]=l=new List<int>();l.Add(lanes.Count);lanes.Add(new Lane{a=a,b=b,width=width});
+            index[(a,b)]=lanes.Count;var c=Cell(a);if(!starts.TryGetValue(c,out var l))starts[c]=l=new List<int>();l.Add(lanes.Count);lanes.Add(new Lane{a=a,b=b,width=width,roadClass=roadClass,district=CityDistricts.Classify((a+b)*.5f)});
         }
         foreach(var tile in roads.Values)foreach(var r in tile)
         {
@@ -180,7 +203,7 @@ public sealed class CityLife : MonoBehaviour
             for(int i=1;i<r.points.Length;i++)
             {
                 if((r.points[i]-r.points[i-1]).sqrMagnitude<1)continue;
-                Add(r.points[i-1],r.points[i],r.width);if(!r.oneWay)Add(r.points[i],r.points[i-1],r.width);
+                Add(r.points[i-1],r.points[i],r.width,r.roadClass);if(!r.oneWay)Add(r.points[i],r.points[i-1],r.width,r.roadClass);
             }
         }
         int Move(int i)=>i>=0&&index.TryGetValue((old[i].a,old[i].b),out int n)?n:-1;
@@ -188,18 +211,21 @@ public sealed class CityLife : MonoBehaviour
     }
     bool Walkable(in Lane l)=>l.width<26&&l.a.y<.5f&&l.b.y<.5f;
     // Prefers places the camera is not looking at, so nobody appears out of thin air.
-    int Find(float min,float max,bool walk)
+    int Find(float min,float max,bool walk,Car car=null)
     {
-        int found=-1;var p=player.transform.position;var look=player.View.transform.forward;
+        int found=-1;float score=-1;var p=player.transform.position;var look=player.View.transform.forward;
         for(int i=0;i<50&&lanes.Count>0;i++)
         {
             int id=Random.Range(0,lanes.Count);var l=lanes[id];var d=(l.a+l.b)*.5f-p;d.y=0;float m=d.magnitude;
             if(m<min||m>max||(l.b-l.a).sqrMagnitude<64||walk&&!Walkable(l))continue;
-            found=id;if(m>max*.7f||Vector3.Dot(d,look)<m*.3f)break;
+            if(car!=null&&car.trailer&&(l.width<13||l.roadClass==CityRoad.Path||l.district==CityDistricts.Kind.Campus||l.district==CityDistricts.Kind.Park||Vector3.Distance(l.a,l.b)<18))continue;
+            float prefer=car!=null?CityDistricts.VehiclePreference(l.district,car.model,car.trailer):CityDistricts.PedestrianDensity(l.district);
+            float candidate=prefer*(Vector3.Dot(d,look)<m*.3f?1.2f:.65f)*Random.Range(.65f,1.25f);
+            if(candidate>score){score=candidate;found=id;}
         }
         return found;
     }
-    int Next(int lane)
+    int Next(int lane,Car car=null)
     {
         var l=lanes[lane];var d=(l.b-l.a).normalized;var c=Cell(l.b);int next=-1;float best=-2;
         for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)
@@ -207,7 +233,7 @@ public sealed class CityLife : MonoBehaviour
             if(!starts.TryGetValue(new Vector2Int(c.x+x,c.y+z),out var list))continue;
             foreach(int id in list)
             {
-                var n=lanes[id];if((n.a-l.b).sqrMagnitude>4)continue;
+                var n=lanes[id];if((n.a-l.b).sqrMagnitude>4||car!=null&&car.trailer&&(n.width<13||Vector3.Dot(d,(n.b-n.a).normalized)<.12f))continue;
                 float fit=Vector3.Dot(d,(n.b-n.a).normalized);if(fit>-.95f)fit+=Random.value*.9f; // now and then a turn
                 if(fit>best){best=fit;next=id;}
             }
@@ -226,24 +252,27 @@ public sealed class CityLife : MonoBehaviour
             foreach(var c in cars)
             {
                 if(c.parked)continue;
+                if(c.actor.Frozen&&c.t.gameObject.activeSelf){i++;continue;}
                 if(c.actor.Detached||c.actor.Reserved){if(c.actor.CanRecycle){c.actor.ResetForPool();c.lane=-1;c.t.gameObject.SetActive(false);}else continue;}
                 if(c.lane>=0&&(c.t.position-p).sqrMagnitude<240*240&&i++<budget)continue;
-                c.lane=p.y<180&&i<budget?Find(45,210,false):-1;c.along=Random.value*.8f;c.now=c.speed;
-                if(c.lane>=0){Place(c);if((c.t.position-p).sqrMagnitude<30*30)c.lane=-1;else i++;}c.t.gameObject.SetActive(c.lane>=0); // solid: never on top of the hero
+                c.lane=p.y<180&&i<budget?Find(45,210,false,c):-1;c.along=Random.value*.8f;c.now=c.speed;
+                if(c.lane>=0){c.t.gameObject.SetActive(false);Place(c);if((c.t.position-p).sqrMagnitude<30*30||!SpawnClear(c))c.lane=-1;else i++;}c.t.gameObject.SetActive(c.lane>=0); // solid: never on top of the hero
             }
             budget=quality==0?0:quality==1?14:28;i=0;
             foreach(var c in cars)
             {
                 if(!c.parked)continue;
+                if(c.actor.Frozen&&c.t.gameObject.activeSelf){i++;continue;}
                 if(c.actor.Detached||c.actor.Reserved){if(c.actor.CanRecycle){c.actor.ResetForPool();c.lane=-1;c.t.gameObject.SetActive(false);}else continue;}
                 if(c.lane>=0&&(c.t.position-p).sqrMagnitude<130*130&&i++<budget)continue;
-                c.lane=p.y<110&&i<budget?Find(12,115,true):-1;c.along=Random.Range(.2f,.8f);
-                if(c.lane>=0){Place(c);if((c.t.position-p).sqrMagnitude<10*10||cars.Any(o=>o!=c&&o.parked&&o.lane>=0&&(o.t.position-c.t.position).sqrMagnitude<36))c.lane=-1;else i++;}
+                c.lane=p.y<110&&i<budget?Find(12,115,true,c):-1;c.along=Random.Range(.2f,.8f);
+                if(c.lane>=0){c.t.gameObject.SetActive(false);Place(c);if((c.t.position-p).sqrMagnitude<10*10||!SpawnClear(c)||cars.Any(o=>o!=c&&o.parked&&o.lane>=0&&(o.t.position-c.t.position).sqrMagnitude<36))c.lane=-1;else i++;}
                 c.t.gameObject.SetActive(c.lane>=0);
             }
-            budget=quality==0?10:quality==1?20:30;i=0;
+            budget=Mathf.Min(30,Mathf.RoundToInt((quality==0?10:quality==1?20:30)*CityDistricts.PedestrianDensity(AreaAt(p))));i=0;
             foreach(var w in walkers)
             {
+                if(w.actor.Frozen&&w.t.gameObject.activeSelf){i++;continue;}
                 if(w.actor.Detached||w.actor.Reserved){if(w.actor.CanRecycle){w.actor.ResetForPool();w.lane=-1;w.t.gameObject.SetActive(false);}else continue;}
                 if(w.lane>=0&&(w.t.position-p).sqrMagnitude<120*120&&i++<budget)continue;
                 w.lane=p.y<90&&i<budget?Find(18,95,true):-1;w.along=Random.value;
@@ -252,15 +281,16 @@ public sealed class CityLife : MonoBehaviour
         }
         foreach(var c in cars)
         {
-            if(c.lane<0||c.actor.Detached||c.parked)continue;
+            if(c.trailerCollider)c.trailerCollider.enabled=!c.actor.IsHeld&&!c.actor.VisualDestroyed;
+            if(c.lane<0||c.actor.Detached||c.parked||c.actor.Frozen){if(c.actor.Frozen)c.now=0;continue;}
             var l=lanes[c.lane];float length=Vector3.Distance(l.a,l.b),want=c.speed*Mathf.Clamp(l.width/10,.8f,1.5f)*(c.actor.Reserved?1.3f:1);
-            foreach(var o in cars){if(o==c||o.actor.Detached||o.lane!=c.lane||o.parked)continue;float gap=(o.along-c.along)*length;if(gap>0&&gap<14)want=Mathf.Min(want,Mathf.Max(0,(gap-6)*1.2f));}
+            foreach(var o in cars){if(o==c||o.actor.Detached||o.lane!=c.lane||o.parked)continue;float gap=(o.along-c.along)*length-o.rear-c.length*.5f;if(gap>-2&&gap<14&&o.along>c.along)want=Mathf.Min(want,Mathf.Max(0,(gap-2)*1.2f));}
             // Shared light phases: north-south and east-west streets take turns.
             if(c.along>.7f&&length>40&&l.a.y<.5f){var d=l.b-l.a;if((Mathf.FloorToInt(Time.time/11)%2==0)!=Mathf.Abs(d.z)>Mathf.Abs(d.x))want=Mathf.Min(want,Mathf.Max(0,(.9f-c.along)*length*.6f));}
             c.now=Mathf.MoveTowards(c.now,want,dt*(want<c.now?9:4));c.along+=dt*c.now/length;
             if(c.along>=1)
             {
-                int next=Next(c.lane);
+                int next=Next(c.lane,c);
                 if(next<0&&c.actor.Reserved){c.along=1;c.now=0;} // a mission target stops at a dead end instead of vanishing
                 else{c.lane=next;c.along=0;if(next<0){c.t.gameObject.SetActive(false);continue;}}
             }
@@ -269,13 +299,22 @@ public sealed class CityLife : MonoBehaviour
         foreach(var w in walkers)
         {
             if(w.lane<0||w.actor.Detached)continue;
-            if(w.actor.Reserved){if(w.animator && w.animator.enabled)w.animator.SetFloat("Speed",0);if(w.recovered)w.recovered.SetMotion(0);continue;}
+            if(w.actor.Frozen){if(w.animator&&w.animator.enabled)w.animator.SetFloat("Speed",0);if(w.recovered){w.recovered.UpdateAmbient(p,true,false,dt);w.recovered.SetMotion(0);}continue;}
+            if(w.actor.Reserved){if(w.animator && w.animator.enabled)w.animator.SetFloat("Speed",0);if(w.recovered){w.recovered.UpdateAmbient(p,true,false,dt);w.recovered.SetMotion(0);}continue;}
             var l=lanes[w.lane];bool scared=Time.time<w.actor.FearUntil;
             if(scared){var dir=(l.b-l.a).normalized;if(Vector3.Dot(w.t.position-p,dir)*w.sign<0)w.sign=-w.sign;}
-            w.along+=dt*w.speed*(scared?2.6f:1)*w.sign/Mathf.Max(1,Vector3.Distance(l.a,l.b));
+            float social=w.recovered?w.recovered.UpdateAmbient(p,false,scared,dt):1f;
+            w.along+=dt*w.speed*(scared?2.6f:1)*social*w.sign/Mathf.Max(1,Vector3.Distance(l.a,l.b));
             if(w.along>1||w.along<0){w.along=Mathf.Clamp01(w.along);w.sign=-w.sign;}
-            Place(w);if(w.animator && w.animator.enabled)w.animator.SetFloat("Speed",scared?1.4f:.7f);if(w.recovered){w.recovered.SetMotion(w.speed*(scared?2.6f:1),scared);w.recovered.SetLOD(Vector3.Distance(w.t.position,p));}
+            Place(w);if(w.animator && w.animator.enabled)w.animator.SetFloat("Speed",(scared?1.4f:.7f)*social);if(w.recovered){w.recovered.SetMotion(w.speed*(scared?2.6f:1)*social,scared);w.recovered.SetLOD(Vector3.Distance(w.t.position,p));}
         }
+    }
+    bool SpawnClear(Car c)
+    {
+        // Avoid spawning a new body over existing traffic, props or building collision.
+        float front=c.length*.5f,rear=c.rear;
+        var center=c.t.position+c.t.forward*(front-rear)*.5f+Vector3.up*.85f;
+        return !Physics.CheckBox(center,new Vector3(1.12f,.48f,(front+rear)*.5f+.35f),c.t.rotation,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
     }
     void Place(Car c,float dt=0)
     {
@@ -283,6 +322,20 @@ public sealed class CityLife : MonoBehaviour
         var at=Vector3.Lerp(l.a,l.b,c.along)+Vector3.Cross(Vector3.up,d)*(c.parked?l.width*.5f-1.15f:l.width*.16f)+Vector3.up*.03f;var turn=Quaternion.LookRotation(d);
         if(dt<=0)c.t.SetPositionAndRotation(at,turn);
         else c.t.SetPositionAndRotation(Vector3.Lerp(c.t.position,at,1-Mathf.Exp(-9*dt)),Quaternion.Slerp(c.t.rotation,turn,1-Mathf.Exp(-5*dt)));
+        if(c.trailer)
+        {
+            Vector3 hitch=c.trailer.position;float baseLength=c.trailerLength*.72f;
+            if(dt<=0){c.trailer.rotation=c.t.rotation;c.axle=hitch-c.t.forward*baseLength;}
+            else
+            {
+                var pull=hitch-c.axle;pull.y=0;if(pull.sqrMagnitude<.05f)pull=c.t.forward;
+                var wish=Quaternion.LookRotation(pull.normalized);
+                // The axle follows the actual hitch with limited articulation; no rigid teleport through turns.
+                var limited=Quaternion.RotateTowards(c.t.rotation,wish,42);
+                c.trailer.rotation=Quaternion.RotateTowards(c.trailer.rotation,limited,dt*100);
+                c.axle=hitch-c.trailer.forward*baseLength;
+            }
+        }
     }
     void Place(Walker w)
     {

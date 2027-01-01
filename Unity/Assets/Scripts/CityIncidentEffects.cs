@@ -5,7 +5,9 @@ public sealed class CityIncidentEffects : MonoBehaviour
 {
     [System.Serializable] sealed class FragmentPack {public Fragment[] shards;}
     [System.Serializable] sealed class Fragment {public string name;public int source;public float[] pos,norm;public int[] tri;}
-    Mesh[] fragmentMeshes;
+    Mesh[] fragmentMeshes;CitySurfaceContact contacts;
+    public int ActiveScorches=>contacts?contacts.ActiveScorches:0;public int WaterSplashEvents=>contacts?contacts.SplashEvents:0;public int ScorchCapacity=>contacts?contacts.DecalCapacity:0;
+    public void BeamContact(Collider hit,Vector3 point,Vector3 normal,bool ice=false){if(contacts)contacts.BeamContact(hit,point,normal,ice);}
     public int RecoveredFragmentCount=>fragmentMeshes?.Length??0;
     ParticleSystem[] pool;int next;Material particleMaterial, debrisMaterial;Rigidbody[] chunks;float[] hideAt;int nextChunk;MaterialPropertyBlock chunkColor;
     public int ActiveDebrisCount {get {int n=0;if(chunks!=null)foreach(var c in chunks)if(c&&c.gameObject.activeSelf)n++;return n;}}
@@ -32,7 +34,7 @@ public sealed class CityIncidentEffects : MonoBehaviour
     }
     void Awake()
     {
-        LoadFragments();
+        LoadFragments();contacts=gameObject.AddComponent<CitySurfaceContact>();
         // Debris shares the hero's layer: it must not stop him, the beam or the camera.
         Physics.IgnoreLayerCollision(2,2);
         var shader=Shader.Find("Sprites/Default");if(!shader)return;

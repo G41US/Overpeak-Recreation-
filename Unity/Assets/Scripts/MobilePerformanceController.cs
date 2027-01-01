@@ -25,11 +25,11 @@ public sealed class MobilePerformancePolicy
         Tier=0;slow=steady=0;nextChange=nextUp=now+60;
     }
     // Called every four seconds, not every frame. Bad p95 proportionality is represented by late-frame fraction.
-    public bool Observe(float now,float meanMs,float lateFraction,bool memoryPressure)
+    public bool Observe(float now,float meanMs,float lateFraction,bool memoryPressure,int fpsOverride=0)
     {
         int before=Tier;
         if(memoryPressure){ForceLowest(now);return before!=Tier;}
-        float budget=Tier==2?1000f/60:1000f/30;
+        float budget=fpsOverride>0?1000f/fpsOverride:Tier==2?1000f/60:1000f/30;
         bool bad=meanMs>budget*1.23f||lateFraction>.25f;
         bool good=meanMs<budget*1.09f&&lateFraction<.05f;
         slow=bad?slow+1:0;steady=good?steady+1:0;
@@ -86,7 +86,7 @@ public sealed class MobilePerformanceController : MonoBehaviour
     public float LateFraction { get; private set; }
     public long UnityAllocatedMB { get; private set; }
     public long MemoryBudgetMB => memoryBudget>>20;
-    public int TargetFps => EffectiveTier==2?60:30;
+    public int TargetFps => !PeakOptions.Limit30&&EffectiveTier==2?60:30;
     public string Status => (Adaptive?"Adaptive":"Manual")+" · "+TierNames[EffectiveTier]+
         " · "+(AverageFps>0?AverageFps.ToString("0")+" FPS":"warming up")+
         " · "+UnityAllocatedMB+"/"+MemoryBudgetMB+" MB Unity memory";
@@ -134,6 +134,7 @@ public sealed class MobilePerformanceController : MonoBehaviour
         policy.SetCeiling(ceiling,now);
         ApplyTier();ResetWindow(now);
     }
+    public void RefreshFrameCap(){if(policy!=null){ApplyTier();ResetWindow(Time.realtimeSinceStartup);}}
     public void SetAdaptive(bool enabled)
     {
         if(Adaptive==enabled)return;
@@ -169,7 +170,7 @@ public sealed class MobilePerformanceController : MonoBehaviour
             long bytes=Profiler.GetTotalAllocatedMemoryLong();UnityAllocatedMB=bytes>>20;
             // Require two consecutive over-budget windows before forcing lowest, except OS warning.
             bool over=bytes>memoryBudget;memoryWindows=over?memoryWindows+1:0;
-            if(Adaptive&&policy.Observe(now,sum/frames*1000,LateFraction,memoryWindows>=2))
+            if(Adaptive&&policy.Observe(now,sum/frames*1000,LateFraction,memoryWindows>=2,PeakOptions.Limit30?30:0))
             {
                 ApplyTier();
                 Debug.Log("PeakPerf: tier="+EffectiveTier+" target="+TargetFps+" observed="+AverageFps.ToString("0.0")+" FPS late="+LateFraction.ToString("0.00")+" memMB="+UnityAllocatedMB);

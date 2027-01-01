@@ -13,7 +13,7 @@ namespace OverPeak.World
             public Vector3 left,right;
             public float height,thickness,wallU,wallLength,eave,floor;
             public Color32 tint;
-            public int style,flags;
+            public int style,flags,room; public float roomWidth,roomDepth;
         }
         public Kind Type {get; private set;}
         public bool Broken {get; private set;}
@@ -23,7 +23,9 @@ namespace OverPeak.World
         public static int LiveCount {get; private set;}
         public static int BrokenCount {get; private set;}
         BoxCollider shape;MeshRenderer visual;Mesh mesh;
-        bool near;float lastHit=-10;
+        bool near,shown;float lastHit=-10;Spec stored;CityRecoveredRoom interior;
+        public bool HasRoom=>interior;public bool RoomDamaged=>interior&&interior.Damaged;public bool CanOpenRoom=>Type==Kind.Facade&&stored.room>=0&&stored.roomWidth>0;
+        public Vector3 RoomEntry=>transform.position-SurfaceNormal*.8f-Vector3.up*stored.height*.5f;
         public const int Layer=1;const float SeenFrom=600; // one draw call each, and a few pixels wide beyond this
         static readonly CityMeshBuffer scratch=new CityMeshBuffer(); // main thread only
         public static void LimitView(Camera camera){var far=new float[32];far[Layer]=SeenFrom;camera.layerCullDistances=far;}
@@ -31,7 +33,7 @@ namespace OverPeak.World
         {
             var go=new GameObject(spec.kind==Kind.Facade?"Breakable storefront section":"Breakable bridge guardrail");
             go.layer=Layer;go.transform.SetParent(tile,false);
-            var section=go.AddComponent<CityBreakableSection>();section.Type=spec.kind;
+            var section=go.AddComponent<CityBreakableSection>();section.Type=spec.kind;section.stored=spec;
             section.Health=spec.kind==Kind.Facade?85:110;
             var direction=(spec.right-spec.left).normalized;
             Vector3 normal=Vector3.Cross(Vector3.up,direction).normalized;section.SurfaceNormal=tile.TransformDirection(normal);
@@ -66,17 +68,23 @@ namespace OverPeak.World
         void OnEnable(){LiveCount++;}
         void OnDisable(){LiveCount=Mathf.Max(0,LiveCount-1);}
         void OnDestroy(){if(mesh)CityBackdrop.Dispose(mesh);}
-        public void SetVisible(bool value){if(visual)visual.enabled=value&&!Broken;}
-        public void SetNear(bool value){near=value;if(shape)shape.enabled=value&&!Broken;}
+        public void SetVisible(bool value){shown=value;if(visual)visual.enabled=value&&!Broken;if(interior)interior.SetVisible(value);}
+        public void SetNear(bool value){near=value;if(shape)shape.enabled=value&&!Broken;if(interior)interior.SetNear(value);}
         public void Hit(float amount)=>Impact(amount,transform.position,Vector3.up);
         public bool Impact(float damage,Vector3 point,Vector3 direction)
         {
-            if(!near||Broken||damage<=0||(float.IsNaN(damage)||float.IsInfinity(damage))||Time.time<lastHit+.075f)return false;
-            lastHit=Time.time;Health=Mathf.Max(0,Health-damage);
+            if(!near||damage<=0||(float.IsNaN(damage)||float.IsInfinity(damage))||Time.time<lastHit+.075f)return false;
+            lastHit=Time.time;if(Broken)return interior&&interior.Impact(damage,point,direction);Health=Mathf.Max(0,Health-damage);
             var fx=CityGame.Instance?.IncidentFx;
             if(Health>0){fx?.Burst(point,false);return true;}
             Broken=true;BrokenCount++;if(shape)shape.enabled=false;if(visual)visual.enabled=false;
-            fx?.ShatterStructure(point,direction,Type==Kind.BridgeGuardrail);return true;
+            fx?.ShatterStructure(point,direction,Type==Kind.BridgeGuardrail);
+            if(CanOpenRoom)
+            {
+                interior=CityRecoveredRoom.Create(transform,stored.room,stored.roomWidth,stored.roomDepth,stored.height,SurfaceNormal);
+                if(interior){interior.SetVisible(shown);interior.SetNear(near);}
+            }
+            return true;
         }
     }
 }

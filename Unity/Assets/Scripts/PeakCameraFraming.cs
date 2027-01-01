@@ -22,7 +22,7 @@ public static class PeakCameraFraming
         float fast=flying&&turbo?Mathf.SmoothStep(0,1,Mathf.Clamp01((speed-28)/60)):0;
         // Turbo's extra pullback follows actual speed, not just a stationary button press.
         float distance=flying?4.25f+1.45f*cruise+1.15f*fast:3.85f;
-        float fov=flying?72+8*cruise+6*fast:65;
+        float fov=Mathf.Clamp((flying?72+8*cruise+6*fast:65)+PeakOptions.FieldOfViewTrim,50,100);
         float height=flying?.65f+.55f*cruise+.25f*fast:.60f;
         float shoulder=flying?.20f+.08f*cruise:.24f;
         return new Frame(distance*modeScale,fov,height,shoulder,flying?1.23f:1.40f);

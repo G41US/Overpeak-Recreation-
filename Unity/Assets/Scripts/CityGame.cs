@@ -16,6 +16,9 @@ public sealed class CityGame : MonoBehaviour
     public CityStreetProps Props { get; private set; }
     public CityIncidentEffects IncidentFx { get; private set; }
     public SideMissionDirector Missions { get; private set; }
+    public FlightChallengeDirector Challenges {get;private set;}
+    public PeakFreeRoamExtras Extras {get;private set;}
+    public void Say(string text)=>hud?.Say(text);
     public MobilePerformanceController Performance { get; private set; }
     public Rect MapArea { get; private set; } // world metres covered by the map picture
     public Vector3? Waypoint;
@@ -60,9 +63,15 @@ public sealed class CityGame : MonoBehaviour
         IncidentFx=new GameObject("Street impact pool").AddComponent<CityIncidentEffects>();
         Props=new GameObject("Interactive street props").AddComponent<CityStreetProps>();Props.Begin(Life,Player);
         Missions=new GameObject("City incidents").AddComponent<SideMissionDirector>();Missions.Begin(this);
+        Challenges=gameObject.AddComponent<FlightChallengeDirector>();Challenges.Begin(this);Challenges.Said+=hud.Say;Challenges.Completed+=_=>Patrol.Reward(10);
+        Extras=gameObject.AddComponent<PeakFreeRoamExtras>();Extras.Begin(this);
         SetQuality(Quality);SetNight(PlayerPrefs.GetInt("peak.night",0)==1);
         Performance=gameObject.AddComponent<MobilePerformanceController>();Performance.Begin(this,ApplyEffectiveQuality);
-        hud.Loading("Ready",1);yield return null;hud.Play();Ready=true;Debug.Log("PeakStartup: READY "+City.Stats);
+        hud.Loading("Ready",1);yield return null;hud.Play();Ready=true;
+#if !PEAK_AUTOTEST
+        if(PeakOptions.ResumeLastLocation)Extras.ResumeSaved();
+#endif
+        Debug.Log("PeakStartup: READY "+City.Stats);
     }
     void Update()
     {

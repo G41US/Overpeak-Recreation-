@@ -23,13 +23,13 @@ namespace OverPeak.World
         {
             public Kind kind; public Tile tile; public Chunk chunk; public CityBackdrop.Landmark landmark;
             public int quality,meshId,step; public bool split; public volatile bool cancelled; public float score;
-            public CityBuffers data; public Exception error; public Chunk fresh;
+            public CityBuffers data; public byte[] audioSurface; public Exception error; public Chunk fresh;
         }
         private sealed class Tile
         {
             public Vector2Int id; public Job detailJob,nearJob; public TileView view;
             public bool detail,near,solid,shown,failed,sectionsInstalled; public int nearQuality; public float lastWanted,score;
-            public readonly List<CityBreakableSection> sections=new List<CityBreakableSection>(); public Mesh bakingMesh; public CityRoad[] roads; public Vector3[] lamps;
+            public readonly List<CityBreakableSection> sections=new List<CityBreakableSection>(); public Mesh bakingMesh; public byte[] audioSurface; public CityRoad[] roads; public Vector3[] lamps;
         }
         private sealed class TileView { public GameObject root,visual; public MeshFilter[] filters; public MeshRenderer[] renderers; public MeshCollider collider; public readonly long[] sizes=new long[Layers]; }
         private const int Buildings=0,Ground=1,FarTrees=2,RoofTrim=3,Props=4,Layers=5;
@@ -136,6 +136,23 @@ namespace OverPeak.World
                 var l=backdrop.landmarks[i];if(!l.ready&&(l.solid!=null||l.queued)&&(l.position-p).sqrMagnitude<(l.radius+20)*(l.radius+20))return false;
             }
             return true;
+        }
+
+        // Foley uses the resident near tile's audio-only grid and the real road width/deck height.
+        public FoleySurface AudioSurface(Vector3 p)
+        {
+            int tx=CityPack.TileOf(p.x),tz=CityPack.TileOf(p.z);
+            if(!tiles.TryGetValue(new Vector2Int(tx,tz),out var t))return FoleySurface.Unknown;
+            if(t.roads!=null)foreach(var road in t.roads)
+                for(int i=1;i<road.points.Length;i++)
+                {
+                    Vector3 a=road.points[i-1],b=road.points[i];float dx=b.x-a.x,dz=b.z-a.z;
+                    float k=Mathf.Clamp01(((p.x-a.x)*dx+(p.z-a.z)*dz)/Mathf.Max(dx*dx+dz*dz,1e-4f));
+                    float ex=a.x+dx*k-p.x,ez=a.z+dz*k-p.z;
+                    float width=road.width*.5f+1.2f;
+                    if(ex*ex+ez*ez<width*width&&Mathf.Abs(a.y+(b.y-a.y)*k-p.y)<2.8f)return FoleySurface.Hard;
+                }
+            return FoleySurfaceGrid.Read(t.audioSurface,p.x-tx*CityPack.TileSize,p.z-tz*CityPack.TileSize);
         }
 
         public string StreetName(Vector3 p)
@@ -304,7 +321,7 @@ namespace OverPeak.World
                 else if(!job.cancelled)
                 {
                     var data=pack.ReadDetail(job.tile.id.x,job.tile.id.y);
-                    if(job.kind==Kind.Detail)mesher.Detail(data,job.data,()=>job.cancelled);else mesher.Near(data,job.data,()=>job.cancelled,job.quality);
+                    if(job.kind==Kind.Detail)mesher.Detail(data,job.data,()=>job.cancelled);else{mesher.Near(data,job.data,()=>job.cancelled,job.quality);if(!job.cancelled)job.audioSurface=FoleySurfaceGrid.Build(data);}
                 }
             }
             catch(Exception e){job.error=e;}
@@ -401,7 +418,7 @@ namespace OverPeak.World
                     }
                     if(step==1){Show(t,RoofTrim,d.A,3);return true;}
                     Show(t,Props,d.B,4);
-                    bool first=!t.near;t.near=true;t.nearQuality=j.quality;t.nearJob=null;t.roads=d.roads;t.lamps=d.lamps.ToArray();lampsChanged=true;
+                    bool first=!t.near;t.near=true;t.nearQuality=j.quality;t.nearJob=null;t.audioSurface=j.audioSurface;t.roads=d.roads;t.lamps=d.lamps.ToArray();lampsChanged=true;
                     t.view.renderers[FarTrees].enabled=false;
                     if(first)Notify(()=>RoadsLoaded?.Invoke(t.id,t.roads));
                     return false;
@@ -533,7 +550,7 @@ namespace OverPeak.World
             for(int i=RoofTrim;i<=Props;i++)Empty(t,i);
             if(t.view.filters[FarTrees].sharedMesh!=null)t.view.renderers[FarTrees].enabled=true;
             var solid=t.view.collider.sharedMesh;t.view.collider.sharedMesh=null;if(solid!=null)CityBackdrop.Dispose(solid);
-            bool told=t.near;t.bakingMesh=null;t.solid=false;t.near=false;t.roads=null;t.lamps=null;lampsChanged=true;
+            bool told=t.near;t.bakingMesh=null;t.solid=false;t.near=false;t.audioSurface=null;t.roads=null;t.lamps=null;lampsChanged=true;
             if(told)Notify(()=>RoadsUnloaded?.Invoke(t.id));
         }
         private void Empty(Tile t,int layer)

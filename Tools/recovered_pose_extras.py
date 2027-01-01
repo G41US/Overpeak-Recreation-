@@ -2,7 +2,8 @@
 Uses the same original axis mapping as the R6 reference; checks all 13 R6 first frames
 before producing extra samples. No third-party dependencies.
 """
-import math,json
+import math,json,gzip
+from pathlib import Path
 
 def multiply(a,b):
     x,y,z,w=a;u,v,s,t=b
@@ -50,7 +51,10 @@ def add_extra_tracks(z,model,tracks):
     source="Project/Assets/Resources/Motions/"
     axis_data=json.loads(z.read("Project/ReferenceAssets/AvatarAxes.json"))
     axes={b["name"]:b for b in axis_data["bones"]}
-    def data(id): return json.loads(z.read(source+str(id)+".json"))
+    def data(id):
+        if id==1889:
+            with gzip.open(Path(__file__).with_name("recovered_losecontrol_1889.json.gz"),"rt") as f:return json.load(f)
+        return json.loads(z.read(source+str(id)+".json"))
     max_error=0
     for clip in tracks.values():
         frame=retarget_frame(model,axes,data(clip["source"])["values"][:99])
@@ -71,7 +75,7 @@ def add_extra_tracks(z,model,tracks):
         "hoverlean_center":1898,"hoverlean_left":1899,"hoverlean_right":1900,
         "hoverlean_down":1901,"hoverlean_up":1902,
         "glide":1873,"hardland":1726,"backbrake":1868,
-        "airpunch":1717,"airpunch2":1718,"airpunch3":1720,"groundpunch2":1919,"groundpunch3":1920,"chargewindup":1869,"chargepunch":1725,"carlift":1753,"carthrow":1756,"laserloop":1882,"laserstart":1883,"wallhit":1914}
+        "airpunch":1717,"airpunch2":1718,"airpunch3":1720,"groundpunch2":1919,"groundpunch3":1920,"chargewindup":1869,"chargepunch":1725,"carlift":1753,"carthrow":1756,"laserloop":1882,"laserstart":1883,"wallhit":1914,"crashland":1881,"slideland":1892,"sprintstop":1730,"turninplace":1887,"uturnleft":1868,"uturnright":1868,"hitfly":1879,"pushback":1915,"carunlift":1753,"losecontrol":1889}
     # The checkpoint keeps about 12 poses a second, which makes fast limbs jump; go back to the clips for 30.
     sources={k:c["source"] for k,c in tracks.items()};sources.update(additional)
     for name,id in sources.items():
@@ -84,4 +88,16 @@ def add_extra_tracks(z,model,tracks):
                 s=1 if sum(a[q+c]*b[q+c] for c in range(4))>=0 else -1
                 samples+=normalized([a[q+c]*(1-f)+b[q+c]*f*s for c in range(4)])
         tracks[name]={"source":id,"frames":n,"duration":max(1,frames-1)/rate,"rotations":[round(v,5) for v in samples]}
+    # Original Turn180 right uses the mirrored left clip. Reflection about the
+    # model X axis swaps paired limbs and negates quaternion Y/Z.
+    indices={b["name"]:i for i,b in enumerate(model["rig"])}
+    mirror=[indices.get(b["name"].replace("Left","Right") if "Left" in b["name"] else b["name"].replace("Right","Left"),i) for i,b in enumerate(model["rig"])]+[65]
+    source=tracks["uturnleft"]; mir=[]
+    for i in range(source["frames"]):
+        base=i*264
+        for j in mirror:
+            x,y,z,w=source["rotations"][base+j*4:base+j*4+4];mir.extend([x,-y,-z,w])
+    tracks["uturnright"]={**source,"rotations":mir}
+    source=tracks["carlift"];r=source["rotations"]
+    tracks["carunlift"]={**source,"rotations":[v for i in range(source["frames"]-1,-1,-1) for v in r[i*264:(i+1)*264]]}
     return tracks

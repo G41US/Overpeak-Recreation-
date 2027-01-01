@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Collections;
+using System.IO;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -12,11 +14,12 @@ public sealed class GameHud : MonoBehaviour
     static readonly Color Blue=new Color(.04f,.52f,1),Green=new Color(.19f,.82f,.35f),Orange=new Color(1,.62f,.04f),Red=new Color(1,.27f,.23f),Purple=new Color(.75f,.35f,.95f),Gray=new Color(.55f,.55f,.58f);
 
     CityGame game; UpdateCheck updates; Font medium,bold; Sprite round,disc;
-    RectTransform screen,safe,play,page,loading,bar; Text loadingText,status,speed,street,toast,incidentText,combatText,wantedText; Image shield,beamMeter; CanvasGroup controls; RoadMap radar; RawImage radarLand; Text radarScale; RectTransform radarRoot,heroArrow,radarDrone,radarPin,radarIncident,radarBearing; float radarMetres=380,radarUnits;
+    RectTransform screen,safe,play,page,loading,bar; Text loadingText,status,speed,street,toast,incidentText,combatText,wantedText; Image shield,beamMeter; CanvasGroup controls,playOpacity; RoadMap radar; RawImage radarLand; Text radarScale; RectTransform radarRoot,heroArrow,radarDrone,radarPin,radarIncident,radarBearing; float radarMetres=380,radarUnits;
     RectTransform droneMark,pinMark,incidentMark; Text droneText,pinText,incidentDistance; Image droneHealth; RectTransform stickBase,stick; Image reticle; Texture2D stickRing;
     readonly Dictionary<Pad,(RectTransform root,Image back,RawImage icon)> pads=new Dictionary<Pad,(RectTransform,Image,RawImage)>();
     readonly Dictionary<string,Texture2D> icons=new Dictionary<string,Texture2D>(); string current=""; float toastUntil,nextText; float mapZoom=8; Vector2 mapCenter; Rect safeArea; RectTransform dot;
-    int suitPreview,skillPage;bool previewCamera;
+    int suitPreview,skillPage,challengePage,photoIndex;bool previewCamera,photoMode,photoCapture;
+    float photoYaw=150,photoPitch=10,photoDistance=4.5f;Quaternion photoOriginalRotation;Vector3 photoOriginalPosition;float photoOriginalFov;Texture2D galleryTexture;
     PeakSkylinePortrait skylinePortrait;Texture2D skylineShade;RectTransform skylineSafe,skylineRail;
     static readonly Color MenuInk=new Color(.035f,.055f,.095f,.96f),MenuAccent=new Color(.97f,.075f,.16f,1);
     Vector3 oldViewPosition;Quaternion oldViewRotation;float oldViewFov;
@@ -83,7 +86,7 @@ public sealed class GameHud : MonoBehaviour
         var canvas=new GameObject("Screen",typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster)).GetComponent<Canvas>();canvas.transform.SetParent(transform);canvas.renderMode=RenderMode.ScreenSpaceOverlay;canvas.sortingOrder=2;
         var scaler=canvas.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1280,720);scaler.matchWidthOrHeight=1;
         screen=(RectTransform)canvas.transform;
-        safe=Fill("Safe area",screen);play=Fill("Playing",safe);BuildStatus();play.gameObject.SetActive(false);
+        safe=Fill("Safe area",screen);play=Fill("Playing",safe);playOpacity=play.gameObject.AddComponent<CanvasGroup>();BuildStatus();play.gameObject.SetActive(false);
         loading=Fill("Loading",screen);Paint(loading,new Color(.05f,.07f,.11f));
         Write(Box("Title",loading,new Vector2(.5f,.58f),Vector2.one*.5f,Vector2.zero,new Vector2(900,110)),"PEAK",84,Color.white,TextAnchor.MiddleCenter,true);
         loadingText=Write(Box("Progress",loading,new Vector2(.5f,.40f),Vector2.one*.5f,Vector2.zero,new Vector2(900,90)),"",24,Dim,TextAnchor.MiddleCenter);
@@ -143,6 +146,7 @@ public sealed class GameHud : MonoBehaviour
         if(Input.GetKeyDown(KeyCode.Escape)){if(page)Close();else OpenPause();}
         bool playing=!page;if(reticle.gameObject.activeSelf!=playing){reticle.gameObject.SetActive(playing);controls.alpha=playing?1:0;play.gameObject.SetActive(playing);}
         if(!playing){droneMark.gameObject.SetActive(false);pinMark.gameObject.SetActive(false);incidentMark.gameObject.SetActive(false);return;}
+        controls.alpha=PeakOptions.ControlOpacity;playOpacity.alpha=PeakOptions.HudOpacity;radarRoot.parent.localScale=Vector3.one*PeakOptions.MinimapScale;((RectTransform)street.transform.parent).anchoredPosition=new Vector2(16,-20-180*PeakOptions.MinimapScale);
         var p=game.Player;reticle.color=Time.time<p.HitFlash?Orange:new Color(1,1,1,.8f);DrawControls(p);
         var drone=game.Patrol.BossActive?game.Patrol.Drone:null;Mark(droneMark,droneText,drone?drone.transform.position:(Vector3?)null);if(drone)droneHealth.rectTransform.sizeDelta=new Vector2(84*Mathf.Clamp01(game.Patrol.DroneHealth),5);
         Mark(pinMark,pinText,game.Waypoint.HasValue?game.Waypoint.Value+Vector3.up*12:(Vector3?)null);
@@ -156,13 +160,13 @@ public sealed class GameHud : MonoBehaviour
         radarBearing.gameObject.SetActive(game.Waypoint.HasValue);
         if(game.Waypoint.HasValue){var delta=game.Waypoint.Value-p.transform.position;var bearing=new Vector2(delta.x,delta.z)*radarUnits;radarBearing.localRotation=Quaternion.Euler(0,0,-Mathf.Atan2(bearing.x,bearing.y)*Mathf.Rad2Deg);radarBearing.sizeDelta=new Vector2(2,Mathf.Min(70,bearing.magnitude));}
         Radar(radarDrone,drone?drone.transform.position:(Vector3?)null);Radar(radarPin,game.Waypoint);
-        var mission=game.Missions;Mark(incidentMark,incidentDistance,mission?mission.Marker:null);Radar(radarIncident,mission?mission.Marker:null);
-        incidentText.text=mission&&mission.Active?mission.Instruction:(p.Holding?"Lift again to release":"");
+        var mission=game.Missions;var challenge=game.Challenges;Vector3? objective=challenge&&challenge.Active?challenge.NextCheckpoint:mission?mission.Marker:null;Mark(incidentMark,incidentDistance,objective);Radar(radarIncident,objective);
+        incidentText.text=game.Extras&&game.Extras.TutorialActive?game.Extras.TutorialText:challenge&&challenge.Active?"Flight challenge "+(challenge.CurrentCheckpoint+1)+" / "+challenge.CheckpointCount+"   •  "+Mathf.CeilToInt(challenge.TimeRemaining)+"s":mission&&mission.Active?mission.Instruction:(p.Holding?"Lift again to release":"");
         toast.color=new Color(1,1,1,Mathf.Clamp01((toastUntil-Time.unscaledTime)*2));
         if(Time.unscaledTime<nextText)return;nextText=Time.unscaledTime+.2f;
         var patrol=game.Patrol;
         status.text=patrol.BossActive?patrol.BossName+"  •  Phase "+patrol.BossPhase+"   "+Mathf.RoundToInt(patrol.BossHealth*100)+"%":"Free roam   •   Rep "+patrol.Reputation;
-        combatText.text=patrol.BossActive&&patrol.IncomingAttack?"INCOMING ATTACK":p.BeamCooling?"LASER COOLING":p.ChargeProgress>.01f?"CHARGING "+Mathf.RoundToInt(p.ChargeProgress*100)+"%":p.ComboCount>0?"COMBO x"+p.ComboCount:"LASER ENERGY";
+        combatText.text=patrol.BossActive&&patrol.IncomingAttack?"INCOMING ATTACK":p.BeamCooling?"VISION COOLING":p.ChargeProgress>.01f?"CHARGING "+Mathf.RoundToInt(p.ChargeProgress*100)+"%":p.ComboCount>0?"COMBO x"+p.ComboCount:PeakPowerLoadout.BeamName.ToUpperInvariant();
         beamMeter.rectTransform.sizeDelta=new Vector2(166*Mathf.Clamp01(p.BeamEnergy),5);beamMeter.color=p.BeamCooling?Red:Orange;
         PeakProgression.SyncReputation(patrol.Reputation);
         wantedText.text=game.Life.Transport?game.Life.Transport.Status:"";
@@ -217,7 +221,7 @@ public sealed class GameHud : MonoBehaviour
     // ---- menu pages
     RectTransform Page(string id,string title,float width,float height)
     {
-        if(current=="wardrobe"&&id!="wardrobe")EndWardrobePreview();if(page)Destroy(page.gameObject);current=id;Time.timeScale=0;game.Player.ReleaseInput();
+        if((current=="wardrobe"||current=="paint")&&id!="wardrobe"&&id!="paint")EndWardrobePreview();if(current=="photo"&&id!="photo")EndPhoto();if(current=="gallery"&&id!="gallery")DisposeGallery();if(page)Destroy(page.gameObject);current=id;Time.timeScale=0;game.Player.ReleaseInput();
         page=Fill("Menu",screen);Paint(page,new Color(.02f,.03f,.05f,.85f),null,true);
         var card=Box("Card",page,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,new Vector2(width,height));
         float fit=Mathf.Min(1,Mathf.Min((safe.rect.width-20)/width,(safe.rect.height-20)/height));if(fit>0)card.localScale=Vector3.one*fit;
@@ -227,8 +231,8 @@ public sealed class GameHud : MonoBehaviour
         var close=Box("Close",card,Vector2.one,Vector2.one,new Vector2(-14,-14),new Vector2(48,48));Paint(close,RowTint,disc,true);Icon(close,"close",22,Dim);Tap(close,id=="pause"?(Action)Close:OpenPause);
         return card;
     }
-    public void Close(){if(current=="wardrobe")EndWardrobePreview();if(page)Destroy(page.gameObject);page=null;current="";Time.timeScale=1;}
-    void OnDestroy(){skylinePortrait?.Dispose();if(skylineShade)Destroy(skylineShade);}
+    public void Close(){if(current=="wardrobe"||current=="paint")EndWardrobePreview();if(current=="photo")EndPhoto();if(current=="gallery")DisposeGallery();if(page)Destroy(page.gameObject);page=null;current="";Time.timeScale=1;}
+    void OnDestroy(){skylinePortrait?.Dispose();if(skylineShade)Destroy(skylineShade);DisposeGallery();}
     RectTransform Row(RectTransform card,int index,string icon,Color tint,string title,string value,Action tap)
     {
         var r=Box(title,card,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-76-index*70),new Vector2(card.sizeDelta.x-40,62));Paint(r,RowTint,round,true);
@@ -271,7 +275,7 @@ public sealed class GameHud : MonoBehaviour
     public void OpenPause()
     {
         if(!game||!game.Ready)return;
-        if(current=="wardrobe")EndWardrobePreview();if(page)Destroy(page.gameObject);current="pause";Time.timeScale=0;game.Player.ReleaseInput();
+        if(current=="wardrobe"||current=="paint")EndWardrobePreview();if(current=="photo")EndPhoto();if(current=="gallery")DisposeGallery();if(page)Destroy(page.gameObject);current="pause";Time.timeScale=0;game.Player.ReleaseInput();
         page=Fill("Skyline Pause",screen);Paint(page,new Color(.025f,.04f,.075f,.76f),null,true);
         var art=Resources.Load<Texture2D>("UI/SkylineBackdrop");
         if(art)
@@ -327,17 +331,117 @@ public sealed class GameHud : MonoBehaviour
         float look=game.Player.lookSpeed;Row(c,4,"look",Green,"Camera speed",look<.9f?"Slow":look>1.1f?"Fast":"Normal",()=>{game.Player.lookSpeed=look<.9f?1:look>1.1f?.65f:1.45f;PlayerPrefs.SetFloat("peak.look",game.Player.lookSpeed);OpenSettings();});
         var fx=game.Player.GetComponent<FlightEffects>();Row(c,5,"shake",Orange,"Camera shake",fx&&fx.MotionEffectsStrength>.01f?"On":"Off",()=>{if(fx){fx.MotionEffectsStrength=fx.MotionEffectsStrength>.01f?0:1;PlayerPrefs.SetFloat("peak.cameraShake",fx.MotionEffectsStrength);}OpenSettings();});
         Row(c,6,"look",Blue,"Camera distance",game.Player.CameraDistanceLabel,()=>{game.Player.SetCameraDistancePreset((game.Player.CameraDistancePreset+1)%3);OpenSettings();});
-        Row(c,7,"download",Red,"Check for updates",updates.Available!=null?"New version":Application.version,()=>{OpenUpdates();StartCoroutine(updates.Check());});
+        Row(c,7,"settings",Red,"Advanced settings",null,OpenAdvancedSettings);
         if(game.Performance)Write(Box("Performance",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,7),new Vector2(660,24)),game.Performance.Status,15,Dim,TextAnchor.MiddleCenter);
     }
     public void OpenHero()
     {
-        var c=Page("hero","Hero progression",620,340);
+        var c=Page("hero","Hero and free roam",700,590);
         int pts=PeakProgression.AvailablePoints(game.Patrol.Reputation);
-        Write(Box("Points",c,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-60),new Vector2(500,28)),pts+" earned points available",20,Orange,TextAnchor.MiddleCenter,true);
-        var wardrobe=Row(c,0,"suit",Purple,"Wardrobe","Suits and capes",()=>{suitPreview=PeakProgression.EquippedSuit;OpenWardrobe();});wardrobe.anchoredPosition-=new Vector2(0,30);
-        var skills=Row(c,1,"skills",Blue,"Skills","Upgrade powers",()=>{skillPage=0;OpenSkills();});skills.anchoredPosition-=new Vector2(0,30);
-        Write(Box("Earn",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,14),new Vector2(560,40)),"Earn points through free-roam incidents and optional bosses.",16,Dim,TextAnchor.MiddleCenter);
+        Write(Box("Points",c,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-59),new Vector2(600,26)),pts+" earned points available",19,Orange,TextAnchor.MiddleCenter,true);
+        Row(c,0,"suit",Purple,"Wardrobe","Suits and capes",()=>{suitPreview=PeakProgression.EquippedSuit;OpenWardrobe();}).anchoredPosition-=new Vector2(0,25);
+        Row(c,1,"skills",Blue,"Skills","Upgrade powers",()=>{skillPage=0;OpenSkills();}).anchoredPosition-=new Vector2(0,25);
+        Row(c,2,"hero",Red,"Power loadout",PeakPowerLoadout.BeamName,OpenPowerLoadout).anchoredPosition-=new Vector2(0,25);
+        Row(c,3,"suit",Orange,"Paint studio",null,OpenPaintStudio).anchoredPosition-=new Vector2(0,25);
+        Row(c,4,"turbo",Blue,"Flight challenges",game.Challenges&&game.Challenges.Active?"Active":"35 courses",()=>{challengePage=0;OpenChallenges();}).anchoredPosition-=new Vector2(0,25);
+        Row(c,5,"map",Green,"Free roam tools","Photo, tutorial, daily",OpenExtras).anchoredPosition-=new Vector2(0,25);
+        Write(Box("Earn",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,13),new Vector2(630,28)),"Earn points through incidents and optional challenges.",16,Dim,TextAnchor.MiddleCenter);
+    }
+    void OpenPowerLoadout()
+    {
+        var c=Page("powers","Equipped powers",700,410);
+        Row(c,0,"hero",Red,"Eye beam",PeakPowerLoadout.BeamName,()=>{PeakPowerLoadout.SetBeam(((int)PeakPowerLoadout.SelectedBeam+1)%2);OpenPowerLoadout();});
+        Row(c,1,"turbo",Blue,"Signature power",PeakPowerLoadout.SignatureName,()=>{PeakPowerLoadout.SetSignature(((int)PeakPowerLoadout.SelectedSignature+1)%3);OpenPowerLoadout();});
+        Write(Box("Beam details",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,104),new Vector2(625,75)),"Heat vision damages and scorches. Ice vision freezes vehicles and pedestrians temporarily, with ice contact effects.",19,Color.white,TextAnchor.MiddleCenter);
+        Write(Box("Signature details",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,20),new Vector2(625,75)),"The force button uses your selected signature. Lift & throw carries objects; force wave pushes ahead; ground slam sends a close-range shockwave on nearby surfaces.",17,Dim,TextAnchor.MiddleCenter);
+    }
+    void OpenAdvancedSettings()
+    {
+        var c=Page("advanced","Advanced settings",720,690);
+        Row(c,0,"look",Blue,"Control size",PeakOptions.ControlSizeName,()=>{PeakOptions.CycleControlSize();OpenAdvancedSettings();});
+        Row(c,1,"quality",Blue,"Control opacity",Mathf.RoundToInt(PeakOptions.ControlOpacity*100)+"%",()=>{PeakOptions.CycleControlOpacity();OpenAdvancedSettings();});
+        Row(c,2,"quality",Blue,"HUD opacity",Mathf.RoundToInt(PeakOptions.HudOpacity*100)+"%",()=>{PeakOptions.CycleHudOpacity();OpenAdvancedSettings();});
+        Row(c,3,"map",Green,"Minimap size",PeakOptions.MinimapSizeName,()=>{PeakOptions.CycleMinimapSize();OpenAdvancedSettings();});
+        Row(c,4,"look",Blue,"Field of view",PeakOptions.FovName,()=>{PeakOptions.CycleFov();OpenAdvancedSettings();});
+        Row(c,5,"look",Green,"Invert camera up/down",PeakOptions.InvertLookY?"On":"Off",()=>{PeakOptions.ToggleInvertLook();OpenAdvancedSettings();});
+        Row(c,6,"adaptive",Orange,"Frame rate cap",PeakOptions.Limit30?"30 FPS":"Adaptive 30/60",()=>{PeakOptions.ToggleFrameRate();game.Performance?.RefreshFrameCap();OpenAdvancedSettings();});
+        Row(c,7,"settings",Gray,"Sound effects volume",Mathf.RoundToInt(PeakFoley.Volume*100)+"%",()=>{float v=PeakFoley.Volume;PeakFoley.SetVolume(v>.95f?0:Mathf.Min(1,v+.25f));OpenAdvancedSettings();});
+    }
+    void OpenPaintStudio()=>OpenPaintStudioFor(PeakProgression.EquippedSuit);
+    void OpenPaintStudioFor(int selected)
+    {
+        if(!PeakProgression.IsSuitUnlocked(selected)){Say("Unlock this suit before painting it");return;}
+        var c=Page("paint","Custom suit painting",580,440);c.anchoredPosition+=new Vector2(-Mathf.Clamp(safe.rect.width*.19f,0,285),0);var overlay=page.GetComponent<Image>();if(overlay)overlay.color=new Color(.02f,.03f,.05f,.30f);
+        BeginWardrobePreview();var wardrobe=game.Player.GetComponent<PeakWardrobe>();
+        if(wardrobe){wardrobe.PreviewSuit(selected);PeakPaintStudio.Open(wardrobe,c,()=>{skylinePortrait?.Invalidate();suitPreview=selected;OpenWardrobe();});}
+    }
+    void OpenChallenges()
+    {
+        var c=Page("challenges","Free-roam flight challenges",800,640);var d=game.Challenges;
+        if(!d)return;
+        const int pageSize=6;int pages=Mathf.Max(1,Mathf.CeilToInt(d.RouteCount/(float)pageSize));challengePage=(challengePage%pages+pages)%pages;
+        for(int i=0;i<pageSize;i++)
+        {
+            int idx=challengePage*pageSize+i;if(idx>=d.RouteCount)break;
+            float best=d.BestTime(idx);string detail=d.RouteCheckpointCount(idx)+" checkpoints"+(best>0?"  •  "+best.ToString("0.0")+"s":"");
+            Row(c,i,"turbo",Blue,d.RouteName(idx),detail,()=>{Close();if(!d.StartRoute(idx))Say("Challenge unavailable");});
+        }
+        Row(c,6,"next",Gray,"Next courses",(challengePage+1)+" / "+pages,()=>{challengePage++;OpenChallenges();});
+        if(d.Active)Row(c,7,"close",Red,"Cancel current challenge",null,()=>{d.Cancel();OpenChallenges();});
+    }
+    void OpenExtras()
+    {
+        var c=Page("extras","Free-roam tools",720,620);var e=game.Extras;
+        Row(c,0,"look",Blue,e.TutorialActive?"Cancel flight tutorial":"Interactive flight tutorial",null,()=>{Close();if(e.TutorialActive)e.CancelTutorial();else e.StartTutorial();});
+        Row(c,1,"map",Green,"Daily challenges",null,OpenDaily);
+        Row(c,2,"look",Purple,"Photo mode",null,OpenPhoto);
+        Row(c,3,"hero",Blue,"Saved photos",null,()=>{photoIndex=0;OpenGallery();});
+        Row(c,4,"home",Orange,"Save current position",e.SavedLocation,()=>{if(e.SavePosition())Say("Position saved");OpenExtras();});
+        Row(c,5,"play",Green,"Resume saved position",e.Saved?"Available":"No save",e.Saved?(Action)(()=>{Close();if(!e.ResumeSaved())Say("No valid saved position");}):null);
+        Row(c,6,"settings",Gray,"Resume position on launch",PeakOptions.ResumeLastLocation?"On":"Off",()=>{PeakOptions.ToggleResume();OpenExtras();});
+    }
+    void OpenDaily()
+    {
+        var c=Page("daily","Offline daily challenges",750,400);var e=game.Extras;
+        for(int i=0;i<3;i++){int goal=i;string value=e.IsClaimed(i)?"Claimed":e.CanClaim(i)?"Claim reward":e.DailyProgress(i);Row(c,i,"skills",e.CanClaim(i)?Green:Blue,e.DailyLabel(i),value,e.CanClaim(i)?(Action)(()=>{e.Claim(goal);OpenDaily();}):null);}
+        Write(Box("Day",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,35),new Vector2(650,30)),"New local challenges every day. Rewards work offline.",17,Dim,TextAnchor.MiddleCenter);
+    }
+    string PhotoFolder=>Path.Combine(Application.persistentDataPath,"PeakPhotos");
+    void EndPhoto(){if(!photoMode)return;photoMode=false;var camera=game.Player.View;camera.transform.SetPositionAndRotation(photoOriginalPosition,photoOriginalRotation);camera.fieldOfView=photoOriginalFov;}
+    void DisposeGallery(){if(galleryTexture)Destroy(galleryTexture);galleryTexture=null;}
+    void PositionPhoto()
+    {
+        var camera=game.Player.View;Vector3 focus=game.Player.transform.position+Vector3.up*1.1f;
+        Vector3 offset=Quaternion.Euler(photoPitch,photoYaw,0)*Vector3.back*photoDistance;
+        if(Physics.SphereCast(focus,.18f,offset.normalized,out var hit,offset.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))offset=offset.normalized*Mathf.Max(.65f,hit.distance-.06f);
+        camera.transform.position=focus+offset;camera.transform.LookAt(focus);camera.fieldOfView=55;
+    }
+    void OpenPhoto()
+    {
+        if(!photoMode){if(current=="wardrobe"||current=="paint")EndWardrobePreview();var camera=game.Player.View;photoOriginalPosition=camera.transform.position;photoOriginalRotation=camera.transform.rotation;photoOriginalFov=camera.fieldOfView;photoMode=true;photoYaw=game.Player.Yaw+155;}
+        if(page)Destroy(page.gameObject);current="photo";Time.timeScale=0;game.Player.ReleaseInput();
+        page=Fill("Photo mode",screen);Paint(page,Color.clear,null,true);PositionPhoto();
+        var lower=Box("Photo toolbar",page,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,22),new Vector2(940,60));Paint(lower,MenuInk,round,true);
+        void B(int i,string label,Action a){var r=Box(label,lower,new Vector2(0,.5f),new Vector2(0,.5f),new Vector2(11+i*130,0),new Vector2(121,46));Paint(r,RowTint,round,true);Write(r,label,18,Color.white,TextAnchor.MiddleCenter,true);Tap(r,a);}
+        B(0,"Rotate −",()=>{photoYaw-=20;PositionPhoto();});B(1,"Rotate +",()=>{photoYaw+=20;PositionPhoto();});B(2,"Tilt",()=>{photoPitch=photoPitch>=45?-15:photoPitch+15;PositionPhoto();});B(3,"Zoom −",()=>{photoDistance=Mathf.Min(12,photoDistance+1);PositionPhoto();});B(4,"Zoom +",()=>{photoDistance=Mathf.Max(1.5f,photoDistance-1);PositionPhoto();});B(5,"Capture",()=>{if(!photoCapture)StartCoroutine(CapturePhoto());});B(6,"Exit",OpenExtras);
+        Write(Box("Photo title",page,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-18),new Vector2(515,45)),"PHOTO MODE",24,Color.white,TextAnchor.MiddleCenter,true);
+    }
+    IEnumerator CapturePhoto()
+    {
+        photoCapture=true;var overlay=page;overlay.gameObject.SetActive(false);yield return new WaitForEndOfFrame();Texture2D tex=null;string result;
+        try{Directory.CreateDirectory(PhotoFolder);tex=ScreenCapture.CaptureScreenshotAsTexture();var filename="Peak-"+DateTime.Now.ToString("yyyyMMdd-HHmmssfff")+".jpg";File.WriteAllBytes(Path.Combine(PhotoFolder,filename),tex.EncodeToJPG(90));result="Photo saved in your in-game photo album";}
+        catch(Exception e){Debug.LogWarning("Photo capture: "+e.Message);result="Photo could not be saved";}finally{if(tex)Destroy(tex);if(overlay)overlay.gameObject.SetActive(true);photoCapture=false;}
+        if(overlay)Write(Box("Photo saved",overlay,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,90),new Vector2(560,36)),result,19,Color.white,TextAnchor.MiddleCenter,true);
+    }
+    void OpenGallery()
+    {
+        DisposeGallery();var c=Page("gallery","Photo album",980,650);string[] files=Directory.Exists(PhotoFolder)?Directory.GetFiles(PhotoFolder,"*.jpg"):Array.Empty<string>();Array.Sort(files);Array.Reverse(files);
+        if(files.Length==0){Write(Box("Empty",c,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,new Vector2(650,90)),"No photos yet. Capture a view in Photo mode.",24,Color.white,TextAnchor.MiddleCenter);return;}
+        photoIndex=(photoIndex%files.Length+files.Length)%files.Length;galleryTexture=new Texture2D(2,2,TextureFormat.RGB24,false);
+        try{if(!galleryTexture.LoadImage(File.ReadAllBytes(files[photoIndex])))throw new IOException("invalid photo");var img=DrawTexture(Box("Photo",c,new Vector2(.5f,.5f),Vector2.one*.5f,new Vector2(0,-5),new Vector2(930,470)),galleryTexture);var fit=img.gameObject.AddComponent<AspectRatioFitter>();fit.aspectMode=AspectRatioFitter.AspectMode.FitInParent;fit.aspectRatio=galleryTexture.width/(float)galleryTexture.height;}catch(Exception e){Debug.LogWarning(e.Message);}
+        var prev=Box("Previous photo",c,new Vector2(0,0),new Vector2(0,0),new Vector2(42,17),new Vector2(170,48));Paint(prev,RowTint,round,true);Write(prev,"PREVIOUS",18,Color.white,TextAnchor.MiddleCenter,true);Tap(prev,()=>{photoIndex--;OpenGallery();});
+        var next=Box("Next photo",c,Vector2.right,Vector2.right,new Vector2(-42,17),new Vector2(170,48));Paint(next,RowTint,round,true);Write(next,"NEXT",18,Color.white,TextAnchor.MiddleCenter,true);Tap(next,()=>{photoIndex++;OpenGallery();});
+        Write(Box("Photo count",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,18),new Vector2(300,45)),(photoIndex+1)+" / "+files.Length,18,Color.white,TextAnchor.MiddleCenter);
     }
     void BeginWardrobePreview()
     {
@@ -352,11 +456,11 @@ public sealed class GameHud : MonoBehaviour
     {
         var wardrobe=game.Player.GetComponent<PeakWardrobe>();if(wardrobe)wardrobe.CancelPreview();
         if(previewCamera&&game.Player.View){var cam=game.Player.View;cam.transform.SetPositionAndRotation(oldViewPosition,oldViewRotation);cam.fieldOfView=oldViewFov;}
-        previewCamera=false;
+        previewCamera=false;skylinePortrait?.Invalidate();
     }
     public void OpenWardrobe()
     {
-        var c=Page("wardrobe","Wardrobe",560,430);
+        var c=Page("wardrobe","Wardrobe",560,500);
         c.anchoredPosition+=new Vector2(-Mathf.Clamp(safe.rect.width*.19f,0,285),0);
         var overlay=page.GetComponent<Image>();if(overlay)overlay.color=new Color(.02f,.03f,.05f,.30f);
         BeginWardrobePreview();
@@ -376,6 +480,7 @@ public sealed class GameHud : MonoBehaviour
             if(PeakProgression.TryEquipSuit(suitPreview,game.Patrol.Reputation,out var reason)){game.ApplyProgression();OpenWardrobe();}
             else Write(Box("Wardrobe notice",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,8),new Vector2(520,34)),reason,16,Orange,TextAnchor.MiddleCenter);
         });button.anchoredPosition-=new Vector2(0,9);
+        Row(c,4,"suit",Purple,"Paint this suit",unlocked?"Custom design":"Unlock first",unlocked?(Action)(()=>OpenPaintStudioFor(suitPreview)):null).anchoredPosition-=new Vector2(0,9);
         Write(Box("Hint",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,7),new Vector2(510,23)),equipped?"This suit is saved to your hero.":"Preview only until you equip.",15,Dim,TextAnchor.MiddleCenter);
     }
     public void OpenSkills()

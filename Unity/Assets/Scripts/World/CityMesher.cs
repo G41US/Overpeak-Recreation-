@@ -185,7 +185,10 @@ namespace OverPeak.World
                 ChainWalls();
                 Vector2 p=ring[breakEdge],q=ring[(breakEdge+1)%n],d=(q-p).normalized;float l=(q-p).magnitude;
                 var normal=new Vector2(d.y,-d.x);float start=(l-2.4f)*.5f;Vector2 a=p+d*start,c=a+d*2.4f;
-                o.sections.Add(new CityBreakableSection.Spec{kind=CityBreakableSection.Kind.Facade,left=new Vector3(a.x,b.bottom,a.y),right=new Vector3(c.x,b.bottom,c.y),height=2.7f,thickness=.22f,tint=s.tint,wallU=walls[breakEdge].x+start,wallLength=walls[breakEdge].y,eave=s.eave,floor=s.floor,style=style,flags=WallFlags(index,b,style,p,q,d,l,normal)});
+                int room=(int)(s.seed%4);float roomWidth=5.6f,roomDepth=room==1?11.2f:5.6f;
+                if(!FitsRoom((a+c)*.5f,d,normal,roomWidth,roomDepth)){room=(room+1)%4;if(room==1)room=2;roomDepth=5.6f;}
+                if(!FitsRoom((a+c)*.5f,d,normal,roomWidth,roomDepth))room=-1;
+                o.sections.Add(new CityBreakableSection.Spec{kind=CityBreakableSection.Kind.Facade,left=new Vector3(a.x,b.bottom,a.y),right=new Vector3(c.x,b.bottom,c.y),height=2.7f,thickness=.22f,room=room,roomWidth=roomWidth,roomDepth=roomDepth,tint=s.tint,wallU=walls[breakEdge].x+start,wallLength=walls[breakEdge].y,eave=s.eave,floor=s.floor,style=style,flags=WallFlags(index,b,style,p,q,d,l,normal)});
             }
             if(near){SolidBuilding(b,s,roof,breakEdge);if(!s.hip){RoofEdge(index,b,s,roof,style);Clutter(index,b,s,roof,style);}return;}
 
@@ -253,6 +256,15 @@ namespace OverPeak.World
             }
             if(best>=0)o.wallCount++;
             return best;
+        }
+
+        // A room must remain wholly inside its real NYC footprint, independent
+        // of the source city's building dimensions. Sample the rectangle + edges.
+        private bool FitsRoom(Vector2 at,Vector2 along,Vector2 outward,float width,float depth)
+        {
+            for(int z=0;z<=10;z++)for(int x=-4;x<=4;x++)
+                if(!Inside(ring,at+along*(x*width/8)-outward*(.32f+z*depth/10)))return false;
+            return true;
         }
 
         private Vector2 EdgeNormal(int i){var d=(ring[(i+1)%ring.Count]-ring[i]).normalized;return new Vector2(d.y,-d.x);}

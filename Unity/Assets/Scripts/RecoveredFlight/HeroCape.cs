@@ -235,8 +235,14 @@ public sealed class HeroCape
         // Air from below lifts it behind an upright body; air from behind may not blow it over his head.
         float upright=Mathf.Clamp01(up.y),fall=Mathf.Max(0,wind.y)*upright;wind.y-=fall*.6f;
         wind-=up*(Mathf.Max(0,Vector3.Dot(wind,up))*(1-upright)*1.5f);
-        wind+=back*((.9f+.5f*Mathf.Sin(time*.9f)+.3f*Mathf.Sin(time*2.3f+1))*upright*upright+flow*(.03f+.009f*flow)+fall*.7f)
-            +new Vector3(.3f*Mathf.Sin(time*.7f+2),0,.3f*Mathf.Cos(time*.53f));
+        // Local weather drives only ambient gust amplitude, not the fitted cloth geometry or constraints.
+        // Values are reconstructed tuning, not claimed original simulation constants.
+        var city=CityGame.Instance;float gust=1;
+        if(city&&city.Look)gust=city.Look.CurrentWeather==CityLook.Weather.Storm?2.6f:city.Look.CurrentWeather==CityLook.Weather.Rain?1.8f:city.Look.CurrentWeather==CityLook.Weather.Cloudy?1.3f:1;
+        // At high speed the hero wake dominates; limit crosswind so it cannot flip the cape over his head.
+        float ambient=1+(gust-1)*(1-Mathf.Clamp01(speed/75));
+        wind+=back*((.9f+.5f*Mathf.Sin(time*.9f)+.3f*Mathf.Sin(time*2.3f+1))*upright*upright*ambient+flow*(.03f+.009f*flow)+fall*.7f)
+            +new Vector3(.3f*Mathf.Sin(time*.7f+2),0,.3f*Mathf.Cos(time*.53f))*ambient;
         // His wake dies slowly: after a sudden stop it still carries the cape out behind him instead of dropping it in a heap.
         air+=(wind-air)*(1-Mathf.Exp(-dt*(Vector3.Dot(wind-air,air)<0?3:14)));
         int steps=Mathf.Clamp(Mathf.CeilToInt(dt*119),1,8);float h=Mathf.Min(dt,.08f)/steps;

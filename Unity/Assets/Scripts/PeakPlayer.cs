@@ -26,7 +26,7 @@ public sealed class PeakPlayer : MonoBehaviour
     Pad mousePad; bool mouseDown;
     float yaw, pitch, heading, flightPitch, turnSide; Vector2 glide; // yaw and pitch are the camera's, heading is the hero's
     float tuck, slideTuck, slipTuck;
-    float vertical, nextHit, nextPunch, nextPulse, unit;
+    float vertical, nextHit, nextPunch, nextPulse, unit,nextSoftContact;
     float chaseDistance=4.25f, cameraHeight=.65f, cameraShoulder=.2f, cameraFocusHeight=1.23f;
     public int CameraDistancePreset {get;private set;}=PeakCameraFraming.DefaultPreset;
     public string CameraDistanceLabel=>PeakCameraFraming.Label(CameraDistancePreset);
@@ -56,6 +56,24 @@ public sealed class PeakPlayer : MonoBehaviour
     public float JoystickRadius=>65*(unit/60);
     public const float HoverSpeed=5;
     public bool FlightEngaged {get;private set;}
+    bool wasEngaged,launchEventSent;float launchAt,groundLaunchAt,uturnAt,uturnUntil,reactionUntil,approachAt;
+    string reactionState="";
+    public bool FlightLaunchReady=>FlightEngaged&&Time.time>=launchAt;
+    public bool UTurnActive=>Flying&&Time.time<uturnUntil;
+    public float UTurnSign {get;private set;}
+    public string ReactionState=>Time.time<reactionUntil?reactionState:"";
+    public float MeleeImpactAt=>impactAt;
+    public bool MeleeImpactPending=>impactPending;
+    public float LastMeleeImpactTime {get;private set;}
+    public event System.Action<string,Vector3> AnimationEvent;
+    public void EmitAnimationEvent(string name)=>AnimationEvent?.Invoke(name,transform.position);
+    public void ReactToImpact(Vector3 direction,float strength)
+    {
+        if(strength<=0)return;
+        reactionState=Flying?(strength>65?"losecontrol":"hitfly"):"pushback";reactionUntil=Time.time+Mathf.Clamp(strength*.012f,.25f,reactionState=="losecontrol"?1.3f:.75f);
+        velocity+=Vector3.ClampMagnitude(direction.normalized*strength*.1f,8);
+        EmitAnimationEvent("ImpactReaction");
+    }
     public bool StickExtended=>stickExtended;
     bool stickExtended;
     int joystickFinger=-1;
@@ -74,6 +92,7 @@ public sealed class PeakPlayer : MonoBehaviour
     public float ChargeProgress => meleeWasHeld ? Mathf.Clamp01((Time.time-meleeStarted)/ChargeSeconds) : 0;
     public float BeamEnergy { get; private set; } = 1;
     public bool BeamActive => beam;
+    public bool IceBeamActive=>beam&&PeakPowerLoadout.BeamDamageScale<.99f;
     public bool BeamCooling { get; private set; }
     public float MeleeDamageMultiplier=1, BeamDamageMultiplier=1, ChargeDamageMultiplier=1, FlightSpeedMultiplier=1, LiftMultiplier=1;
     const float ChargeSeconds=.8f;
@@ -185,11 +204,11 @@ public sealed class PeakPlayer : MonoBehaviour
     }
 
     // Called when a menu opens: fingers that are still down must not keep steering afterwards.
-    public void ReleaseInput() { fingers.Clear(); joystickFinger=-1;locked=stickExtended=FlightEngaged=false; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose=Holding?"carlift":"";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false; }
+    public void ReleaseInput() { fingers.Clear(); joystickFinger=-1;locked=stickExtended=FlightEngaged=wasEngaged=launchEventSent=false;launchAt=groundLaunchAt=uturnAt=uturnUntil=reactionUntil=0; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose=Holding?"carlift":"";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false; }
 
     void Layout() {
         Rect safe=Screen.safeArea;
-        float u=Mathf.Pow(Screen.width/800f,.9f)*Mathf.Pow(Screen.height/600f,.1f);
+        float u=Mathf.Pow(Screen.width/800f,.9f)*Mathf.Pow(Screen.height/600f,.1f)*PeakOptions.ControlScale;
         unit=60*u;
         float left=safe.xMin,right=safe.xMax,bottom=Screen.height-safe.yMin,middle=(Screen.height-safe.yMax+Screen.height-safe.yMin)*.5f;
         void Place(Pad p,float x,float y,float w,float h) => pads[(int)p]=new Rect(x-w*u/2,y-h*u/2,w*u,h*u);
@@ -358,7 +377,7 @@ public sealed class PeakPlayer : MonoBehaviour
         float dt=Mathf.Min(Time.deltaTime,.08f);
         TickCombatInput(dt);
         yaw=Mathf.Repeat(yaw+Steering.Glide(ref glide.x,drag.x*lookSpeed,dt),360);
-        float tilt=pitch-Steering.Glide(ref glide.y,drag.y*lookSpeed,dt);
+        float tilt=pitch-Steering.Glide(ref glide.y,(PeakOptions.InvertLookY?-drag.y:drag.y)*lookSpeed,dt);
         pitch=Mathf.Clamp(tilt,-78,80);if(pitch!=tilt)glide.y=0;
         Quaternion level=Quaternion.Euler(0,yaw,0);
         Quaternion look=Quaternion.Euler(pitch,yaw,0);
@@ -366,15 +385,24 @@ public sealed class PeakPlayer : MonoBehaviour
             Flying=!Flying;
             if(!Flying){locked=stickExtended=FlightEngaged=false;touchMovement=stickVisual=Vector2.zero;}
             vertical=0;
-            if (Flying && body.isGrounded) velocity.y=12;
+            if(Flying){groundLaunchAt=Time.time+PeakAnimationTiming.GroundLaunch;launchEventSent=false;if(body.isGrounded)velocity.y=12;}
         }
+        TickFlightMarkers();
         Turn(dt);
         Vector3 wish=level*Vector3.right*movement.x + (Flying&&FlightEngaged?look:level)*Vector3.forward*movement.y;
         if (Flying) {
             // Camera-relative directional flight; original tuning is not recovered.
             if (transform.position.y>900&&FlightEngaged) wish.y=Mathf.Min(wish.y,-.35f);
-            float maxSpeed=FlightEngaged?(turbo?105:boost?45:32)*PeakProgression.FlightMultiplier*Mathf.Clamp(FlightSpeedMultiplier,.1f,5):HoverSpeed;
-            velocity=Vector3.Lerp(velocity,Vector3.ClampMagnitude(wish,1)*maxSpeed,1-Mathf.Exp(-(FlightEngaged?8:12)*dt));
+            Vector3 horizontal=Vector3.ProjectOnPlane(velocity,Vector3.up),desired=Vector3.ProjectOnPlane(wish,Vector3.up);
+            if(FlightLaunchReady&&!UTurnActive&&horizontal.sqrMagnitude>100&&desired.sqrMagnitude>.4f&&Vector3.Dot(horizontal.normalized,desired.normalized)<-.86f){
+                float sign=Vector3.Cross(horizontal,desired).y;UTurnSign=sign<0?-1:1;
+                uturnAt=Time.time+PeakAnimationTiming.UTurn;uturnUntil=Time.time+.65f;
+            }
+            if(UTurnActive&&uturnAt>0&&Time.time>=uturnAt){uturnAt=0;EmitAnimationEvent("UTurnFlightForce");EmitAnimationEvent("SFX_SonicBoom");}
+            float maxSpeed=FlightLaunchReady?(turbo?105:boost?45:32)*PeakProgression.FlightMultiplier*Mathf.Clamp(FlightSpeedMultiplier,.1f,5):HoverSpeed;
+            Vector3 desiredVelocity=UTurnActive&&uturnAt>0?Vector3.zero:Vector3.ClampMagnitude(wish,1)*maxSpeed;
+            if(!FlightLaunchReady)desiredVelocity.y=0;
+            velocity=Vector3.Lerp(velocity,desiredVelocity,1-Mathf.Exp(-(FlightEngaged?8:12)*dt));
         } else {
             velocity=Vector3.MoveTowards(Vector3.ProjectOnPlane(velocity,Vector3.up),wish*(boost?15:6),100*dt);
             vertical=body.isGrounded && vertical<=0 ? (jump?10:-2) : Mathf.Max(-70,vertical-27*dt);
@@ -391,6 +419,17 @@ public sealed class PeakPlayer : MonoBehaviour
         flightPitch=Mathf.Lerp(flightPitch,Flying&&FlightEngaged?Steering.Climb(velocity):0,1-Mathf.Exp(-8*dt));
     }
 
+    void TickFlightMarkers()
+    {
+        if(!Flying){wasEngaged=launchEventSent=false;launchAt=groundLaunchAt=uturnAt=uturnUntil=0;return;}
+        if(FlightEngaged&&!wasEngaged){launchAt=groundLaunchAt>Time.time?groundLaunchAt:Time.time+PeakAnimationTiming.HoverLaunch;launchEventSent=false;}
+        if(!FlightEngaged){uturnAt=uturnUntil=0;launchAt=0;}
+        // Ground boost's original marker fires even if the hero settles into hover.
+        if(!launchEventSent&&((FlightEngaged&&Time.time>=launchAt)||(groundLaunchAt>0&&Time.time>=groundLaunchAt))){
+            launchEventSent=true;groundLaunchAt=0;EmitAnimationEvent("StartFlight");EmitAnimationEvent("SFX_SonicBoom");
+        }
+        wasEngaged=FlightEngaged;
+    }
     // Powers aim with the camera, so he faces its way while using them; otherwise he turns to where the stick sends him.
     void Turn(float dt)
     {
@@ -440,13 +479,14 @@ public sealed class PeakPlayer : MonoBehaviour
 #endif
         View.fieldOfView=PeakCameraFraming.Smooth(View.fieldOfView,CameraTargetFov,dt,CameraObstructed?12:6);
 
-        if(impactPending&&Time.time>=impactAt){impactPending=false;ResolveMelee();}
+        if(impactPending&&approachAt>0&&Time.time>=approachAt){approachAt=0;EmitAnimationEvent("MoveToTarget");}
+        if(impactPending&&Time.time>=impactAt){impactPending=false;LastMeleeImpactTime=Time.time;EmitAnimationEvent("Hit");ResolveMelee();}
         // Lift/throw interacts with actual traffic, civilians, street props and patrol targets.
         if(pulse&&Time.time>=nextPulse){
             AttackTime=Time.time+.75f;nextPulse=Time.time+.4f;
             if(heldWorld){PosePower("carthrow",1.1f);if(!heldWorld.Reserved)CityGame.Instance?.Life?.ReportCrime(heldWorld.transform.position,heldWorld.Type==CityInteractable.Kind.Person?90:55);heldWorld.Release(View.transform.forward*(heldWorld.Type==CityInteractable.Kind.Person?8:36)*PeakProgression.LiftMultiplier*Mathf.Clamp(LiftMultiplier,.1f,5)+Vector3.up*3);heldWorld=null;}
             else if(heldDrone){PosePower("carthrow",1.1f);heldDrone.IsHeld=false;heldDrone.Hit(100);heldDrone=null;}
-            else
+            else if(!PeakPowerLoadout.TrySignature(this))
             {
                 var r=new Ray(View.transform.position,View.transform.forward);
                 if(Physics.SphereCast(r,.8f,out RaycastHit hit,100,Mask,QueryTriggerInteraction.Ignore))
@@ -485,20 +525,33 @@ public sealed class PeakPlayer : MonoBehaviour
         var sight=new Ray(origin,forward);
         Vector3 aim=Physics.Raycast(sight,out RaycastHit cameraHit,350,Mask,QueryTriggerInteraction.Ignore)?cameraHit.point:sight.GetPoint(350);
         Vector3 leftEnd=EyeContact(left,aim,out RaycastHit leftHit),rightEnd=EyeContact(right,aim,out RaycastHit rightHit);
-        if(ray){ray.SetPosition(0,left);ray.SetPosition(1,leftEnd);}
-        if(rayRight){rayRight.SetPosition(0,right);rayRight.SetPosition(1,rightEnd);}
-        if(beamGlow){beamGlow.SetPosition(0,left);beamGlow.SetPosition(1,leftEnd);}
-        if(beamGlowRight){beamGlowRight.SetPosition(0,right);beamGlowRight.SetPosition(1,rightEnd);}
-        if(Time.time<nextHit||(!leftHit.collider&&!rightHit.collider))return;
+        // The actual city water is rendered without a raycast collider; intersect its y=-1.5 plane before the safety floor.
+        bool leftWater=WaterContact(left,leftEnd,out var lw),rightWater=WaterContact(right,rightEnd,out var rw);
+        if(leftWater){leftEnd=lw;leftHit=default;}if(rightWater){rightEnd=rw;rightHit=default;}
+        Color core=PeakPowerLoadout.BeamCoreColor,glow=PeakPowerLoadout.BeamGlowColor;
+        if(ray){ray.startColor=ray.endColor=core;ray.SetPosition(0,left);ray.SetPosition(1,leftEnd);}
+        if(rayRight){rayRight.startColor=rayRight.endColor=core;rayRight.SetPosition(0,right);rayRight.SetPosition(1,rightEnd);}
+        if(beamGlow){beamGlow.startColor=beamGlow.endColor=glow;beamGlow.SetPosition(0,left);beamGlow.SetPosition(1,leftEnd);}
+        if(beamGlowRight){beamGlowRight.startColor=beamGlowRight.endColor=glow;beamGlowRight.SetPosition(0,right);beamGlowRight.SetPosition(1,rightEnd);}
+        if(Time.time<nextHit||(!leftHit.collider&&!rightHit.collider&&!leftWater&&!rightWater))return;
+        if(leftWater||rightWater){nextHit=Time.time+.11f;var p=leftWater?lw:rw;PeakPowerLoadout.OnBeamContact(null,p,Vector3.up);PeakFoley.EmitImpact(p,12);if(!leftHit.collider&&!rightHit.collider)return;}
         // Keep the old total damage cadence. Both rays stop independently, but
         // never double the hero's damage simply because both eyes hit a collider.
         RaycastHit damage=leftHit.collider&&(!rightHit.collider||leftHit.distance<=rightHit.distance)?leftHit:rightHit;
         nextHit=Time.time+.11f;
-        ApplyHit(damage.collider,18*Mathf.Clamp(BeamDamageMultiplier,.1f,5)*PeakProgression.LaserMultiplier,damage.point);
+        if(!PeakPowerLoadout.OnBeamContact(damage.collider,damage.point,damage.normal))ApplyHit(damage.collider,18*Mathf.Clamp(BeamDamageMultiplier,.1f,5)*PeakProgression.LaserMultiplier*PeakPowerLoadout.BeamDamageScale,damage.point);
+        PeakFoley.EmitPower(IceBeamActive?"ice impact":"laser impact",damage.point);
         if(beamImpact){
             if(leftHit.collider){beamImpact.transform.position=leftHit.point;beamImpact.Emit(3);}
             if(rightHit.collider){beamImpact.transform.position=rightHit.point;beamImpact.Emit(3);}
         }
+    }
+    bool WaterContact(Vector3 from,Vector3 end,out Vector3 point)
+    {
+        point=default;const float water=-1.5f;if(from.y<=water||end.y>water)return false;
+        point=Vector3.Lerp(from,end,(from.y-water)/Mathf.Max(.001f,from.y-end.y));
+        // Only classify the near loaded city: a closer actual solid surface would already end the ray above water.
+        return city&&city.IsSolid(point);
     }
     static Vector3 EyeContact(Vector3 from,Vector3 aim,out RaycastHit hit)
     {
@@ -540,14 +593,16 @@ public sealed class PeakPlayer : MonoBehaviour
         if(Time.time<nextPunch||impactPending||Holding)return;
         beam=false;
         ComboCount=charged?0:(ComboCount%3)+1;
-        comboUntil=Time.time+1.3f;
-        float duration=charged?.95f:.6f;
-        nextPunch=Time.time+(charged?.75f:.4f);
+        string clip=charged?"chargepunch":Flying?(ComboCount==1?"airpunch":ComboCount==2?"airpunch2":"airpunch3"):(ComboCount==1?"punch":ComboCount==2?"groundpunch2":"groundpunch3");
+        if(!beamHero)beamHero=GetComponent<RecoveredFlightHero>();
+        float duration=beamHero?beamHero.ClipDuration(clip,1):1;
+        comboUntil=Time.time+duration+.55f;
+        nextPunch=Time.time+Mathf.Max(PeakAnimationTiming.Hit(clip)+.12f,duration-.12f);
         AttackTime=Time.time+duration;
-        PosePower(charged?"chargepunch":Flying?(ComboCount==1?"airpunch":ComboCount==2?"airpunch2":"airpunch3"):(ComboCount==1?"punch":ComboCount==2?"groundpunch2":"groundpunch3"),duration);
+        PosePower(clip,duration);
         impactDamage=(charged?125f*Mathf.Clamp(ChargeDamageMultiplier,.1f,5)*PeakProgression.ChargeMultiplier:35f+15*ComboCount)*Mathf.Clamp(MeleeDamageMultiplier,.1f,5)*PeakProgression.MeleeMultiplier;
         pendingRange=charged?3.6f:2.4f;
-        impactAt=Time.time+(charged?.32f:.19f);impactPending=true;
+        impactAt=Time.time+PeakAnimationTiming.Hit(clip);float approach=PeakAnimationTiming.Approach(clip);approachAt=approach>=0?Time.time+approach:0;impactPending=true;
     }
     void ResolveMelee()
     {
@@ -575,6 +630,7 @@ public sealed class PeakPlayer : MonoBehaviour
     {
         if (!target || target.transform.IsChildOf(transform)) return;
         HitFlash=Time.time+.13f;
+        PeakFoley.EmitImpact(contact??target.ClosestPoint(transform.position+Vector3.up),damage,target.GetComponentInParent<CityInteractable>()?.Type==CityInteractable.Kind.Vehicle);
         var section=target.GetComponentInParent<CityBreakableSection>();
         if(section){if(section.Impact(damage,contact??target.ClosestPoint(transform.position+Vector3.up),View?View.transform.forward:transform.forward))CityGame.Instance?.Life?.ReportCrime(section.transform.position,damage*.75f);return;}
         var actor=target.GetComponentInParent<CityInteractable>();
@@ -588,15 +644,22 @@ public sealed class PeakPlayer : MonoBehaviour
     public bool ReleaseHeldAt(CityInteractable target,Vector3 point)
     {
         if(!heldWorld||target!=heldWorld)return false;
-        heldWorld.SafeRelease(point);heldWorld=null;PowerPose="";return true;
+        heldWorld.SafeRelease(point);heldWorld=null;PosePower("carunlift",beamHero?beamHero.ClipDuration("carunlift",1):1);return true;
     }
     void OnControllerColliderHit(ControllerColliderHit collision)
     {
+        if(!Flying&&Time.time>=nextSoftContact&&movement.sqrMagnitude>.04f){
+            var person=collision.collider.GetComponentInParent<CityInteractable>();
+            if(person&&person.Type==CityInteractable.Kind.Person&&!person.Detached&&!person.IsHeld){
+                nextSoftContact=Time.time+.6f;
+                person.GetComponentInChildren<RecoveredPedestrian>()?.TryStartContact(velocity.sqrMagnitude>.1f?velocity:-collision.normal,false);
+            }
+        }
         if(!Flying||velocity.sqrMagnitude<225||Time.time<nextHit)return;
         var section=collision.collider.GetComponentInParent<CityBreakableSection>();
         if(section){nextHit=Time.time+.18f;float harm=Mathf.Min(150,velocity.magnitude*2.5f);if(section.Impact(harm,collision.point,velocity))CityGame.Instance?.Life?.ReportCrime(section.transform.position,harm);return;}
         var target=collision.collider.GetComponentInParent<CityInteractable>();
-        if(!target){if(velocity.sqrMagnitude>1600&&Mathf.Abs(collision.normal.y)<.45f){nextHit=Time.time+.5f;PosePower("wallhit",.6f);}return;}
+        if(!target){if(Mathf.Abs(collision.normal.y)<.45f){nextHit=Time.time+.5f;if(velocity.sqrMagnitude>4225)ReactToImpact(collision.normal,velocity.magnitude);else if(velocity.sqrMagnitude>1600)PosePower("wallhit",.6f);else ReactToImpact(collision.normal,velocity.magnitude);}return;}
         if(target.IsHeld)return;
         nextHit=Time.time+.18f;float impact=Mathf.Min(85,velocity.magnitude*2.5f);target.Impact(impact,velocity);if(!target.Reserved)CityGame.Instance?.Life?.ReportCrime(target.transform.position,impact);
         CityGame.Instance?.Life?.ScareNearby(target.transform.position,18);
@@ -604,7 +667,8 @@ public sealed class PeakPlayer : MonoBehaviour
 
 #if PEAK_AUTOTEST
     bool testing,testTurbo,testGesture,testGestureHeld,testGestureWasHeld,testFlightLockTap,testBeamHeld; Vector2 testStick,testGesturePoint; Pad testGesturePad; [System.NonSerialized] public bool TestSide; [System.NonSerialized] public float TestAngle=115,TestRange=4.2f,TestAim=1;
-    public void TestMelee(bool charged){nextPunch=0;QueueMelee(charged);if(impactPending){impactPending=false;ResolveMelee();}}
+    public void TestMelee(bool charged){nextPunch=0;QueueMelee(charged);if(impactPending){impactPending=false;LastMeleeImpactTime=Time.time;ResolveMelee();}}
+    public void TestQueueMelee(bool charged){nextPunch=0;QueueMelee(charged);}
     public void TestCombatBeam(float dt,bool pressed){beam=pressed;TickCombatInput(dt);}
     public bool TestHold(CityInteractable actor){if(!actor.TryHold())return false;heldWorld=actor;return true;}
     public void TestPose(float y,float p,bool fly,Vector2 stick,bool fast){testing=true;testGesture=testGestureHeld=testGestureWasHeld=testFlightLockTap=testBeamHeld=false;stickExtended=locked=false;yaw=heading=y;pitch=p;glide=Vector2.zero;turnSide=0;Flying=fly;testStick=stick;testTurbo=fast;}

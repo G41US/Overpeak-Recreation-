@@ -19,7 +19,7 @@ public sealed class LivingCityTransport : MonoBehaviour
             var a=p[lo%p.Length];var b=p[(lo+1)%p.Length];heading=(b-a).normalized;return Vector3.Lerp(a,b,(d-lengths[lo])/Mathf.Max(.001f,lengths[lo+1]-lengths[lo]));
         }
     }
-    sealed class Carrier {public Transform t,rotor;public Path path;public float phase,speed,offset;public string kind;}
+    sealed class Carrier {public Transform t,rotor,passenger;public RecoveredPedestrian rider;public string passengerPose;public Path path;public float phase,speed,offset;public string kind;}
     sealed class Unit {public Transform t;public Renderer red,blue;public Path path;public float distance,nextPath,expires;public bool police;public Vector3 target;public float speed;}
     readonly List<Carrier> carriers=new List<Carrier>();readonly List<Unit> units=new List<Unit>();
     CityLife life;PeakPlayer player;float wantedUntil,lastCrime,lastResponse,nextPolice,nextEmergency;Vector3 crime,emergency;bool fire;int serial,quality=2;bool lastMission;
@@ -28,6 +28,14 @@ public sealed class LivingCityTransport : MonoBehaviour
     public int ActiveCarriers{get{int n=0;foreach(var c in carriers)if(c.t.gameObject.activeSelf)n++;return n;}}
     public void SetQuality(int tier){quality=Mathf.Clamp(tier,0,2);}
     public int CarrierCount=>carriers.Count;
+    public void CollectAudioCarriers(List<PeakFoley.VehicleSample> results,Vector3 listener,float radius)
+    {
+        float r2=radius*radius;
+        foreach(var c in carriers)if(c.t.gameObject.activeSelf&&(c.t.position-listener).sqrMagnitude<=r2)
+            results.Add(new PeakFoley.VehicleSample(c.t.GetInstanceID(),c.t.position,c.speed,c.kind));
+        foreach(var u in units)if(u.t.gameObject.activeSelf&&u.path!=null&&(u.t.position-listener).sqrMagnitude<=r2)
+            results.Add(new PeakFoley.VehicleSample(u.t.GetInstanceID(),u.t.position,u.distance>=u.path.total-.1f?0:u.speed,u.police?"Police":"Emergency"));
+    }
     public int WantedLevel=>Time.time<wantedUntil?(wantedUntil-Time.time>30?2:1):0;
     public string Status=>WantedLevel>0?"Police pursuit  "+WantedLevel:ActiveEmergency>0?"Emergency services responding":"";
     public void Begin(CityLife owner,PeakPlayer p)
@@ -66,7 +74,17 @@ public sealed class LivingCityTransport : MonoBehaviour
         var prefab=Resources.Load<GameObject>("Environment/RecoveredTransport/Original_"+name);if(!prefab)return;
         var o=Instantiate(prefab,transform);o.name="Ambient "+name;Transform rotor=null;
         foreach(var t in o.GetComponentsInChildren<Transform>(true))if(t.name=="Main_Rotor"||t.name=="Propeller")rotor=t;
-        carriers.Add(new Carrier{t=o.transform,path=route,speed=speed,offset=offset,phase=phase,kind=kind,rotor=rotor});o.SetActive(false);
+        Transform passenger=null;RecoveredPedestrian rider=null;string passengerPose=null;
+        if(kind=="Boat")
+        {
+            // Original passenger clips are constant seated poses. Place the actor on the reconstructed hull seat, not a walking animation.
+            var seat=new GameObject("Recovered passenger seat").transform;seat.SetParent(o.transform,false);
+            seat.localPosition=name=="JetSki"?new Vector3(0,.8f,0):name=="SpeedBoat"?new Vector3(.36f,.8f,-1.5f):new Vector3(.45f,.65f,-.8f);
+            var ped=RecoveredPedestrian.TryCreate(carriers.Count%10,seat,1.68f);passengerPose=name=="JetSki"?"jetski":name=="SpeedBoat"?"speedboat":"sportboat";
+            if(ped&&ped.SetPassengerPose(passengerPose)){passenger=seat;rider=ped;seat.gameObject.SetActive(false);}
+            else Destroy(seat.gameObject);
+        }
+        carriers.Add(new Carrier{t=o.transform,path=route,speed=speed,offset=offset,phase=phase,kind=kind,rotor=rotor,passenger=passenger,rider=rider,passengerPose=passengerPose});o.SetActive(false);
     }
     void MakeRails(Vector3[] pts)
     {
@@ -111,6 +129,7 @@ public sealed class LivingCityTransport : MonoBehaviour
             if(c.t.gameObject.activeSelf!=on)c.t.gameObject.SetActive(on);if(!on)continue;
             c.t.SetPositionAndRotation(pos,Quaternion.LookRotation(dir.sqrMagnitude>.01f?dir:Vector3.forward));
             if(c.rotor)c.rotor.Rotate(c.kind=="Biplane"?Vector3.forward:Vector3.up,Time.deltaTime*1300,Space.Self);
+            if(c.passenger){bool near=(pos-p).sqrMagnitude<(quality==0?55*55:quality==1?90*90:130*130);if(c.passenger.gameObject.activeSelf!=near)c.passenger.gameObject.SetActive(near);if(near&&c.rider&&c.rider.PassengerPose!=c.passengerPose&&!c.rider.SetPassengerPose(c.passengerPose))c.passenger.gameObject.SetActive(false);}
         }
         if(Time.time<wantedUntil&&Time.time>=nextPolice&&p.y<100&&(quality>0||ActivePolice==0)){nextPolice=Time.time+5;var u=units.Find(x=>x.police&&!x.t.gameObject.activeSelf);if(u!=null)Activate(u,p);}
         if(lastResponse>0&&Time.time-lastResponse<20&&Time.time>=nextEmergency)

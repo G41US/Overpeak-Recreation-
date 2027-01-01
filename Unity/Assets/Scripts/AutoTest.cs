@@ -208,11 +208,80 @@ public sealed class AutoTest : MonoBehaviour
         if(ui.SkylinePauseVisible||Time.timeScale!=1||Vector3.Distance(at,hero.transform.position)>.01f){Log("FAILED Skyline resume returns to same place");Application.Quit(1);yield break;}
         yield return null;Log("Skyline pause menu OK");
     }
+    // Newly recovered content and working menu/power/challenge paths, separate from long city regression tours.
+    IEnumerator ExpansionScenes(GameHud ui,RecoveredFlightHero recovered)
+    {
+        var wardrobe=hero.GetComponent<PeakWardrobe>();
+        if(!wardrobe||!wardrobe.VerifyOriginalOutfits()){Log("FAILED 14 original outfit templates/paint policy");Application.Quit(1);yield break;}
+        wardrobe.PreviewSuit(3);yield return Shot("72_original_armoured_outfit");wardrobe.PreviewSuit(5);yield return Shot("73_original_hooded_outfit");wardrobe.CancelPreview();Log("original outfits and paint OK");
+        var courses=game.Challenges;int sum=0,route=-1;for(int i=0;i<courses.RouteCount;i++){sum+=courses.RouteCheckpointCount(i);if(courses.RouteCheckpointCount(i)==40)route=i;}
+        if(courses.RouteCount!=35||sum!=571||route<0){Log("FAILED expected recovered course data "+sum);Application.Quit(1);yield break;}
+        int done=courses.TotalCompleted;if(!courses.StartRoute(route)){Log("FAILED start course");Application.Quit(1);yield break;}
+        var first=courses.NextCheckpoint.Value;courses.TestAdvance(first,false,.1f);
+        if(courses.CurrentCheckpoint!=0||courses.Timing){Log("FAILED course must be airborne");Application.Quit(1);yield break;}
+        courses.TestAdvance(first,true,.1f);
+        if(!courses.Timing||courses.CurrentCheckpoint!=1){Log("FAILED first checkpoint");Application.Quit(1);yield break;}
+        while(courses.Active&&courses.NextCheckpoint.HasValue){courses.TestAdvance(courses.NextCheckpoint.Value,true,.25f);}
+        if(courses.TotalCompleted!=done+1||courses.BestTime(route)<=0){Log("FAILED course record completion");Application.Quit(1);yield break;}
+        float best=courses.BestTime(route);courses.StartRoute(route);courses.Cancel();if(courses.BestTime(route)!=best||courses.TotalCompleted!=done+1){Log("FAILED cancellation changes record");Application.Quit(1);yield break;}
+        yield return null;Log("original flight challenges and records OK");
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(0,0,true,Vector2.zero,false);for(int i=0;i<15;i++)yield return null;
+        var target=GameObject.CreatePrimitive(PrimitiveType.Sphere);target.transform.position=hero.transform.position+Vector3.up+hero.transform.forward*1.7f;var enemy=target.AddComponent<PatrolDrone>();enemy.health=1000;Physics.SyncTransforms();
+        float called=Time.time;hero.TestQueueMelee(false);float scheduled=hero.MeleeImpactAt;
+        if(!hero.MeleeImpactPending||Mathf.Abs((scheduled-called)-PeakAnimationTiming.Hit("airpunch"))>.005f||enemy.health!=1000){Log("FAILED original melee marker or immediate damage");Application.Quit(1);yield break;}
+        for(int i=0;i<20&&hero.MeleeImpactPending;i++)yield return null;
+        if(hero.MeleeImpactPending||enemy.health>=1000||hero.LastMeleeImpactTime<scheduled||hero.LastMeleeImpactTime-scheduled>.08f){Log("FAILED melee animation event damage");Application.Quit(1);yield break;}Destroy(target);for(int i=0;i<35;i++)yield return null;
+        int priorBeam=(int)PeakPowerLoadout.SelectedBeam,priorSignature=(int)PeakPowerLoadout.SelectedSignature;
+        PeakPowerLoadout.SetBeam(1);var iceTarget=GameObject.CreatePrimitive(PrimitiveType.Cube);iceTarget.transform.position=hero.transform.position+Vector3.up+Vector3.forward*8;var actor=CityInteractable.Attach(iceTarget,CityInteractable.Kind.Vehicle,iceTarget.GetComponent<Collider>(),"Ice test target");Physics.SyncTransforms();
+        if(!PeakPowerLoadout.OnBeamContact(iceTarget.GetComponent<Collider>(),iceTarget.transform.position,Vector3.back)||!actor.Frozen){Log("FAILED ice power freeze");Application.Quit(1);yield break;}
+        PeakPowerLoadout.SetSignature(1);if(!PeakPowerLoadout.TrySignature(hero)){Log("FAILED force wave selectable action");Application.Quit(1);yield break;}
+        PeakPowerLoadout.SetBeam(priorBeam);PeakPowerLoadout.SetSignature(priorSignature);Destroy(iceTarget);Log("timed melee and powers OK");
+        // Save/resume location, daily course reward, and actual menu controls.
+        var e=game.Extras;Vector3 saved=hero.transform.position;
+        if(!e.SavePosition()){Log("FAILED save location");Application.Quit(1);yield break;}
+        game.Travel(saved+Vector3.right*65);if(!e.ResumeSaved()||Vector3.Distance(saved,hero.transform.position)>.1f){Log("FAILED resume saved location");Application.Quit(1);yield break;}
+        if(!e.CanClaim(2)||!e.Claim(2)||!e.IsClaimed(2)||e.Claim(2)){Log("FAILED daily course reward exactly once");Application.Quit(1);yield break;}
+        e.StartTutorial();if(!e.TutorialActive||string.IsNullOrEmpty(e.TutorialText)){Log("FAILED interactive tutorial start");Application.Quit(1);yield break;}e.CancelTutorial();
+        ui.OpenHero();yield return null;
+        Button FindButton(string name){foreach(var b in ui.GetComponentsInChildren<Button>())if(b.name==name)return b;return null;}
+        if(!FindButton("Power loadout")||!FindButton("Paint studio")||!FindButton("Flight challenges")||!FindButton("Free roam tools")){Log("FAILED expansion UI pages");Application.Quit(1);yield break;}
+        FindButton("Free roam tools").onClick.Invoke();yield return null;var photo=FindButton("Photo mode");if(!photo){Log("FAILED photo mode UI");Application.Quit(1);yield break;}
+        photo.onClick.Invoke();yield return null;var capture=FindButton("Capture");if(!capture){Log("FAILED photo capture control");Application.Quit(1);yield break;}
+        string photos=Path.Combine(Application.persistentDataPath,"PeakPhotos");int countBefore=Directory.Exists(photos)?Directory.GetFiles(photos,"*.jpg").Length:0;capture.onClick.Invoke();for(int i=0;i<5;i++)yield return null;
+        if(!Directory.Exists(photos)||Directory.GetFiles(photos,"*.jpg").Length<=countBefore){Log("FAILED actual saved photo file");Application.Quit(1);yield break;}
+        FindButton("Exit").onClick.Invoke();yield return null;FindButton("Saved photos").onClick.Invoke();yield return null;yield return Shot("74_photo_album");ui.Close();Log("extras, tutorial and photo mode OK");
+    }
+    IEnumerator WorldScenes(GameHud ui)
+    {
+        game.Travel(new Vector3(0,35,0));hero.TestPose(25,2,true,Vector2.zero,false);for(int i=0;i<35;i++)yield return null;
+        if(game.Life.TrailerVariants!=3||game.Life.BirdVariants!=3){Log("FAILED recovered trailer/bird assets");Application.Quit(1);yield break;}
+        Log("recovered city traffic and birds OK");
+        var root=new GameObject("CI social civilian");root.transform.position=hero.transform.position+hero.transform.forward*2;
+        var ped=RecoveredPedestrian.TryCreateNamed("Male_01",root.transform,1.75f);
+        if(!ped||ped.ActionCount!=25||RecoveredPedestrianProps.VariantCount!=5||!ped.TryPlayAction("photo")||ped.CurrentActionSource!=1823||!ped.HasHeldProp){Log("FAILED original NPC social props");Application.Quit(1);yield break;}
+        // Actual recovered photo events are at 4.208 and 5.958 seconds.
+        for(int i=0;i<186;i++)yield return null;
+        if(ped.PhotoEvents!=2||!ped.TryStartContact(Vector3.forward,false)||ped.CurrentActionSource!=1848||!ped.TryHoldProp("Apple")||!ped.HasHeldProp||!ped.SetPassengerPose("speedboat")||ped.CurrentActionSource!=1855||!ped.PassengerPose){Log("FAILED NPC timed photo, bump, carry or passenger pose "+ped.PhotoEvents);Application.Quit(1);yield break;}
+        ped.StopAction();if(ped.HasHeldProp||ped.PassengerPose){Log("FAILED pooled NPC action release");Application.Quit(1);yield break;}Destroy(root);Log("recovered civilian actions and props OK");
+        var room=System.Array.Find(FindObjectsByType<OverPeak.World.CityBreakableSection>(FindObjectsSortMode.None),s=>s.CanOpenRoom&&s.CollisionEnabled&&!s.Broken);
+        if(!room){Log("FAILED no nearby accessible room facade");Application.Quit(1);yield break;}
+        room.Impact(200,room.transform.position,Vector3.forward);Physics.SyncTransforms();
+        if(!room.Broken||room.CollisionEnabled||!room.HasRoom||OverPeak.World.CityRecoveredRoom.RecoveredVariantCount!=4){Log("FAILED original interior revealed");Application.Quit(1);yield break;}
+        yield return Shot("75_recovered_room");for(int i=0;i<8;i++)yield return null;
+        room.Impact(300,room.transform.position,Vector3.forward);if(!room.RoomDamaged){Log("FAILED original destroyed room mesh");Application.Quit(1);yield break;}
+        var fx=game.IncidentFx;var wall=GameObject.CreatePrimitive(PrimitiveType.Cube);wall.transform.position=hero.transform.position+Vector3.forward*7;var collider=wall.GetComponent<Collider>();
+        fx.BeamContact(collider,wall.transform.position+Vector3.back*.5f,Vector3.back,false);fx.BeamContact(collider,wall.transform.position+Vector3.up*.5f,Vector3.up,true);int splashes=fx.WaterSplashEvents;fx.BeamContact(null,new Vector3(0,-1.5f,0),Vector3.up,false);
+        if(fx.ActiveScorches<2||fx.ActiveScorches>fx.ScorchCapacity||fx.WaterSplashEvents!=splashes+1){Log("FAILED heat/ice/water surface effects");Application.Quit(1);yield break;}
+        Destroy(wall);Log("recovered interior destruction and beam contacts OK");
+        var foley=PeakFoley.Instance;if(!foley||!PeakFoley.PolicySelfTest()||foley.VoiceCap!=16||foley.ActiveVehicleVoices>4){Log("FAILED Foley source policy");Application.Quit(1);yield break;}
+        int impacts=foley.ImpactCount;for(int i=0;i<4;i++)yield return null;PeakFoley.EmitImpact(hero.transform.position,50);if(foley.ImpactCount!=impacts+1){Log("FAILED actual Foley impact event");Application.Quit(1);yield break;}
+        Log("Foley policy and bounded voices OK");
+    }
     IEnumerator Start()
     {
         dir=System.Environment.GetEnvironmentVariable("PEAK_SHOTS")??"shots";Directory.CreateDirectory(dir);UnityEngine.Debug.developerConsoleVisible=false;
         float began=Time.realtimeSinceStartup;while(!(game=CityGame.Instance)||!game.Ready){if(Time.realtimeSinceStartup-began>300){Log("FAILED to start");yield return Shot("00_failed");Application.Quit(1);yield break;}yield return null;}
-        Log("started in "+(Time.realtimeSinceStartup-began)+"s");hero=game.Player;var recovered=hero.GetComponent<RecoveredFlightHero>();if(!recovered||!recovered.Ready||recovered.RigBoneCount!=65||recovered.TrackCount!=53||hero.GetComponentInChildren<HeroBody>()){Log("FAILED recovered hero rig");Application.Quit(1);yield break;}Time.captureDeltaTime=1/30f;game.SetQuality(2);
+        Log("started in "+(Time.realtimeSinceStartup-began)+"s");hero=game.Player;var recovered=hero.GetComponent<RecoveredFlightHero>();if(!recovered||!recovered.Ready||recovered.RigBoneCount!=65||recovered.TrackCount!=63||hero.GetComponentInChildren<HeroBody>()){Log("FAILED recovered hero rig");Application.Quit(1);yield break;}Time.captureDeltaTime=1/30f;game.SetQuality(2);
         var ui=game.GetComponentInChildren<GameHud>()??FindAnyObjectByType<GameHud>();
         yield return null;
         float u=hero.Unit/60f;
@@ -235,6 +304,8 @@ public sealed class AutoTest : MonoBehaviour
         Log("wardrobe preview and progression OK");
         if(!game.Life.Transport||game.Life.Transport.CarrierCount!=15){Log("FAILED recovered transport models/routes");Application.Quit(1);yield break;}
         Log("recovered transport routes OK: "+game.Life.Transport.CarrierCount+" carriers");
+        if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="expansion"){yield return ExpansionScenes(ui,recovered);Log("DONE expansion");Application.Quit();yield break;}
+        if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="world"){yield return WorldScenes(ui);Log("DONE world");Application.Quit();yield break;}
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="presentation"){yield return PresentationScenes(ui,recovered);Log("DONE presentation");Application.Quit();yield break;}
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="quality"){yield return QualityScenes(ui);Log("DONE quality");Application.Quit();yield break;}
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="hero"){yield return HeroScenes(ui,recovered);Log("DONE hero");Application.Quit();yield break;}

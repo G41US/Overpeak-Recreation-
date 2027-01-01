@@ -11,6 +11,7 @@ public sealed class FlightEffects : MonoBehaviour
     CharacterController body;
     ParticleSystem wind, boost, dust, burst;
     SonicBoom sonic;
+    PeakFoley foley;
     Material material;
     static Texture2D softTexture;
     // Without it every particle is a hard square.
@@ -38,6 +39,7 @@ public sealed class FlightEffects : MonoBehaviour
     {
         player=GetComponent<PeakPlayer>();hero=GetComponent<RecoveredFlightHero>();MotionEffectsStrength=PlayerPrefs.GetFloat("peak.cameraShake",1);
         body=GetComponent<CharacterController>();
+        foley=gameObject.AddComponent<PeakFoley>();
         // A shared material and four reusable particle systems, no per-frame object creation.
         // The sprite shader always blends; the particle one needs a variant that builds leave out, and drew solid squares.
         Shader shader=Shader.Find("Sprites/Default");if(!shader)return;
@@ -115,14 +117,15 @@ public sealed class FlightEffects : MonoBehaviour
 #endif
         {
             // Position remains spherecast-constrained by PeakPlayer; only angular offset is added.
-            float vibration=(fast*.24f+shake*.65f)*intensity;
+            // Distinct sustained flight/turbo and transient impact feedback, reconstructed amplitudes.
+            float travel=fast*(turbo?.40f:.20f);float vibration=(travel+Mathf.Max(shake,PeakFoley.Feedback)*.72f)*intensity;
             player.View.transform.rotation*=Quaternion.Euler(vibration*Mathf.Sin(phase*1.37f),vibration*Mathf.Sin(phase*2.07f),roll*intensity+vibration*Mathf.Sin(phase));
         }
         previousSpeed=speed;wasGrounded=grounded;wasFlying=player.Flying;wasTurbo=turbo;
     }
     public void ResetEffects()
     {
-        if(sonic)sonic.ResetEffect();
+        if(sonic)sonic.ResetEffect();if(foley)foley.ResetFoley();
         shake=roll=previousSpeed=phase=0;wasFlying=player.Flying;wasGrounded=body.isGrounded;wasTurbo=false;
         foreach(var p in new[]{wind,boost,dust,burst})if(p){p.Clear();var e=p.emission;e.enabled=false;}
     }

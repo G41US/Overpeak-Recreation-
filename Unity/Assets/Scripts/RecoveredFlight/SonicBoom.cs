@@ -89,7 +89,7 @@ public sealed class SonicBoom : MonoBehaviour
 
         audioSource=gameObject.AddComponent<AudioSource>();
         audioSource.playOnAwake=false;audioSource.loop=false;audioSource.spatialBlend=0;
-        audioSource.priority=40;audioSource.volume=.92f;
+        audioSource.priority=40;audioSource.volume=.92f*PeakFoley.Volume;
         clip=MakeSound();audioSource.clip=clip;
     }
     static Mesh BuildRing()
@@ -170,10 +170,11 @@ public sealed class SonicBoom : MonoBehaviour
             cloud.Emit(ep,1);
         }
         // Local hero effect; AudioListener pause/global volume still apply.
-        if(audioSource&&clip){audioSource.Stop();audioSource.Play();}
+        if(audioSource&&clip){audioSource.Stop();audioSource.volume=.92f*PeakFoley.Volume;audioSource.Play();}
     }
     public void SetPaused(bool value)
     {
+        if(audioSource)audioSource.volume=.92f*PeakFoley.Volume;
         if(paused==value)return;paused=value;
         if(!audioSource)return;
         if(value)audioSource.Pause();else audioSource.UnPause();

@@ -14,13 +14,22 @@ code=re.search(r'Android.bundleVersionCode=([0-9]+)',build).group(1)
 npc=source.parent/"RecoveredPedestrians"
 npc_names=json.loads((npc/"index.json").read_bytes())["names"]
 assert len(npc_names)==11
-npc_files=[n+".json" for n in npc_names]+[n+"Motion.json" for n in npc_names if n!="Male_06"]
+npc_files=[n+".json" for n in npc_names]+[n+"Motion.json" for n in npc_names if n!="Male_06"]+[n+"Actions.json" for n in npc_names if n!="Male_06"]
 npc_expected={Path(n).stem:(npc/n).read_bytes() for n in npc_files}
 wardrobe=root/"Unity/Assets/Resources/Wardrobe/Icons"
 wardrobe_icons={p.stem for p in wardrobe.glob("*.png")}
 assert len(wardrobe_icons)==14
 other_sources={"transport_routes":root/"Unity/Assets/Resources/NYC/transport_routes.json","Fragments":root/"Unity/Assets/Resources/RecoveredDestruction/Fragments.json"}
 other_sources["SkylinePose"]=root/"Unity/Assets/Resources/UI/SkylinePose.json"
+other_sources["FlightRoutes"]=root/"Unity/Assets/Resources/Challenges/FlightRoutes.json"
+other_sources["Rooms"]=root/"Unity/Assets/Resources/RecoveredDestruction/Rooms.bytes"
+other_sources["CityLife"]=root/"Unity/Assets/Resources/RecoveredCityLife/CityLife.bytes"
+other_sources["Props"]=root/"Unity/Assets/Resources/RecoveredPedestrianProps/Props.json"
+geo=wardrobe.parent/"Geometry"
+for p in geo.glob("*.bytes"):other_sources[p.stem]=p
+other_sources["catalog"]=geo/"catalog.json"
+assert len(list(geo.glob("*.bytes")))==10
+assert len(json.loads(other_sources["FlightRoutes"].read_text())["routes"])==35
 other_expected={n:p.read_bytes() for n,p in other_sources.items()}
 app=APK(str(path))
 assert app.get_package()=="com.g41us.peaksandbox"
@@ -29,7 +38,7 @@ certs={c.sha256_fingerprint.replace(" ","").lower() for c in app.get_certificate
 assert "bba55463e4f727b0d64372d2b20c041b9527e1f1caabe64f3d75ceeee702abf8" in certs, "Wrong APK signing certificate"
 with zipfile.ZipFile(path) as z:
     metadata=z.read("assets/bin/Data/Managed/Metadata/global-metadata.dat")
-    assert all(name in metadata for name in (b"RecoveredFlightHero",b"PeakSkylinePortrait",b"SonicBoom",b"EyeLaserPass")), "Required gameplay classes missing"
+    assert all(name in metadata for name in (b"RecoveredFlightHero",b"PeakSkylinePortrait",b"SonicBoom",b"EyeLaserPass",b"FlightChallengeDirector",b"PeakPaintStudio",b"PeakPowerLoadout",b"RecoveredCityLife",b"CityRecoveredRoom",b"PeakFoley")), "Required gameplay classes missing"
     env=UnityPy.load(z.read("assets/bin/Data/data.unity3d"))
     assets={}
     npc_seen=set();other_seen=set();game_objects=set()
@@ -38,12 +47,12 @@ with zipfile.ZipFile(path) as z:
         if o.type.name=="TextAsset":
             t=o.read()
             if t.m_Name in ("Hero","Tracks"):
-                assets[t.m_Name]=t.m_Script.encode("utf-8") if isinstance(t.m_Script,str) else t.m_Script
+                assets[t.m_Name]=t.m_Script.encode("utf-8",errors="surrogateescape") if isinstance(t.m_Script,str) else t.m_Script
             if t.m_Name in npc_expected:
-                actual=t.m_Script.encode("utf-8") if isinstance(t.m_Script,str) else t.m_Script
+                actual=t.m_Script.encode("utf-8",errors="surrogateescape") if isinstance(t.m_Script,str) else t.m_Script
                 if actual==npc_expected[t.m_Name]:npc_seen.add(t.m_Name)
             if t.m_Name in other_expected:
-                actual=t.m_Script.encode("utf-8") if isinstance(t.m_Script,str) else t.m_Script
+                actual=t.m_Script.encode("utf-8",errors="surrogateescape") if isinstance(t.m_Script,str) else t.m_Script
                 if actual==other_expected[t.m_Name]:other_seen.add(t.m_Name)
         elif o.type.name=="Texture2D":
             sprites.add(o.read().m_Name)
@@ -53,7 +62,7 @@ with zipfile.ZipFile(path) as z:
     for name in ("Hero","Tracks"):
         assert assets[name]==(source/(name+".json")).read_bytes(), name+" APK data differs from restored checkpoint"
     assert len(json.loads(assets["Hero"])["rig"])==65
-    assert len(json.loads(assets["Tracks"])["tracks"])==53
+    assert len(json.loads(assets["Tracks"])["tracks"])==63
     assert npc_seen==set(npc_expected), "Original pedestrian mesh/motion payload differs from checked-in staging"
     assert set(npc_names)<=sprites
     assert wardrobe_icons<=sprites
@@ -62,4 +71,4 @@ with zipfile.ZipFile(path) as z:
     assert {"Original_Bench","Original_MailBox","Original_GasPump","Original_SingleCone"}<=game_objects
     assert {"Original_Train","Original_Airliner","Original_Helicopter","Original_SpeedBoat","Original_SportBoat","Original_JetSki","Original_Biplane"}<=game_objects
     assert {"Suit_Alt","Eye","Button_Hover","Button_Attack","Button_Boost","Button_Laser","Button_Force","Tutorial_Button_FlightLock","Knob","Circle_Low","SkylineBackdrop"}<=sprites
-print(f"APK VERIFIED: {version} / {code}, 65 original bones, 53 exact tracks, 11 vehicle+4 prop+7 transport prefabs, 11 civilian rigs and 10 original gait packs, 14 outfit icons, original fracture and route data, original textures and controls, Skyline backdrop and pose, gameplay effects, release signature; sha256="+hashlib.sha256(path.read_bytes()).hexdigest())
+print(f"APK VERIFIED: {version} / {code}, 65 original bones, 63 recovered tracks, 11 vehicle+4 prop+7 transport prefabs, 11 civilian rigs and 10 original gait packs, 14 outfit icons, ten alternate mesh packs, 25 NPC actions per validated rig, original rooms, ambients and 35 adapted flight routes, original textures and controls, Skyline backdrop and pose, gameplay effects, release signature; sha256="+hashlib.sha256(path.read_bytes()).hexdigest())
