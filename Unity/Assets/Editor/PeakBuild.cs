@@ -17,6 +17,8 @@ namespace OverPeak.EditorTools
         [MenuItem("OverPeak/1   Prepare New York scene")]
         public static void Prepare()
         {
+            foreach(var who in new[]{"Hero0","Civilian0","Civilian1","Civilian2"})
+                if(!File.Exists("Assets/Resources/RealWorld/Generated/"+who+"/"+who+".fbx")&&!File.Exists("Assets/PreparedSources/Generated/"+who+"/"+who+".fbx"))throw new Exception("Model missing: "+who+". Run Tools/prepare_people.py and Tools/normalize_fbx.py");
             Keep();GeneratedHumanoidSetup.Prepare();Vehicles();CitySetup.Prepare();
             Directory.CreateDirectory("Assets/Scenes");
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
