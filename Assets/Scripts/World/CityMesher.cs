@@ -440,21 +440,24 @@ namespace OverPeak.World
 
         // ---- ground --------------------------------------------------------------------------------------------
 
-        private static readonly float[] GroundHeight={0,BlockHeight,GrassHeight,.13f,.01f};
+        private static readonly float[] GroundHeight={0,BlockHeight,GrassHeight,.13f,.01f,.13f};
 
         private void Ground()
         {
-            var m=o.B;m.Plain(new Color32(255,255,255,255));
+            var m=o.B;
             foreach(var g in tile.Ground)
             {
-                if(g.kind>CityGroundMesh.Water)continue;
+                if(g.kind>CityGroundMesh.Sand)continue;
+                // Beaches are plain vertex colour, like the concrete.
+                bool sand=g.kind==CityGroundMesh.Sand;int part=sand?Concrete:g.kind;m.Plain(sand?Rgb(0xD2C19A,15):new Color32(255,255,255,255));
                 float y=GroundHeight[g.kind];int first=m.v.n;
                 foreach(var p in g.points)m.Vertex(p.x*.1f,y,p.y*.1f,CityMeshBuffer.Up,p.x*.1f+ox,p.y*.1f+oz);
-                var t=g.triangles;for(int i=0;i<t.Length;i+=3)m.Tri(g.kind,first+t[i],first+t[i+1],first+t[i+2]);
+                var t=g.triangles;for(int i=0;i<t.Length;i+=3)m.Tri(part,first+t[i],first+t[i+1],first+t[i+2]);
                 // Kerbs, and the sea wall where land ends. Parks get a small edge too.
                 if(g.kind==CityGroundMesh.Block)Rim(g,0,y,Pavement);
                 else if(g.kind==CityGroundMesh.Grass)Rim(g,0,y,Grass);
-                else if(g.kind==CityGroundMesh.Base){m.Plain(Rgb(0x6F6B64,20));Rim(g,-2.5f,y,Concrete);m.Plain(new Color32(255,255,255,255));}
+                else if(sand)Rim(g,0,y,Concrete);
+                else if(g.kind==CityGroundMesh.Base){m.Plain(Rgb(0x6F6B64,20));Rim(g,-2.5f,y,Concrete);}
             }
         }
 
@@ -483,7 +486,7 @@ namespace OverPeak.World
             var c=o.solid;
             foreach(var g in tile.Ground)
             {
-                if(g.kind!=CityGroundMesh.Block&&g.kind!=CityGroundMesh.Grass)continue;
+                if(g.kind!=CityGroundMesh.Block&&g.kind!=CityGroundMesh.Grass&&g.kind!=CityGroundMesh.Sand)continue;
                 int first=c.v.n;float y=GroundHeight[g.kind];foreach(var p in g.points)c.v.Add(new Vector3(p.x*.1f,y,p.y*.1f));
                 var t=g.triangles;for(int i=0;i<t.Length;i+=3)c.Tri(first+t[i],first+t[i+1],first+t[i+2]);
             }

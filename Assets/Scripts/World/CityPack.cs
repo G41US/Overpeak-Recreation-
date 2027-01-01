@@ -26,7 +26,7 @@ namespace OverPeak.World
 
     public struct CityGroundMesh
     {
-        public const int Base=0,Block=1,Grass=2,Garden=3,Water=4;
+        public const int Base=0,Block=1,Grass=2,Garden=3,Water=4,Sand=5;
         public int kind;
         public Vector2Int[] points; // decimetres from the tile origin
         public int[] triangles;

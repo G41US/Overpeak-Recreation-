@@ -74,12 +74,12 @@ namespace OverPeak.World
             var r=new Reader{b=data};
             for(int count=r.Var();count>0;count--)
             {
-                int kind=data[r.i++],n=r.Count(2),x=0,z=0;var b=new CityMeshBuffer();b.Plain(new Color32(255,255,255,255));
+                bool park=data[r.i++]==CityGroundMesh.Grass;int n=r.Count(2),x=0,z=0;var b=new CityMeshBuffer();b.Plain(new Color32(255,255,255,255));
                 // Parks lie a little above the land they cover.
                 for(int i=0;i<n;i++){x+=r.Zz();z+=r.Zz();b.Vertex(x,0,z,CityMeshBuffer.Up,x,z);}
                 for(int t=r.Count(3);t>0;t--){int p=r.Var(),q=r.Var(),s=r.Var();if(p>=n||q>=n||s>=n)throw new InvalidDataException("bad index");b.Tri(0,p,q,s);}
                 if(b.parts[0].n==0)continue;
-                b.Seal();View(kind==1?"Land (parks)":"Land",CityUpload.Mesh(b,"Land"),new[]{kind==1?materials.grass:materials.land},new Vector3(0,kind==1?-.4f:-.6f,0),false);
+                b.Seal();View(park?"Land (parks)":"Land",CityUpload.Mesh(b,"Land"),new[]{park?materials.grass:materials.land},new Vector3(0,park?-.4f:-.6f,0),false);
             }
         }
 

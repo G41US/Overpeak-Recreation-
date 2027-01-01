@@ -15,7 +15,11 @@ Shader "Peak/City" {
  #pragma target 3.5
  #pragma multi_compile_local _ CITY_LOW
  #include "PeakCityCore.cginc"
- #ifndef UNITY_SAMPLE_TEX2DARRAY_GRAD
+ #if defined(SHADER_TARGET_SURFACE_ANALYSIS)
+  // Unity's surface analyser cannot parse method calls; it only needs to see that the texture is read.
+  #undef UNITY_SAMPLE_TEX2DARRAY_GRAD
+  #define UNITY_SAMPLE_TEX2DARRAY_GRAD(tex,uvl,dx,dy) UNITY_SAMPLE_TEX2DARRAY(tex,uvl)
+ #elif !defined(UNITY_SAMPLE_TEX2DARRAY_GRAD)
   #define UNITY_SAMPLE_TEX2DARRAY_GRAD(tex,uvl,dx,dy) tex.SampleGrad(sampler##tex,uvl,dx,dy)
  #endif
  UNITY_DECLARE_TEX2DARRAY(_Facade);
