@@ -5,16 +5,19 @@ Shader "Peak/CityWater" {
   _Shallow ("Seen from above", Color) = (0.10,0.16,0.145,1)
   [Normal] _BumpMap ("Swell", 2D) = "bump" {}
   _Wave ("Wave height", Range(0,2)) = 0.55
+  _Back ("Depth steps pushed back", Float) = 0
  }
  SubShader {
  Tags { "RenderType"="Opaque" }
  LOD 200
+ Offset 0,[_Back]
  CGPROGRAM
- #pragma surface surf StandardSpecular vertex:vert noforwardadd exclude_path:deferred exclude_path:prepass nolightmap nodynlightmap nometa
+ #pragma surface surf StandardSpecular vertex:vert finalcolor:Limit noforwardadd exclude_path:deferred exclude_path:prepass nolightmap nodynlightmap nometa
  #pragma target 3.5
  sampler2D _BumpMap; fixed4 _Deep,_Shallow; half _Wave;
  struct Input { float3 worldPos; };
  void vert(inout appdata_full v, out Input o) { UNITY_INITIALIZE_OUTPUT(Input,o); v.tangent=float4(1,0,0,-1); }
+ void Limit(Input IN, SurfaceOutputStandardSpecular o, inout fixed4 c) { c.rgb=min(max(c.rgb,0),4); }
  void surf(Input IN, inout SurfaceOutputStandardSpecular o)
  {
   float2 p=IN.worldPos.xz; float t=_Time.y; float3 eye=_WorldSpaceCameraPos-IN.worldPos; float d=length(eye);

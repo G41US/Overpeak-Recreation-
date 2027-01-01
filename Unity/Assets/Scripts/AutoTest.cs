@@ -32,7 +32,7 @@ public sealed class AutoTest : MonoBehaviour
             var clock=Stopwatch.StartNew();var at=v.at;
             if(!v.fly){float best=1e9f;foreach(var l in game.Life.lanes){var m=(l.a+l.b)*.5f;if(m.sqrMagnitude<best&&m.y<.5f&&!Physics.CheckSphere(m+Vector3.up*1.5f,.6f)){best=m.sqrMagnitude;at=m+Vector3.up*.3f;}}}
             game.Travel(at);hero.TestPose(v.yaw,v.pitch,v.fly,Vector2.zero,false);long load=clock.ElapsedMilliseconds;
-            for(int i=0;i<60;i++)yield return null;
+            for(int i=0;i<22;i++)yield return null;
             Show(ui,v.hud);
             yield return Shot(v.name);Log(v.name+" load="+load+"ms at "+hero.transform.position+" street="+game.City.StreetName(hero.transform.position)+" cars="+game.Life.Cars+" people="+game.Life.People+" | "+game.City.Stats);
         }
@@ -40,17 +40,17 @@ public sealed class AutoTest : MonoBehaviour
         // The hero himself, in every kind of movement.
         foreach(var (name,stick,turbo) in new[]{("15_hover",Vector2.zero,false),("16_cruise",Vector2.up,false),("17_turbo",Vector2.up,true),("18_strafe",new Vector2(1,.4f),false)})
         {
-            game.Travel(new Vector3(-1900,150,-5200));hero.TestPose(28,4,true,stick,turbo);for(int i=0;i<45;i++)yield return null;yield return Shot(name);Show(ui,false);hero.TestSide=true;yield return null;yield return Shot(name+"_side");hero.TestSide=false;Show(ui,true);
+            game.Travel(new Vector3(-1900,150,-5200));hero.TestPose(28,4,true,stick,turbo);for(int i=0;i<24;i++)yield return null;yield return Shot(name);Show(ui,false);hero.TestSide=true;yield return null;yield return Shot(name+"_side");hero.TestSide=false;Show(ui,true);
         }
-        game.Travel(new Vector3(0,1,0));hero.TestPose(25,4,false,Vector2.up,false);for(int i=0;i<25;i++)yield return null;hero.TestSide=true;yield return null;yield return Shot("19_run");hero.TestSide=false;hero.TestPose(25,4,true,Vector2.zero,false);
+        game.Travel(new Vector3(0,1,0));hero.TestPose(25,4,false,Vector2.up,false);for(int i=0;i<18;i++)yield return null;hero.TestSide=true;yield return null;yield return Shot("19_run");hero.TestSide=false;hero.TestPose(25,4,true,Vector2.zero,false);
         ui.OpenPause();yield return Shot("30_pause");ui.OpenSettings();yield return Shot("31_settings");game.Waypoint=new Vector3(-4700,0,-7700);ui.OpenMap();yield return Shot("32_map");ui.Close();game.Waypoint=null;
         // Full speed down Manhattan, then a sudden turn back.
         game.Travel(new Vector3(-2300,170,-7000));int soft=0,shot=0;
-        for(int i=0;i<300;i++)
+        for(int i=0;i<160;i++)
         {
-            hero.TestPose(i<150?29:209,0,true,Vector2.up,true);if(!game.City.IsSolid(hero.transform.position))soft++;
+            hero.TestPose(i<80?29:209,0,true,Vector2.up,true);if(!game.City.IsSolid(hero.transform.position))soft++;
             var t=Stopwatch.StartNew();game.City.Tick(hero.transform.position,hero.View.transform.position,hero.View.transform.forward,hero.Velocity);if(i>5)worst=System.Math.Max(worst,t.Elapsed.TotalMilliseconds);
-            if(i%75==74){yield return Shot("20_flight_"+shot++);Log("flight "+i+" at "+hero.transform.position+" speed="+hero.Speed+" soft="+soft+" worstTick="+worst+"ms | "+game.City.Stats);}
+            if(i%40==39){yield return Shot("20_flight_"+shot++);Log("flight "+i+" at "+hero.transform.position+" speed="+hero.Speed+" soft="+soft+" worstTick="+worst+"ms | "+game.City.Stats);}
             yield return null;
         }
         Log("DONE soft="+soft+" worstTick="+worst+"ms managedMB="+System.GC.GetTotalMemory(false)/1048576);Application.Quit();

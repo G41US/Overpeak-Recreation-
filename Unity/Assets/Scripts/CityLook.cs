@@ -59,7 +59,8 @@ public sealed class CityLook : MonoBehaviour
         var p=player.transform.position;
         // From above the roofs shadows must reach far; in a street they must be sharp.
         float high=Mathf.Clamp01((p.y-20)/220);QualitySettings.shadowDistance=quality==0?0:quality==1?Mathf.Lerp(50,170,high):Mathf.Lerp(130,520,high);
-        if(probe.enabled&&Time.time>=nextProbe){nextProbe=Time.time+3;probe.transform.position=p+Vector3.up*25;probe.RenderProbe();}
+        // Taken above the roofs: down in the street one bright billboard would colour every window in the city.
+        if(probe.enabled&&(Time.time>=nextProbe||(probe.transform.position-p).sqrMagnitude>600*600)){nextProbe=Time.time+3;probe.transform.position=new Vector3(p.x,Mathf.Max(p.y+40,160),p.z);probe.RenderProbe();}
         if(!Night||Time.time<nextLamps)return;nextLamps=Time.time+.4f;
         // Every lamp head glows; a few real lights follow the hero between the nearest ones.
         nearby.Clear();foreach(var s in city.LampSpots)if((s-p).sqrMagnitude<65*65)nearby.Add(s);

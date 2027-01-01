@@ -23,7 +23,8 @@ namespace OverPeak.World
         {
             root=new GameObject("City backdrop").transform;root.SetParent(parent,false);
             var slab=new GameObject("Safety floor").AddComponent<BoxCollider>();slab.size=new Vector3(4096,2,4096);floor=slab.transform;floor.SetParent(root,false);floor.position=new Vector3(0,-1,0);
-            water=BuildWater(materials.water).transform;
+            // Kilometres away the depth buffer cannot tell the sea from land one metre above it, so the sea always gives way.
+            var sea=new Material(materials.water);sea.SetFloat("_Back",60);water=BuildWater(sea).transform;
             try{if(land!=null&&land.Length>0)ReadLand(land,materials);}catch(Exception e){Debug.LogWarning("City land skipped: "+e.Message);}
             try{if(marks!=null&&marks.Length>0)ReadLandmarks(marks,materials);}catch(Exception e){Debug.LogWarning("City landmarks stopped after "+landmarks.Count+": "+e.Message);}
         }
