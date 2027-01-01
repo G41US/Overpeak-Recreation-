@@ -47,7 +47,7 @@ public sealed class SonicBoom : MonoBehaviour
     AudioClip clip;
     Vector3 lastPosition;
     bool hasPosition,paused;
-    float ringAge=-1;
+    float ringAge=-1;int nearWakeBursts;Vector3 crossingDirection;
     public int Count {get;private set;}
     public int Particles=>cloud?cloud.particleCount:0;
     public bool RingActive=>ring&&ring.activeSelf;
@@ -140,7 +140,17 @@ public sealed class SonicBoom : MonoBehaviour
         {
             ringAge+=dt;
             float t=Mathf.Clamp01(ringAge/.7f);
-            ring.transform.localScale=Vector3.one*Mathf.Lerp(1.5f,31f,1-Mathf.Pow(1-t,1.5f));
+            // During the first few frames the pressure front hugs the hero, so
+            // it is visible in the chase camera, then remains in world space.
+            const float follow=.18f;
+            if(ringAge<follow)
+            {
+                ring.transform.position=position+crossingDirection*.45f;
+                ring.transform.localScale=Vector3.one*Mathf.Lerp(1.5f,4.8f,ringAge/follow);
+                int expected=Mathf.Min(3,Mathf.FloorToInt(ringAge/.055f)+1);
+                while(nearWakeBursts<expected){EmitNearWake(position,crossingDirection);nearWakeBursts++;}
+            }
+            else ring.transform.localScale=Vector3.one*Mathf.Lerp(4.8f,31f,1-Mathf.Pow(1-Mathf.Clamp01((ringAge-follow)/(.7f-follow)),1.5f));
             ringMaterial.color=new Color(.94f,.98f,1,Mathf.Pow(1-t,1.8f)*.94f);
             if(t>=1){ringAge=-1;ring.SetActive(false);}
         }
@@ -150,6 +160,7 @@ public sealed class SonicBoom : MonoBehaviour
         if(!ring||!cloud)return;
         Count++;LastCrossing=at;
         var forward=direction.sqrMagnitude>.001f?direction.normalized:Vector3.forward;
+        crossingDirection=forward;nearWakeBursts=0;
         Vector3 tangent=Vector3.Cross(forward,Mathf.Abs(Vector3.Dot(forward,Vector3.up))>.97f?Vector3.right:Vector3.up).normalized;
         Vector3 normal=Vector3.Cross(forward,tangent);
         ring.transform.SetPositionAndRotation(at,Quaternion.LookRotation(forward,normal));
@@ -172,6 +183,24 @@ public sealed class SonicBoom : MonoBehaviour
         // Local hero effect; AudioListener pause/global volume still apply.
         if(audioSource&&clip){audioSource.Stop();audioSource.Play();}
     }
+    void EmitNearWake(Vector3 at,Vector3 forward)
+    {
+        if(!cloud)return;Vector3 tangent=Vector3.Cross(forward,Mathf.Abs(Vector3.Dot(forward,Vector3.up))>.97f?Vector3.right:Vector3.up).normalized;
+        Vector3 normal=Vector3.Cross(forward,tangent);
+        for(int i=0;i<5&&cloud.particleCount<CloudCap;i++)
+        {
+            float a=(i+nearWakeBursts*.38f)*Mathf.PI*2/5;Vector3 radial=tangent*Mathf.Cos(a)+normal*Mathf.Sin(a);
+            cloud.Emit(new ParticleSystem.EmitParams{position=at-forward*.6f+radial*.7f,velocity=radial*5-forward*2,startSize=1.4f,startLifetime=.45f,startColor=new Color(1,1,1,.72f)},1);
+        }
+    }
+#if PEAK_AUTOTEST
+    public int TestCloudNear(Vector3 at)
+    {
+        if(!cloud)return 0;var particles=new ParticleSystem.Particle[CloudCap];int count=cloud.GetParticles(particles),near=0;
+        for(int i=0;i<count;i++)if((particles[i].position-at).sqrMagnitude<12*12)near++;
+        return near;
+    }
+#endif
     public void SetPaused(bool value)
     {
         if(paused==value)return;paused=value;
