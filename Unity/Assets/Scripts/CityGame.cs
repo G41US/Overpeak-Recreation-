@@ -13,6 +13,9 @@ public sealed class CityGame : MonoBehaviour
     public Patrol Patrol { get; private set; }
     public CityLife Life { get; private set; }
     public CityLook Look { get; private set; }
+    public CityStreetProps Props { get; private set; }
+    public CityIncidentEffects IncidentFx { get; private set; }
+    public SideMissionDirector Missions { get; private set; }
     public Rect MapArea { get; private set; } // world metres covered by the map picture
     public Vector3? Waypoint;
     public int Quality { get; private set; }
@@ -53,6 +56,9 @@ public sealed class CityGame : MonoBehaviour
         var hero=new GameObject("Hero",typeof(CharacterController));Player=hero.AddComponent<PeakPlayer>();Player.city=City;Player.spawn=start;Player.lookSpeed=PlayerPrefs.GetFloat("peak.look",1);yield return null;
         var restored=RecoveredFlightHero.Attach(Player);if(!restored.Ready||hero.GetComponentInChildren<HeroBody>())throw new InvalidOperationException("Recovered player hero did not initialize");Look=new GameObject("Look").AddComponent<CityLook>();Look.Begin(Player,City);
         Life.player=Player;Life.Populate();Patrol=new GameObject("Patrol").AddComponent<Patrol>();Patrol.player=Player;
+        IncidentFx=new GameObject("Street impact pool").AddComponent<CityIncidentEffects>();
+        Props=new GameObject("Interactive street props").AddComponent<CityStreetProps>();Props.Begin(Life,Player);
+        Missions=new GameObject("City incidents").AddComponent<SideMissionDirector>();Missions.Begin(this);
         SetQuality(Quality);SetNight(PlayerPrefs.GetInt("peak.night",0)==1);
         hud.Loading("Recovered hero ready",1);yield return null;hud.Play();Ready=true;Debug.Log("PeakStartup: READY "+City.Stats);
     }
@@ -62,7 +68,7 @@ public sealed class CityGame : MonoBehaviour
         City.Tick(Player.transform.position,Player.View.transform.position,Player.View.transform.forward,Player.Velocity);
         if(Waypoint.HasValue){var d=Waypoint.Value-Player.transform.position;d.y=0;if(d.sqrMagnitude<30*30){Waypoint=null;hud.Say("You have arrived");}}
     }
-    public void SetQuality(int q){Quality=q;PlayerPrefs.SetInt("PeakQualityV9",q);City.Quality=q;Look.SetQuality(q);Life.SetQuality(q);}
+    public void SetQuality(int q){Quality=q;PlayerPrefs.SetInt("PeakQualityV9",q);City.Quality=q;Look.SetQuality(q);Life.SetQuality(q);Props?.SetQuality(q);}
     public void SetNight(bool night){PlayerPrefs.SetInt("peak.night",night?1:0);Look.SetNight(night);}
     public void Travel(Vector3 place){if(!City.IsSolid(place))City.LoadNow(place,Vector3.forward,false);Player.MoveTo(place);}
     void OnApplicationPause(bool paused){if(!Ready||!paused)return;Patrol.Save();PlayerPrefs.Save();hud.OpenPause();}

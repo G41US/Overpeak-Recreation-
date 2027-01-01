@@ -1,5 +1,5 @@
 """Fail the Android build unless the delivered APK contains the exact restored hero."""
-import hashlib, json, sys, zipfile
+import hashlib, json, sys, zipfile,re
 from pathlib import Path
 import UnityPy
 from androguard.core.apk import APK
@@ -7,28 +7,46 @@ from loguru import logger
 logger.remove()
 path=Path(sys.argv[1])
 source=Path(__file__).resolve().parent.parent/"Unity/Assets/Resources/RecoveredFlight"
+root=source.parent.parent.parent.parent
+build=(root/"Unity/Assets/Editor/PeakBuild.cs").read_text()
+version=re.search(r'bundleVersion="([0-9.]+)"',build).group(1)
+code=re.search(r'Android.bundleVersionCode=([0-9]+)',build).group(1)
+npc=source.parent/"RecoveredPedestrians"
+npc_names=json.loads((npc/"index.json").read_bytes())["names"]
+assert len(npc_names)==11
+npc_files=[n+".json" for n in npc_names]+[n+"Motion.json" for n in npc_names if n!="Male_06"]
+npc_expected={Path(n).stem:(npc/n).read_bytes() for n in npc_files}
 app=APK(str(path))
 assert app.get_package()=="com.g41us.peaksandbox"
-assert app.get_androidversion_name()=="1.0.1" and app.get_androidversion_code()=="17"
+assert app.get_androidversion_name()==version and app.get_androidversion_code()==code
 certs={c.sha256_fingerprint.replace(" ","").lower() for c in app.get_certificates()}
 assert "bba55463e4f727b0d64372d2b20c041b9527e1f1caabe64f3d75ceeee702abf8" in certs, "Wrong APK signing certificate"
 with zipfile.ZipFile(path) as z:
     assert b"RecoveredFlightHero" in z.read("assets/bin/Data/Managed/Metadata/global-metadata.dat")
     env=UnityPy.load(z.read("assets/bin/Data/data.unity3d"))
     assets={}
+    npc_seen=set();game_objects=set()
     sprites=set()
     for o in env.objects:
         if o.type.name=="TextAsset":
             t=o.read()
             if t.m_Name in ("Hero","Tracks"):
                 assets[t.m_Name]=t.m_Script.encode("utf-8") if isinstance(t.m_Script,str) else t.m_Script
+            if t.m_Name in npc_expected:
+                actual=t.m_Script.encode("utf-8") if isinstance(t.m_Script,str) else t.m_Script
+                if actual==npc_expected[t.m_Name]:npc_seen.add(t.m_Name)
         elif o.type.name=="Texture2D":
             sprites.add(o.read().m_Name)
         elif o.type.name=="GameObject":
-            assert o.read().m_Name not in ("Hero0","LicensedHero","Hero body"), "Previous hero model packaged"
+            name=o.read().m_Name;game_objects.add(name)
+            assert name not in ("Hero0","LicensedHero","Hero body"), "Previous hero model packaged"
     for name in ("Hero","Tracks"):
         assert assets[name]==(source/(name+".json")).read_bytes(), name+" APK data differs from restored checkpoint"
     assert len(json.loads(assets["Hero"])["rig"])==65
-    assert len(json.loads(assets["Tracks"])["tracks"])==15
+    assert len(json.loads(assets["Tracks"])["tracks"])==48
+    assert npc_seen==set(npc_expected), "Original pedestrian mesh/motion payload differs from checked-in staging"
+    assert set(npc_names)<=sprites
+    assert {"Original_Taxi","Original_Jeep","Original_Police","Original_Van","Original_Kooper","Original_Panda","Original_FluxLine_GT","Original_Truck","Original_Ponziac","Original_Krish_300c","Original_Truck2"}<=game_objects
+    assert {"Original_Bench","Original_MailBox","Original_GasPump","Original_SingleCone"}<=game_objects
     assert {"Suit_Alt","Eye","Button_Hover","Button_Attack","Button_Boost","Button_Laser","Button_Force","Tutorial_Button_FlightLock","Knob","Circle_Low"}<=sprites
-print("APK VERIFIED: 1.0.1 / 17, 65 original bones, 15 exact tracks, original textures and controls, release signature; sha256="+hashlib.sha256(path.read_bytes()).hexdigest())
+print(f"APK VERIFIED: {version} / {code}, 65 original bones, 48 exact tracks, 11 vehicle+4 prop prefabs, 11 civilian rigs and 10 original gait packs, original textures and controls, release signature; sha256="+hashlib.sha256(path.read_bytes()).hexdigest())

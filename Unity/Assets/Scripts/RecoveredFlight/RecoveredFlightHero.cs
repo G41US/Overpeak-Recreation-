@@ -19,8 +19,10 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     readonly Dictionary<string,Track> clips=new Dictionary<string,Track>();
     readonly HashSet<string> loops=new HashSet<string>{"idle","walk","run","hover","flight","turn","hardturn","turbo","fall"};
     readonly Transform[] joints=new Transform[BoneCount];
+    readonly bool[] upperBody=new bool[BoneCount];
+    Transform head;
     readonly Quaternion[] displayed=new Quaternion[PoseCount],from=new Quaternion[PoseCount],to=new Quaternion[PoseCount],
-        a=new Quaternion[PoseCount],b=new Quaternion[PoseCount];
+        a=new Quaternion[PoseCount],b=new Quaternion[PoseCount],neutral=new Quaternion[PoseCount],additive=new Quaternion[PoseCount];
     readonly List<Mesh> ownedMeshes=new List<Mesh>();
     readonly List<Material> ownedMaterials=new List<Material>();
     readonly List<Vector3> capeVertices=new List<Vector3>();
@@ -28,8 +30,15 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     Mesh capeMesh; Transform capeOutput;
     Vector3[] capeRest;
     string state="hover";
-    float clock,blend=1,turn,lastYaw,capePhase;
+    float clock,blend=1,turn,lastYaw,capePhase,bank;
+    Vector2 direction;
+    float glide;
+    public float Bank => bank;
+    public Vector2 DirectionalBlend => direction;
+    public int TrackCount => clips.Count;
+    public float Glide => glide;
     bool wasFlying=true,moving,ready;
+    float fallSpeed;
 
     public string CurrentState=>state;
     public int CurrentClip=>clips.TryGetValue(state,out var clip)?clip.source:0;
@@ -52,7 +61,7 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         player=p;controller=p.GetComponent<CharacterController>();
         var data=JsonUtility.FromJson<Model>(Asset<TextAsset>("Hero").text);
         var pack=JsonUtility.FromJson<TrackPack>(Asset<TextAsset>("Tracks").text);
-        if(data.rig.Length!=BoneCount||pack.tracks.Length<15)throw new InvalidOperationException("Incomplete original hero rig or tracks");
+        if(data.rig.Length!=BoneCount||pack.tracks.Length<48)throw new InvalidOperationException("Incomplete original hero rig or tracks");
         foreach(var clip in pack.tracks)
         {
             if(clip.frames<2||clip.duration<=0||clip.rotations.Length!=clip.frames*PoseCount*4)throw new InvalidOperationException("Invalid flight track "+clip.name);
@@ -67,6 +76,8 @@ public sealed class RecoveredFlightHero : MonoBehaviour
             t.SetParent(bone.parent<0?visual:joints[bone.parent],false);
             t.localPosition=V(bone.p,0);t.localRotation=Q(bone.r,0);
             bind[i]=t.worldToLocalMatrix*visual.localToWorldMatrix;
+            string n=bone.name.ToLowerInvariant();if(n.EndsWith(":head"))head=t;
+            upperBody[i]=n.Contains("spine")||n.Contains("neck")||n.Contains("head")||n.Contains("shoulder")||n.Contains("arm")||n.Contains("hand");
         }
         var standard=Shader.Find("Standard")??throw new InvalidOperationException("Standard shader missing");
         var capeShader=Shader.Find("Peak/RecoveredCape")??throw new InvalidOperationException("Recovered cape shader missing");
@@ -111,14 +122,17 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         }
         visual.SetParent(player.transform,false);
         if(capeSkin==null)throw new InvalidOperationException("Recovered original cape missing");
-        ready=true;ResetPose();
+        ready=true;
+        if (!player.GetComponent<FlightEffects>()) player.gameObject.AddComponent<FlightEffects>();
+        ResetPose();
         Debug.Log("PeakHero: RECOVERED READY bones="+BoneCount+" tracks="+clips.Count+" original suit and eye textures, original cape mesh");
     }
 
     public void ResetPose()
     {
         if(!ready)return;
-        state="hover";clock=turn=capePhase=0;blend=1;moving=false;wasFlying=true;lastYaw=player.Yaw;
+        GetComponent<FlightEffects>()?.ResetEffects();fallSpeed=0;
+        state="hover";clock=turn=capePhase=bank=glide=0;direction=Vector2.zero;blend=1;moving=false;wasFlying=true;lastYaw=player.Yaw;
         Sample("hover",0,displayed);ApplyPose();UpdateCape(0);
     }
 
@@ -136,27 +150,66 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     }
     void Target(Quaternion[] dest)
     {
-        if(state!="flight"){Sample(state,clock,dest);return;}
+        if(state!="flight"){Sample(state,clock,dest);ApplyAdditives(dest);return;}
         // Same original PeakController yaw thresholds (0, .7, 1) and phase synchronization as R6.
         float d=clips["flight"].duration,phase=Mathf.Repeat(clock/d,1);
         string left=turn<=.7f?"flight":"turn",right=turn<=.7f?"turn":"hardturn";
         float w=turn<=.7f?turn/.7f:(turn-.7f)/.3f;
         Sample(left,phase*clips[left].duration,a);Sample(right,phase*clips[right].duration,b);
         for(int i=0;i<PoseCount;i++)dest[i]=Quaternion.Lerp(a[i],b[i],w);
+        ApplyAdditives(dest);
+    }
+    // Recovered cardinal additive poses, applied as deltas relative to the
+    // corresponding neutral clip. Runtime original layer weights are unavailable.
+    void AddDirection(Quaternion[] dest,string prefix,float x,float y,float weight)
+    {
+        float sum=Mathf.Abs(x)+Mathf.Abs(y);
+        if(sum<.001f||weight<=0)return;
+        Sample(prefix+"_center",clips[prefix+"_center"].duration,neutral);
+        string h=prefix+(x<0?"_left":"_right"),v=prefix+(y<0?"_down":"_up");
+        Sample(h,clips[h].duration,a);
+        if(Mathf.Abs(y)>.001f)Sample(v,clips[v].duration,b);else Array.Copy(a,b,PoseCount);
+        float w=Mathf.Abs(y)/sum;
+        float amount=Mathf.Clamp01(sum)*weight;
+        // Leave root trajectory to the flight controller. Apply only skeletal pose deltas.
+        for(int i=1;i<BoneCount;i++)
+        {
+            Quaternion delta=Quaternion.Inverse(neutral[i])*Quaternion.Slerp(a[i],b[i],w);
+            dest[i]=dest[i]*Quaternion.Slerp(Quaternion.identity,delta,amount);
+        }
+    }
+    void ApplyAdditives(Quaternion[] dest)
+    {
+        if(!player.Flying)return;
+        string prefix=state=="turbo"?"turbo":state=="flight"?"flight":"hover";
+        if(state=="flight"||state=="turbo"||state=="hover")
+            AddDirection(dest,prefix,direction.x,direction.y,.65f);
+        if(state=="hover")AddDirection(dest,"hoverlean",bank/25f,0,.35f);
+        if(state=="flight"||state=="turbo")
+        {
+            AddDirection(dest,"lean",bank/25f,0,.4f);
+            Sample("glide",0,neutral);Sample("glide",Mathf.Repeat(clock,clips["glide"].duration),additive);
+            for(int i=1;i<BoneCount;i++)dest[i]=dest[i]*Quaternion.Slerp(Quaternion.identity,Quaternion.Inverse(neutral[i])*additive[i],glide*.38f);
+        }
     }
     string Select(float dt)
     {
         float speed=player.Flying?player.Speed:new Vector2(player.Velocity.x,player.Velocity.z).magnitude;
         moving=speed>(moving?2.6f:4.2f);
-        float delta=Mathf.Abs(Mathf.DeltaAngle(lastYaw,player.Yaw));
+        float signedDelta=Mathf.DeltaAngle(lastYaw,player.Yaw);
+        float delta=Mathf.Abs(signedDelta);
+        float smoothing=1-Mathf.Exp(-7*dt);
+        bank=Mathf.Lerp(bank,player.Flying?Mathf.Clamp(-player.Stick.x*18-signedDelta/Mathf.Max(dt,.01f)*.09f,-25,25):0,smoothing);
+        direction=Vector2.Lerp(direction,player.Flying?Vector2.ClampMagnitude(new Vector2(player.Stick.x,moving?Mathf.Clamp(player.Velocity.y/Mathf.Max(speed,1)*2,-1,1):player.Stick.y),1):Vector2.zero,smoothing);
+        glide=Mathf.Lerp(glide,player.Flying&&moving?Mathf.Clamp01((speed-10)/35):0,smoothing);
         lastYaw=player.Yaw;turn=Mathf.Lerp(turn,Mathf.Clamp01(delta/Mathf.Max(.01f,dt*135)),1-Mathf.Exp(-7*dt));
         if(!player.Flying)
         {
-            if(wasFlying)return "fall";
-            if(!controller.isGrounded)return "fall";
-            if(state=="fall")return "land";
-            if(player.AttackTime>Time.time)return "punch";
-            if(state=="land"&&clock<.7f)return "land";
+            if(wasFlying){fallSpeed=Mathf.Max(0,-player.Velocity.y);return "fall";}
+            if(!controller.isGrounded){fallSpeed=Mathf.Max(fallSpeed,-player.Velocity.y);return "fall";}
+            if(state=="fall"){string landing=fallSpeed>20?"hardland":"land";fallSpeed=0;return landing;}
+            if(player.AttackTime>Time.time&&!player.PowerPoseActive)return "punch";
+            if((state=="land"||state=="hardland")&&clock<.7f)return state;
             return speed>3.8f?"run":speed>.45f?"walk":"idle";
         }
         if(!wasFlying)return "boost";
@@ -164,11 +217,11 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         if(player.Turbo&&moving)return "turbo";
         if(!moving)
         {
-            if(state=="flight"||state=="turbo"||state=="takeoff")return state=="turbo"?"heavybrake":"brake";
-            if((state=="brake"&&clock<.25f)||(state=="heavybrake"&&clock<.65f))return state;
+            if(state=="flight"||state=="turbo"||state=="takeoff")return state=="turbo"?"heavybrake":direction.y<-.3f?"backbrake":"brake";
+            if((state=="backbrake"&&clock<.45f)||(state=="brake"&&clock<.25f)||(state=="heavybrake"&&clock<.65f))return state;
             return "hover";
         }
-        if(state=="hover"||state=="idle"||state=="fall"||state=="land")return "takeoff";
+        if(state=="hover"||state=="idle"||state=="fall"||state=="land"||state=="hardland")return "takeoff";
         if(state=="takeoff"&&clock<.55f)return "takeoff";
         return "flight";
     }
@@ -182,7 +235,17 @@ public sealed class RecoveredFlightHero : MonoBehaviour
             Array.Copy(displayed,from,PoseCount);state=next;clock=0;blend=0;
         }
         Target(to);
-        if(player.Flying&&player.AttackTime>Time.time)
+        if(player.PowerPoseActive && clips.ContainsKey(player.PowerPose))
+        {
+            string action=player.PowerPose;float elapsed=Mathf.Max(0,Time.time-player.PowerPoseStarted),duration=Mathf.Max(.1f,player.PowerPoseDuration);
+            bool laser=action=="laserstart";
+            if(laser&&elapsed>=clips[action].duration){elapsed=Mathf.Repeat(elapsed-clips[action].duration,clips["laserloop"].duration);action="laserloop";}
+            else if(!laser)elapsed=Mathf.Clamp01(elapsed/duration)*clips[action].duration;
+            Sample(action,elapsed,a);float wAction=Mathf.Clamp01((Time.time-player.PowerPoseStarted)*12);
+            if(!laser&&!player.Holding)wAction*=Mathf.Clamp01((player.PowerPoseStarted+duration-Time.time)*8);
+            for(int i=1;i<BoneCount;i++)if(upperBody[i])to[i]=Quaternion.Slerp(to[i],a[i],wAction);
+        }
+        else if(player.Flying&&player.AttackTime>Time.time)
         {
             float remaining=player.AttackTime-Time.time;
             float weight=Mathf.Clamp01(Mathf.Min((.75f-remaining)*12,remaining*8));
@@ -194,6 +257,11 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         for(int i=0;i<PoseCount;i++)displayed[i]=blend>=1?to[i]:Quaternion.Lerp(from[i],to[i],w);
         ApplyPose();UpdateCape(dt);
     }
+    public void EyeOrigins(out Vector3 left,out Vector3 right)
+    {
+        var at=head?head.position+head.up*.115f+player.transform.forward*.08f:player.transform.position+Vector3.up*1.65f;
+        left=at-player.transform.right*.065f;right=at+player.transform.right*.065f;
+    }
     float Air(Quaternion root)
     {
         Vector3 up=root*Vector3.up;
@@ -204,7 +272,7 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         for(int i=0;i<BoneCount;i++)joints[i].localRotation=displayed[i];
         var root=displayed[BoneCount];float air=Air(root);
         if(player.Flying&&air>.05f)
-            root=Quaternion.Euler(player.Pitch*.75f*air,0,0)*root;
+            root=Quaternion.Euler(player.Pitch*.75f*air,0,bank*air)*root;
         visual.localRotation=root;Vector3 pivot=Vector3.up*Hip;visual.localPosition=pivot-root*pivot;
     }
     void UpdateCape(float dt)

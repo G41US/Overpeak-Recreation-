@@ -1,4 +1,4 @@
-"""Offline retarget of additional user-supplied 0.72 walk/punch clips.
+"""Offline retarget of additional user-supplied 0.72 locomotion and additive clips.
 Uses the same original axis mapping as the R6 reference; checks all 13 R6 first frames
 before producing extra samples. No third-party dependencies.
 """
@@ -61,8 +61,19 @@ def add_extra_tracks(z,model,tracks):
             max_error=max(max_error,err)
     if max_error>.001:raise RuntimeError(f"Additional clip retarget diverged from R6: {max_error} radians")
     print(f"Retarget validation: 13 R6 first frames, max angular error {max_error:.8f} rad.")
-    for name,id in (("walk",1888),("punch",1918)):
-        d=data(id);frames=d["frames"];rate=d["rate"];n=max(2,round(frames/rate*12))
+    # PeakController layers 5, 6, 7, 8: exact resource IDs and directional
+    # cardinal ordering from serialized BlendTree nodes. Keep all samples for pose clips.
+    additional = {"walk":1888,"punch":1918,
+        "hover_center":1908,"hover_up":1906,"hover_down":1905,"hover_right":1910,"hover_left":1909,
+        "flight_center":1871,"flight_up":1896,"flight_down":1895,"flight_right":1890,"flight_left":1880,
+        "turbo_center":1875,"turbo_up":1878,"turbo_down":1874,"turbo_right":1877,"turbo_left":1876,
+        "lean_center":1884,"lean_left":1885,"lean_right":1886,
+        "hoverlean_center":1898,"hoverlean_left":1899,"hoverlean_right":1900,
+        "hoverlean_down":1901,"hoverlean_up":1902,
+        "glide":1873,"hardland":1726,"backbrake":1868,
+        "airpunch":1717,"chargepunch":1725,"carlift":1753,"carthrow":1756,"laserloop":1882,"laserstart":1883,"wallhit":1914}
+    for name,id in additional.items():
+        d=data(id);frames=d["frames"];rate=d["rate"];n=frames if frames<=8 else max(2,round(frames/rate*12))
         samples=[]
         for i in range(n):
             # Include the first and last source samples.

@@ -24,6 +24,7 @@ public sealed class Patrol : MonoBehaviour
         bolt=new GameObject("Drone shot").AddComponent<LineRenderer>();bolt.sharedMaterial=shot;bolt.widthMultiplier=.16f;bolt.positionCount=2;bolt.startColor=bolt.endColor=new Color(1,.25f,.1f);bolt.enabled=false;
         nextWave=Time.time+4;
     }
+    public void Reward(int amount){Reputation+=Mathf.Max(0,amount);Save();}
     public void Save(){PlayerPrefs.SetInt("peak.reputation",Reputation);PlayerPrefs.SetInt("peak.patrol",Level);}
 
     // Open air within reach of the player, never inside a building.

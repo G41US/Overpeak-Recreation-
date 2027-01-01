@@ -24,7 +24,7 @@ public sealed class AutoTest : MonoBehaviour
     {
         dir=System.Environment.GetEnvironmentVariable("PEAK_SHOTS")??"shots";Directory.CreateDirectory(dir);UnityEngine.Debug.developerConsoleVisible=false;
         float began=Time.realtimeSinceStartup;while(!(game=CityGame.Instance)||!game.Ready){if(Time.realtimeSinceStartup-began>300){Log("FAILED to start");yield return Shot("00_failed");Application.Quit(1);yield break;}yield return null;}
-        Log("started in "+(Time.realtimeSinceStartup-began)+"s");hero=game.Player;var recovered=hero.GetComponent<RecoveredFlightHero>();if(!recovered||!recovered.Ready||recovered.RigBoneCount!=65||hero.GetComponentInChildren<HeroBody>()){Log("FAILED recovered hero rig");Application.Quit(1);yield break;}Time.captureDeltaTime=1/30f;game.SetQuality(2);
+        Log("started in "+(Time.realtimeSinceStartup-began)+"s");hero=game.Player;var recovered=hero.GetComponent<RecoveredFlightHero>();if(!recovered||!recovered.Ready||recovered.RigBoneCount!=65||recovered.TrackCount!=48||hero.GetComponentInChildren<HeroBody>()){Log("FAILED recovered hero rig");Application.Quit(1);yield break;}Time.captureDeltaTime=1/30f;game.SetQuality(2);
         var ui=game.GetComponentInChildren<GameHud>()??FindAnyObjectByType<GameHud>();
         yield return null;
         float u=hero.Unit/60f;
@@ -35,6 +35,9 @@ public sealed class AutoTest : MonoBehaviour
            !Resources.Load<Texture2D>("RecoveredFlight/Controls/Button_Boost"))
         {Log("FAILED recovered touch controls");Application.Quit(1);yield break;}
         Log("recovered touch controls OK");
+        if(RecoveredPedestrian.VariantCount!=11||game.Life.RecoveredPeople<11||game.Life.OriginalGaitPeople<10||game.Life.RecoveredVehicleVariants!=11)
+        {Log("FAILED recovered city actor variants");Application.Quit(1);yield break;}
+        Log("recovered actors OK: 11 vehicles, 11 civilian variants, "+game.Life.OriginalGaitPeople+" active original-gait rigs");
         foreach(var v in Views)
         {
             if(game.Look.Night!=v.night)game.SetNight(v.night);
@@ -55,7 +58,40 @@ public sealed class AutoTest : MonoBehaviour
             if(recovered.CurrentState!=expected){Log("FAILED expected "+expected);yield return Shot(name+"_failed");Application.Quit(1);yield break;}
             yield return Shot(name);Show(ui,false);hero.TestSide=true;yield return null;yield return Shot(name+"_side");hero.TestSide=false;Show(ui,true);
         }
+        var fx=hero.GetComponent<FlightEffects>();
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(28,4,true,Vector2.left,false);
+        for(int i=0;i<35;i++)yield return null;float leftBank=recovered.Bank;
+        if(recovered.DirectionalBlend.x>-.75f||leftBank<8||!fx||!fx.WindTrailActive){Log("FAILED left directional flight");Application.Quit(1);yield break;}
+        yield return Shot("21_left_bank");hero.TestPose(28,4,true,Vector2.right,false);
+        for(int i=0;i<45;i++)yield return null;
+        if(recovered.DirectionalBlend.x<.75f||recovered.Bank>-8||recovered.Glide<=0){Log("FAILED right directional flight");Application.Quit(1);yield break;}
+        yield return Shot("22_right_bank");hero.TestPose(28,4,true,Vector2.up,true);
+        for(int i=0;i<40;i++)yield return null;
+        if(!fx.TurboTrailActive||fx.ActiveTrailParticleCount>200){Log("FAILED bounded turbo effects");Application.Quit(1);yield break;}
+        yield return Shot("23_turbo_trails");Log("directional flight and effects OK");
         game.Travel(new Vector3(0,1,0));hero.TestPose(25,4,false,Vector2.up,false);for(int i=0;i<18;i++)yield return null;hero.TestSide=true;yield return null;yield return Shot("19_run");hero.TestSide=false;hero.TestPose(25,4,true,Vector2.zero,false);
+        // Real entry point checks for held, released, physically damaged and mission actors.
+        var dummy=GameObject.CreatePrimitive(PrimitiveType.Cube);dummy.name="CI test vehicle";dummy.transform.position=hero.transform.position+Vector3.forward*4+Vector3.up;
+        var actor=CityInteractable.Attach(dummy,CityInteractable.Kind.Vehicle,dummy.GetComponent<Collider>(),"Test vehicle");
+        int completed=game.Missions.Completed;
+        game.Missions.TestBegin(actor,SideMissionDirector.MissionKind.Pursuit,hero.transform.position);
+        if(!hero.TestHold(actor)||!actor.IsHeld||!actor.Detached){Log("FAILED lift vehicle");Application.Quit(1);yield break;}
+        game.Missions.TestEvaluate();
+        if(actor.IsHeld||hero.Holding||game.Missions.Completed!=completed+1||!actor.Detached){Log("FAILED pursuit objective");Application.Quit(1);yield break;}
+        Destroy(dummy);
+        var prop=GameObject.CreatePrimitive(PrimitiveType.Cube);prop.transform.position=hero.transform.position+Vector3.right*3;
+        var debris=CityInteractable.Attach(prop,CityInteractable.Kind.Prop,prop.GetComponent<Collider>(),"Test debris");
+        game.Missions.TestBegin(debris,SideMissionDirector.MissionKind.ClearDebris,hero.transform.position);
+        debris.Impact(80,Vector3.forward);game.Missions.TestEvaluate();
+        if(!debris.IsDamaged||!debris.Detached||game.Missions.Completed!=completed+2){Log("FAILED prop destruction / debris objective");Application.Quit(1);yield break;}
+        Destroy(prop);
+        var person=GameObject.CreatePrimitive(PrimitiveType.Capsule);person.transform.position=hero.transform.position+Vector3.left*3;
+        var civilian=CityInteractable.Attach(person,CityInteractable.Kind.Person,person.GetComponent<Collider>(),"Test rescue");
+        game.Missions.TestBegin(civilian,SideMissionDirector.MissionKind.Rescue,hero.transform.position);
+        if(!hero.TestHold(civilian)){Log("FAILED lift civilian");Application.Quit(1);yield break;}
+        game.Missions.TestEvaluate();
+        if(civilian.IsHeld||hero.Holding||game.Missions.Completed!=completed+3){Log("FAILED rescue objective");Application.Quit(1);yield break;}
+        Destroy(person);Log("interactive lift, prop break and rescue/pursuit/debris mission tests OK");
         ui.OpenPause();yield return Shot("30_pause");ui.OpenSettings();yield return Shot("31_settings");game.Waypoint=new Vector3(-4700,0,-7700);ui.OpenMap();yield return Shot("32_map");ui.Close();game.Waypoint=null;
         // Full speed down Manhattan, then a sudden turn back.
         game.Travel(new Vector3(-2300,170,-7000));int soft=0,shot=0;

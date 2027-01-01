@@ -12,8 +12,8 @@ public sealed class GameHud : MonoBehaviour
     static readonly Color Blue=new Color(.04f,.52f,1),Green=new Color(.19f,.82f,.35f),Orange=new Color(1,.62f,.04f),Red=new Color(1,.27f,.23f),Purple=new Color(.75f,.35f,.95f),Gray=new Color(.55f,.55f,.58f);
 
     CityGame game; UpdateCheck updates; Font medium,bold; Sprite round,disc;
-    RectTransform screen,safe,play,page,loading,bar; Text loadingText,status,speed,street,toast; Image shield; CanvasGroup controls; RoadMap radar; RectTransform radarRoot,heroArrow,radarDrone,radarPin;
-    RectTransform droneMark,pinMark; Text droneText,pinText; Image droneHealth; RectTransform stickBase,stick; Image reticle; Texture2D stickRing;
+    RectTransform screen,safe,play,page,loading,bar; Text loadingText,status,speed,street,toast,incidentText; Image shield; CanvasGroup controls; RoadMap radar; RectTransform radarRoot,heroArrow,radarDrone,radarPin,radarIncident;
+    RectTransform droneMark,pinMark,incidentMark; Text droneText,pinText,incidentDistance; Image droneHealth; RectTransform stickBase,stick; Image reticle; Texture2D stickRing;
     readonly Dictionary<Pad,(RectTransform root,Image back,RawImage icon)> pads=new Dictionary<Pad,(RectTransform,Image,RawImage)>();
     readonly Dictionary<string,Texture2D> icons=new Dictionary<string,Texture2D>(); string current=""; float toastUntil,nextText; float mapZoom=6; Rect safeArea; RectTransform dot;
 
@@ -89,7 +89,7 @@ public sealed class GameHud : MonoBehaviour
     public void Loading(string text,float done){loadingText.text=text;bar.sizeDelta=new Vector2(360*Mathf.Clamp01(done),8);}
     public void Play()
     {
-        Destroy(loading.gameObject);play.gameObject.SetActive(true);controls.alpha=1;radar.game=game;game.Patrol.Said+=Say;StartCoroutine(updates.Check());
+        Destroy(loading.gameObject);play.gameObject.SetActive(true);controls.alpha=1;radar.game=game;game.Patrol.Said+=Say;if(game.Missions)game.Missions.Said+=Say;StartCoroutine(updates.Check());
     }
     public void Say(string text){toast.text=text;toastUntil=Time.unscaledTime+4;}
 
@@ -100,6 +100,7 @@ public sealed class GameHud : MonoBehaviour
         radar=Fill("Roads",radarRoot).gameObject.AddComponent<RoadMap>();radar.color=new Color(.62f,.70f,.78f);radar.raycastTarget=false;
         radarPin=Box("Waypoint",radarRoot,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*14);Paint(radarPin,Green,disc);
         radarDrone=Box("Drone",radarRoot,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*12);Paint(radarDrone,Red,disc);
+        radarIncident=Box("Incident",radarRoot,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*13);Paint(radarIncident,Orange,disc);
         heroArrow=Icon(radarRoot,"arrow",24,Color.white).rectTransform;
         var sign=Box("Street",play,new Vector2(0,1),new Vector2(0,1),new Vector2(20,-174),new Vector2(190,32));Paint(sign,new Color(.03f,.42f,.24f,.95f),round);street=Write(sign,"",17,Color.white,TextAnchor.MiddleCenter,true);street.resizeTextForBestFit=true;street.resizeTextMinSize=11;street.resizeTextMaxSize=17;
         // top middle: patrol and shield
@@ -108,13 +109,15 @@ public sealed class GameHud : MonoBehaviour
         var track=Box("Shield",pill,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,11),new Vector2(390,7));Paint(track,new Color(1,1,1,.16f));
         shield=Paint(Box("Level",track,new Vector2(0,.5f),new Vector2(0,.5f),Vector2.zero,new Vector2(390,7)),Green);
         speed=Write(Box("Speed",play,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-80),new Vector2(430,26)),"",17,new Color(1,1,1,.85f),TextAnchor.MiddleCenter);Shade(speed);
-        toast=Write(Box("Message",play,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-116),new Vector2(700,40)),"",25,Color.white,TextAnchor.MiddleCenter,true);Shade(toast);
+        toast=Write(Box("Message",play,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-151),new Vector2(700,40)),"",25,Color.white,TextAnchor.MiddleCenter,true);Shade(toast);
+        incidentText=Write(Box("Incident instruction",play,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-110),new Vector2(700,36)),"",18,new Color(1,.8f,.35f),TextAnchor.MiddleCenter,true);Shade(incidentText);
         // top right: pause
         var pause=Box("Pause",play,Vector2.one,Vector2.one,new Vector2(-20,-18),new Vector2(62,62));Paint(pause,Glass,disc,true);Icon(pause,"pause",30,Color.white);Tap(pause,OpenPause);
         dot=Box("Update ready",pause,Vector2.one,Vector2.one,new Vector2(-2,-2),new Vector2(16,16));Paint(dot,Red,disc);dot.gameObject.SetActive(false);
         reticle=Paint(Box("Aim",screen,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*8),Color.white,disc);
         droneMark=Box("Drone mark",screen,Vector2.zero,Vector2.one*.5f,Vector2.zero,new Vector2(96,34));Paint(droneMark,new Color(.62f,.07f,.05f,.85f),round);droneText=Write(droneMark,"",16,Color.white,TextAnchor.MiddleCenter,true);droneHealth=Paint(Box("Health",droneMark,Vector2.zero,new Vector2(0,1),new Vector2(6,-3),new Vector2(84,5)),Red);
         pinMark=Box("Waypoint mark",screen,Vector2.zero,Vector2.one*.5f,Vector2.zero,new Vector2(96,34));Paint(pinMark,new Color(.05f,.5f,.2f,.9f),round);pinText=Write(pinMark,"",16,Color.white,TextAnchor.MiddleCenter,true);
+        incidentMark=Box("Incident mark",screen,Vector2.zero,Vector2.one*.5f,Vector2.zero,new Vector2(96,34));Paint(incidentMark,new Color(.75f,.36f,.04f,.92f),round);incidentDistance=Write(incidentMark,"",16,Color.white,TextAnchor.MiddleCenter,true);
         Write(Box("Map credit",play,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,4),new Vector2(460,18)),"NYC Open Data · © OpenStreetMap · Overture Maps",11,new Color(1,1,1,.55f),TextAnchor.MiddleCenter);
     }
     static void Shade(Graphic g){var s=g.gameObject.AddComponent<Shadow>();s.effectColor=new Color(0,0,0,.7f);s.effectDistance=new Vector2(1.5f,-1.5f);}
@@ -126,12 +129,14 @@ public sealed class GameHud : MonoBehaviour
         if(!game.Ready)return;
         if(Input.GetKeyDown(KeyCode.Escape)){if(page)Close();else OpenPause();}
         bool playing=!page;if(reticle.gameObject.activeSelf!=playing){reticle.gameObject.SetActive(playing);controls.alpha=playing?1:0;play.gameObject.SetActive(playing);}
-        if(!playing){droneMark.gameObject.SetActive(false);pinMark.gameObject.SetActive(false);return;}
+        if(!playing){droneMark.gameObject.SetActive(false);pinMark.gameObject.SetActive(false);incidentMark.gameObject.SetActive(false);return;}
         var p=game.Player;reticle.color=Time.time<p.HitFlash?Orange:new Color(1,1,1,.8f);DrawControls(p);
         var drone=game.Patrol.Drone;Mark(droneMark,droneText,drone?drone.transform.position:(Vector3?)null);if(drone)droneHealth.rectTransform.sizeDelta=new Vector2(84*Mathf.Clamp01(game.Patrol.DroneHealth),5);
         Mark(pinMark,pinText,game.Waypoint.HasValue?game.Waypoint.Value+Vector3.up*12:(Vector3?)null);
         heroArrow.localRotation=Quaternion.Euler(0,0,45-p.Yaw); // the drawing points to the north-west
         Radar(radarDrone,drone?drone.transform.position:(Vector3?)null);Radar(radarPin,game.Waypoint);
+        var mission=game.Missions;Mark(incidentMark,incidentDistance,mission?mission.Marker:null);Radar(radarIncident,mission?mission.Marker:null);
+        incidentText.text=mission&&mission.Active?mission.Instruction:(p.Holding?"Lift again to release":"");
         toast.color=new Color(1,1,1,Mathf.Clamp01((toastUntil-Time.unscaledTime)*2));
         if(Time.unscaledTime<nextText)return;nextText=Time.unscaledTime+.2f;
         var patrol=game.Patrol;status.text="Patrol "+patrol.Level+"   Drone "+Mathf.Min(3,patrol.Cleared+1)+" of 3   Rep "+patrol.Reputation;
@@ -209,10 +214,11 @@ public sealed class GameHud : MonoBehaviour
     }
     public void OpenSettings()
     {
-        var c=Page("settings","Settings",600,380);
+        var c=Page("settings","Settings",600,450);
         Row(c,0,"quality",Blue,"Graphics",new[]{"Low","Medium","High"}[game.Quality],()=>{game.SetQuality((game.Quality+1)%3);OpenSettings();});
         bool night=game.Look.Night;Row(c,1,night?"night":"day",night?Purple:Orange,"Time of day",night?"Night":"Day",()=>{game.SetNight(!night);OpenSettings();});
         float look=game.Player.lookSpeed;Row(c,2,"look",Green,"Camera speed",look<.9f?"Slow":look>1.1f?"Fast":"Normal",()=>{game.Player.lookSpeed=look<.9f?1:look>1.1f?.65f:1.45f;PlayerPrefs.SetFloat("peak.look",game.Player.lookSpeed);OpenSettings();});
+        var fx=game.Player.GetComponent<FlightEffects>();Row(c,4,"look",Green,"Camera shake",fx&&fx.MotionEffectsStrength>.01f?"On":"Off",()=>{if(fx){fx.MotionEffectsStrength=fx.MotionEffectsStrength>.01f?0:1;PlayerPrefs.SetFloat("peak.cameraShake",fx.MotionEffectsStrength);}OpenSettings();});
         Row(c,3,"download",Red,"Check for updates",updates.Available!=null?"New version":Application.version,()=>{OpenUpdates();StartCoroutine(updates.Check());});
     }
     void OpenUpdates()
@@ -228,7 +234,7 @@ public sealed class GameHud : MonoBehaviour
         var a=game.MapArea;Vector2 UV(Vector3 w)=>new Vector2((w.x-a.xMin)/a.width,(w.z-a.yMin)/a.height);float span=1/mapZoom;var me=UV(game.Player.transform.position);
         var view=new Rect(Mathf.Clamp(me.x-span/2,0,1-span),Mathf.Clamp(me.y-span/2,0,1-span),span,span);image.uvRect=view;
         void Dot(Vector3 w,Color color,float s){var uv=(UV(w)-view.position)/span;if(uv.x<0||uv.y<0||uv.x>1||uv.y>1)return;var ring=Box("Mark",r,uv,Vector2.one*.5f,Vector2.zero,Vector2.one*(s+6));Paint(ring,Color.white,disc);Paint(Box("Dot",ring,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*s),color,disc);}
-        if(game.Patrol.Drone)Dot(game.Patrol.Drone.transform.position,Red,12);if(game.Waypoint.HasValue)Dot(game.Waypoint.Value,Green,16);Dot(game.Player.transform.position,Blue,16);
+        if(game.Patrol.Drone)Dot(game.Patrol.Drone.transform.position,Red,12);if(game.Missions&&game.Missions.Marker.HasValue)Dot(game.Missions.Marker.Value,Orange,14);if(game.Waypoint.HasValue)Dot(game.Waypoint.Value,Green,16);Dot(game.Player.transform.position,Blue,16);
         var click=r.gameObject.AddComponent<EventTrigger>();var entry=new EventTrigger.Entry{eventID=EventTriggerType.PointerClick};
         entry.callback.AddListener(e=>
         {

@@ -49,4 +49,4 @@ with tempfile.TemporaryDirectory() as tmp:
             (controls/filename).write_bytes(z.read("Project/Assets/Resources/Controls/"+filename))
         print("Recovered original touch sprites:",len(list(controls.glob("*.png"))))
         print("Recovered original mesh:",len(model["rig"]),"bones,",sum(len(p["pos"])//3 for p in model["parts"]),"vertices;",len(tracks),"tracks,",sum(t["frames"] for t in tracks.values()),"sampled frames; suit and eyes restored.")
-        print("Source clips:",", ".join(f"{k}={v}" for k,v in REQUIRED.items()))
+        print("Source clips:",", ".join(f"{k}={t['source']}" for k,t in tracks.items()))
