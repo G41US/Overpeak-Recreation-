@@ -30,6 +30,7 @@ namespace OverPeak.Sandbox
         private void TickAutoTest(){if(!autoTestStarted){autoTestStarted=true;StartCoroutine(AutoTest());}}
         private IEnumerator AutoTest()
         {
+            UnityEngine.Debug.developerConsoleVisible=false;
             string dir=System.Environment.GetEnvironmentVariable("PEAK_SHOTS")??"shots";Directory.CreateDirectory(dir);
             Time.captureDeltaTime=1/30f;automaticWeather=false;SetWeather(0);ApplyQuality(2);
             foreach(var v in TestViews)
@@ -47,7 +48,6 @@ namespace OverPeak.Sandbox
                 UnityEngine.Debug.Log("PeakTest: "+v.name+" load="+load+"ms at "+hero.position+" street="+city?.StreetName(hero.position)+" cars="+streetCars.FindAll(c=>c.segment>=0).Count+" | "+city?.Stats);
                 yield return null;yield return null;
             }
-            if(city==null){UnityEngine.Debug.Log("PeakTest: DONE trial");Application.Quit();yield break;}
             night=false;ApplyTime();if(!flying)ToggleFlight();
             Teleport(new Vector3(-2300,160,-7000));yaw=29;pitch=0;hyperFlight=true;sprint=true;touchMove=Vector2.up;
             int soft=0,shot=0;

@@ -29,7 +29,7 @@ namespace OverPeak.Sandbox
             Resources.UnloadAsset(packFile);
             var area=Resources.Load<TextAsset>("NYC/map").text.Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
             cityMapArea=new Vector4(Parse(area[0]),Parse(area[1]),Parse(area[2]),Parse(area[3]));
-            city=CityStreamer.Create(pack,LoadCityMaterials(),Resources.Load<TextAsset>("NYC/land").bytes,Resources.Load<TextAsset>("NYC/landmarks").bytes);
+            city=CityStreamer.Create(pack,LoadCityMaterials(),Resources.Load<TextAsset>("NYC/land").bytes,Resources.Load<TextAsset>("NYC/landmarks")?.bytes);
             city.Quality=Mathf.Clamp(PlayerPrefs.GetInt("PeakQualityV9",2),0,2);
             city.RoadsLoaded+=(tile,roads)=>{cityRoads[tile]=roads;cityRoadsChanged=true;};
             city.RoadsUnloaded+=tile=>{cityRoads.Remove(tile);cityRoadsChanged=true;};
@@ -95,9 +95,6 @@ namespace OverPeak.Sandbox
 
         private void TickNewYork(float dt)
         {
-#if PEAK_AUTOTEST
-            TickAutoTest();
-#endif
             if(city==null)return;
             var moved=(hero.position-lastCityHero)/Mathf.Max(dt,.001f);lastCityHero=hero.position;
             cityVelocity=moved.sqrMagnitude<90000?Vector3.Lerp(cityVelocity,moved,1-Mathf.Exp(-8*dt)):Vector3.zero;
