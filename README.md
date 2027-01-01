@@ -1,56 +1,14 @@
-# OverPeak-Recreation
+# OverPeak 0.72 Reconstruction — Dot handoff
+It includes both exact checkpoint packages used for the R5 browser preview and R6 editable source changes. No original APK, native library, audio, or video is bundled.
 
-An independent, single-player Android superhero open-world prototype. This project uses original code and original or properly licensed assets. It is not affiliated with the original game's developer and does not include proprietary game assets or source code.
+## Start here
+1. Clone this repository, then run `python hydrate.py` (or `python3`). This verifies SHA-256 checksums, assembles the complete asset packs, and installs recovered assets, preserving any existing editable Unity source. No additional download is needed.
+2. Browser: run `python -m http.server 4173 --directory Browser/dist`, then open http://localhost:4173. Edit `Browser/index.template.html` and rerun hydrate to build.
+3. Android: open `Unity` in Unity Hub with 6000.3.20f1, then choose OverPeak → 1 Create patrol scene. Test Play Mode before choosing OverPeak → 2 Build Android APK. A Unity build or device test is still required.
+4. The exact R5 baseline is always available with `python hydrate.py --r5`. It restores a separate untouched checkpoint.
 
-## Current milestone: Phase 1 — Foundation
+## R6
+Retains all R5 geometry, textures, controls and animation samples. Adds continuous original yaw blend-tree thresholds (0/.7/1), synced flight phase, hover-speed hysteresis and eased transitions in the web browser; Lite mode also blends its animation frames. Native Unity uses original muscle samples through HumanPoseHandler and corresponding continuous yaw blend. This is a reconstruction, not the original game source or a finished clone.
 
-Included:
-- Unity 6 project baseline using URP and the Input System.
-- CharacterController-based third-person motor.
-- Camera-relative movement, gravity, jumping and ground detection.
-- Input abstraction with keyboard/gamepad actions and touch controls.
-- Virtual movement joystick and drag-to-look UI components.
-- Bootstrap scene setup guide and test checklist.
-
-Not yet included:
-- Flight, combat, city streaming, NPCs, destruction, missions, progression or production save system.
-
-## Requirements
-
-- Unity 6 (6000.0 LTS line), Android Build Support, Android SDK/NDK tools and OpenJDK installed through Unity Hub.
-- Android device with developer options and USB debugging enabled for device testing.
-
-## Open the project
-
-1. Open Unity Hub.
-2. Add this folder as a project.
-3. Allow Package Manager to resolve packages.
-4. Create a scene at `Assets/Scenes/Bootstrap.unity`.
-5. Follow `Documentation/PHASE_1_SETUP.md`.
-6. Set Android as the active build platform.
-
-## Controls
-
-Editor:
-- WASD: move
-- Mouse: look (click the Game view first)
-- Space: jump
-- Escape: release cursor
-
-Android:
-- Left virtual joystick: move
-- Drag the right look area: rotate camera
-- Jump button: jump
-
-## Architecture
-
-- `PlayerInputReader`: input abstraction and action lifecycle.
-- `MobileInputBridge`: shared touch input state.
-- `VirtualJoystick`: pointer-driven movement input.
-- `TouchLookArea`: pointer-driven camera look input.
-- `ThirdPersonMotor`: movement, gravity, jump and facing.
-- `ThirdPersonCamera`: follow/orbit camera.
-
-## Build status
-
-This source scaffold has not yet been opened or compiled in the Unity Editor. A successful Android build and on-device test are required before Phase 1 can be marked complete.
+## Next work
+Compare physical-device gameplay to the original supplied reference: avatar retargeting, directional hover/turbo additive layers, cape simulation, launch/braking/landing transition timing, chase camera, and collision. Improve the city and traffic then verify Android on Galaxy S21. No paid tools or new assets required. The original package was user-supplied, not downloaded by this handoff. Do not add original recordings or music.
