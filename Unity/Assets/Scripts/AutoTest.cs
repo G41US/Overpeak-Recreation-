@@ -24,7 +24,7 @@ public sealed class AutoTest : MonoBehaviour
     {
         dir=System.Environment.GetEnvironmentVariable("PEAK_SHOTS")??"shots";Directory.CreateDirectory(dir);UnityEngine.Debug.developerConsoleVisible=false;
         float began=Time.realtimeSinceStartup;while(!(game=CityGame.Instance)||!game.Ready){if(Time.realtimeSinceStartup-began>300){Log("FAILED to start");yield return Shot("00_failed");Application.Quit(1);yield break;}yield return null;}
-        Log("started in "+(Time.realtimeSinceStartup-began)+"s");hero=game.Player;var recovered=hero.GetComponent<RecoveredFlightHero>();if(!recovered||!recovered.Ready||recovered.RigBoneCount!=65){Log("FAILED recovered hero rig");Application.Quit(1);yield break;}Time.captureDeltaTime=1/30f;game.SetQuality(2);
+        Log("started in "+(Time.realtimeSinceStartup-began)+"s");hero=game.Player;var recovered=hero.GetComponent<RecoveredFlightHero>();if(!recovered||!recovered.Ready||recovered.RigBoneCount!=65||hero.GetComponentInChildren<HeroBody>()){Log("FAILED recovered hero rig");Application.Quit(1);yield break;}Time.captureDeltaTime=1/30f;game.SetQuality(2);
         var ui=game.GetComponentInChildren<GameHud>()??FindAnyObjectByType<GameHud>();
         yield return null;
         float u=hero.Unit/60f;

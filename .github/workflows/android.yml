@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, development/new-york, dot/new-york-recovered-hero]
-    paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','.github/workflows/android.yml']
+    paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','Tools/verify_recovered_apk.py','.github/workflows/android.yml']
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
@@ -26,12 +26,12 @@ jobs:
         run: python3 Tools/restore_recovered_hero.py
       - name: Cache people and vehicles
         id: art
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             Unity/Assets/Resources/RealWorld
             Unity/Assets/Resources/Environment
-          key: peak-people-${{ hashFiles('Unity/Tools/prepare_people.py','Unity/Tools/prepare_vehicles.py','Unity/Tools/normalize_fbx.py','Unity/Tools/blender_reexport.py') }}
+          key: peak-people-v2-${{ hashFiles('Unity/Tools/prepare_people.py','Unity/Tools/prepare_vehicles.py','Unity/Tools/normalize_fbx.py','Unity/Tools/blender_reexport.py') }}
       - name: Prepare people and vehicles
         if: steps.art.outputs.cache-hit != 'true'
         working-directory: Unity
@@ -40,6 +40,15 @@ jobs:
           sudo apt-get update && sudo apt-get install -y blender python3-numpy
           python3 Tools/normalize_fbx.py
           python3 Tools/prepare_vehicles.py
+      - name: Keep people and vehicles
+        # now, because the build moves the source models away
+        if: steps.art.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            Unity/Assets/Resources/RealWorld
+            Unity/Assets/Resources/Environment
+          key: peak-people-v2-${{ hashFiles('Unity/Tools/prepare_people.py','Unity/Tools/prepare_vehicles.py','Unity/Tools/normalize_fbx.py','Unity/Tools/blender_reexport.py') }}
       - name: Cache Unity imports
         uses: actions/cache@v4
         with:
@@ -66,10 +75,16 @@ jobs:
           androidKeyaliasPass: ${{ secrets.PEAK_KEYSTORE_PASS }}
       - name: The APK must exist
         run: test -s Unity/Build/Android/PeakSandbox.apk
+      - name: Verify actual APK hero, version and signature
+        run: |
+          python3 -m venv "$RUNNER_TEMP/peak-verify"
+          "$RUNNER_TEMP/peak-verify/bin/pip" install --quiet UnityPy==1.26.3 androguard==4.1.4
+          "$RUNNER_TEMP/peak-verify/bin/python" Tools/verify_recovered_apk.py Unity/Build/Android/PeakSandbox.apk
+          cp Unity/Build/Android/PeakSandbox.apk "$RUNNER_TEMP/Peak-1.0.1-Recovered-Hero.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: PeakSandbox-Android
-          path: Unity/Build/Android/PeakSandbox.apk
+          name: Peak-1.0.1-Recovered-Hero
+          path: ${{ runner.temp }}/Peak-1.0.1-Recovered-Hero.apk
       - name: Publish for the in-app update
         if: github.ref == 'refs/heads/main'
         env:

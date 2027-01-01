@@ -26,12 +26,12 @@ jobs:
         run: python3 Tools/restore_recovered_hero.py
       - name: Cache people and vehicles
         id: art
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             Unity/Assets/Resources/RealWorld
             Unity/Assets/Resources/Environment
-          key: peak-people-${{ hashFiles('Unity/Tools/prepare_people.py','Unity/Tools/prepare_vehicles.py','Unity/Tools/normalize_fbx.py','Unity/Tools/blender_reexport.py') }}
+          key: peak-people-v2-${{ hashFiles('Unity/Tools/prepare_people.py','Unity/Tools/prepare_vehicles.py','Unity/Tools/normalize_fbx.py','Unity/Tools/blender_reexport.py') }}
       - name: Prepare people and vehicles
         if: steps.art.outputs.cache-hit != 'true'
         working-directory: Unity
@@ -40,6 +40,15 @@ jobs:
           sudo apt-get update && sudo apt-get install -y blender python3-numpy
           python3 Tools/normalize_fbx.py
           python3 Tools/prepare_vehicles.py
+      - name: Keep people and vehicles
+        # now, because the build moves the source models away
+        if: steps.art.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            Unity/Assets/Resources/RealWorld
+            Unity/Assets/Resources/Environment
+          key: peak-people-v2-${{ hashFiles('Unity/Tools/prepare_people.py','Unity/Tools/prepare_vehicles.py','Unity/Tools/normalize_fbx.py','Unity/Tools/blender_reexport.py') }}
       - name: Cache Unity imports
         uses: actions/cache@v4
         with:

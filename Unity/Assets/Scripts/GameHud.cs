@@ -171,7 +171,7 @@ public sealed class GameHud : MonoBehaviour
     {
         if(mark.gameObject.activeSelf!=target.HasValue)mark.gameObject.SetActive(target.HasValue);if(!target.HasValue)return;
         var v=game.Player.View.WorldToViewportPoint(target.Value);if(v.z<0){v.x=1-v.x;v.y=.18f;v.x=v.x<.5f?0:1;}
-        var size=screen.rect.size;mark.anchoredPosition=new Vector2(Mathf.Clamp(v.x*size.x,size.x*.20f,size.x*.80f),Mathf.Clamp(v.y*size.y+34,size.y*.16f,size.y*.74f));
+        var size=screen.rect.size;mark.anchoredPosition=new Vector2(Mathf.Clamp(v.x*size.x,size.x*.25f,size.x*.80f),Mathf.Clamp(v.y*size.y+34,size.y*.16f,size.y*.74f));
         float m=Vector3.Distance(target.Value,game.Player.transform.position);text.text=m>=1000?(m/1000).ToString("0.0")+" km":Mathf.RoundToInt(m)+" m";
     }
     void Radar(RectTransform mark,Vector3? target)
@@ -205,7 +205,7 @@ public sealed class GameHud : MonoBehaviour
         var c=Page("pause","Paused",520,410);
         Row(c,0,"play",Green,"Resume",null,Close);Row(c,1,"map",Orange,"Map",null,OpenMap);
         Row(c,2,"settings",Gray,"Settings",updates.Available!=null?"Update ready":null,OpenSettings);Row(c,3,"home",Blue,"Back to Times Square",null,()=>{Close();game.Travel(game.Player.spawn);});
-        Write(Box("Version",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,10),new Vector2(400,24)),"Peak "+Application.version,15,new Color(1,1,1,.4f),TextAnchor.MiddleCenter);
+        Write(Box("Version",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,10),new Vector2(400,24)),"Peak "+Application.version+" | Recovered hero",15,new Color(1,1,1,.4f),TextAnchor.MiddleCenter);
     }
     public void OpenSettings()
     {
@@ -218,7 +218,7 @@ public sealed class GameHud : MonoBehaviour
     void OpenUpdates()
     {
         var c=Page("updates","Updates",600,310);
-        Row(c,0,"quality",Gray,"Installed",Application.version,null);Row(c,1,"refresh",Blue,updates.Status,updates.Checking?null:"Check again",updates.Checking?(Action)null:()=>StartCoroutine(updates.Check()));
+        Row(c,0,"quality",Gray,"Installed",Application.version+" • Recovered hero",null);Row(c,1,"refresh",Blue,updates.Status,updates.Checking?null:"Check again",updates.Checking?(Action)null:()=>StartCoroutine(updates.Check()));
         if(updates.Available!=null)Row(c,2,"download",Green,"Download "+updates.Available,(updates.Bytes/1000000)+" MB",updates.Download);
     }
     public void OpenMap()
