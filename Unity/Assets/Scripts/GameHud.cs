@@ -174,7 +174,7 @@ public sealed class GameHud : MonoBehaviour
     {
         float u=p.Unit/60;if(u<=0)return;
         Vector2 Px(Rect r)=>new Vector2(r.center.x,Screen.height-r.center.y);
-        var c=Px(p.PadRect(Pad.Walk));stickBase.anchoredPosition=c;stickBase.sizeDelta=Vector2.one*150*u;stick.anchoredPosition=c+p.StickVisual*65*u;stick.sizeDelta=Vector2.one*64*u;
+        var c=Px(p.PadRect(Pad.Walk));stickBase.anchoredPosition=c;stickBase.sizeDelta=Vector2.one*150*u;stick.anchoredPosition=c+p.StickVisual*p.JoystickRadius;stick.sizeDelta=Vector2.one*64*u;if(stick.GetSiblingIndex()!=stick.parent.childCount-1)stick.SetAsLastSibling();
         foreach(var pair in pads)
         {
             var r=p.PadRect(pair.Key);var (root,back,icon)=pair.Value;bool on=r.width>1;if(root.gameObject.activeSelf!=on)root.gameObject.SetActive(on);if(!on)continue;
@@ -185,7 +185,7 @@ public sealed class GameHud : MonoBehaviour
                 case Pad.Fly:name="Button_Hover";size=new Vector2(62,62);break;
                 case Pad.Boost:name="Tutorial_Button_FlightLock";size=new Vector2(40,40);break;
                 case Pad.Punch:
-                    bool boostMode=p.Flying&&(p.Locked||p.StickVisual.sqrMagnitude>=.04f||p.Speed>=4)&&p.ChargeProgress<=.01f;
+                    bool boostMode=p.Flying&&p.FlightEngaged&&p.ChargeProgress<=.01f;
                     name=boostMode?"Button_Boost":"Button_Attack";
                     size=boostMode?new Vector2(140,132):new Vector2(121.42f,114.2f);
                     offset=boostMode?new Vector2(-17.3f,15.2f):new Vector2(-12.2f,12.76f);break;

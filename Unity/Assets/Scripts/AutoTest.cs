@@ -110,6 +110,44 @@ public sealed class AutoTest : MonoBehaviour
         yield return Shot("62_expanded_map");ui.Close();yield return null;
         if(!game.Waypoint.HasValue||Vector3.Distance(pin,game.Waypoint.Value)>.01f){Log("FAILED minimap waypoint retained");Application.Quit(1);yield break;}
         yield return Shot("63_minimap_waypoint");game.Waypoint=null;Log("minimap navigation OK");
+        // The same game input classifier and joystick path are exercised through the test pointer.
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(0,-20,true,Vector2.zero,false);hero.TestSide=false;
+        var recovered=hero.GetComponent<RecoveredFlightHero>();for(int i=0;i<12;i++)yield return null;
+        var centre=hero.PadRect(PeakPlayer.Pad.Walk).center;float radius=hero.JoystickRadius;
+        var target=hero.PadRect(PeakPlayer.Pad.Boost).center;
+        if(radius<=0||Vector2.Distance(centre,target)<radius*1.2f){Log("FAILED joystick extension layout");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(centre,true);yield return null;
+        hero.TestJoystickPointer(centre+Vector2.right*radius*.72f,true);for(int i=0;i<30;i++)yield return null;
+        if(!hero.Flying||hero.FlightEngaged||hero.StickExtended||recovered.CurrentState!="hover"||hero.Velocity.x<.5f||Mathf.Abs(hero.Velocity.y)>.15f||hero.Speed>PeakPlayer.HoverSpeed*1.5f){Log("FAILED directional hover "+recovered.CurrentState+" speed="+hero.Speed+" vel="+hero.Velocity);Application.Quit(1);yield break;}
+        yield return Shot("64_directional_hover");
+        hero.TestJoystickPointer(centre+Vector2.down*radius*.95f,true);for(int i=0;i<16;i++)yield return null;
+        if(hero.FlightEngaged||hero.StickExtended||recovered.CurrentState!="hover"){Log("FAILED ring edge must stay hovering");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(centre+Vector2.right*Vector2.Distance(target,centre)*1.1f,true);for(int i=0;i<12;i++)yield return null;
+        if(hero.FlightEngaged||hero.StickExtended){Log("FAILED side extension must not activate flight");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(target,true);for(int i=0;i<30;i++)yield return null;
+        if(!hero.FlightEngaged||!hero.StickExtended||recovered.CurrentState!="flight"||hero.Speed<PeakPlayer.HoverSpeed*2||hero.Velocity.y<=.5f){Log("FAILED extended joystick flight "+recovered.CurrentState+" speed="+hero.Speed+" vel="+hero.Velocity);Application.Quit(1);yield break;}
+        yield return Shot("65_joystick_extended_flight");
+        hero.TestJoystickPointer(centre+Vector2.down*radius*.7f,true);for(int i=0;i<30;i++)yield return null;
+        if(hero.FlightEngaged||hero.StickExtended||recovered.CurrentState!="hover"||hero.Speed>PeakPlayer.HoverSpeed*1.5f){Log("FAILED retract to hover "+recovered.CurrentState+" speed="+hero.Speed);Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(target,true);for(int i=0;i<16;i++)yield return null;
+        hero.TestJoystickPointer(target,false);for(int i=0;i<30;i++)yield return null;
+        if(!hero.Flying||hero.FlightEngaged||hero.StickExtended||recovered.CurrentState!="hover"||hero.Speed>1.5f){Log("FAILED release returns to hover");Application.Quit(1);yield break;}
+        hero.TestFlightLockTap();yield return null;
+        if(hero.FlightEngaged||hero.Locked||hero.StickExtended){Log("FAILED direct flight icon tap must not start flight");Application.Quit(1);yield break;}
+        yield return Shot("66_joystick_released_hover");
+        // Standalone pointer at upper icon also must not enter flight; an intentional
+        // second-finger lock is supported only during an extended joystick gesture.
+        hero.TestJoystickPointer(target,true);yield return null;
+        if(hero.Locked||hero.FlightEngaged){Log("FAILED upper icon without joystick ownership");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(target,false);yield return null;
+        hero.TestJoystickPointer(centre,true);yield return null;hero.TestJoystickPointer(target,true);yield return null;
+        hero.TestFlightLockTap();yield return null;
+        if(!hero.Locked||!hero.FlightEngaged){Log("FAILED explicit flight lock");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(target,false);yield return null;
+        if(!hero.Locked||!hero.FlightEngaged){Log("FAILED explicit lock release behavior");Application.Quit(1);yield break;}
+        hero.TestFlightLockTap();yield return null;
+        if(hero.Locked||hero.FlightEngaged){Log("FAILED explicit flight unlock");Application.Quit(1);yield break;}
+        Log("two-stage joystick hover and flight OK");
     }
     IEnumerator Start()
     {

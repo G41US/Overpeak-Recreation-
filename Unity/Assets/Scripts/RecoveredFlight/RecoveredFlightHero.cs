@@ -195,7 +195,7 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     string Select(float dt)
     {
         float speed=player.Flying?player.Speed:new Vector2(player.Velocity.x,player.Velocity.z).magnitude;
-        moving=speed>(moving?2.6f:4.2f);
+        moving=player.Flying&&player.FlightEngaged&&speed>(moving?2.6f:4.2f);
         float signedDelta=Mathf.DeltaAngle(lastYaw,player.Yaw);
         float delta=Mathf.Abs(signedDelta);
         float smoothing=1-Mathf.Exp(-7*dt);
@@ -203,7 +203,7 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         Vector3 push=Quaternion.Euler(0,player.LookYaw-player.Yaw,0)*new Vector3(player.Stick.x,0,player.Stick.y);
         bank=Mathf.Lerp(bank,player.Flying?Mathf.Clamp(-push.x*18-signedDelta/Mathf.Max(dt,.01f)*.09f,-25,25):0,smoothing);
         direction=Vector2.Lerp(direction,player.Flying?Vector2.ClampMagnitude(new Vector2(push.x,moving?Mathf.Clamp(player.Velocity.y/Mathf.Max(speed,1)*2,-1,1):push.z),1):Vector2.zero,smoothing);
-        glide=Mathf.Lerp(glide,player.Flying&&moving?Mathf.Clamp01((speed-10)/35):0,smoothing);
+        glide=Mathf.Lerp(glide,player.Flying&&player.FlightEngaged&&moving?Mathf.Clamp01((speed-10)/35):0,smoothing);
         lastYaw=player.Yaw;turn=Mathf.Lerp(turn,Mathf.Clamp01(delta/Mathf.Max(.01f,dt*135)),1-Mathf.Exp(-7*dt));
         if(!player.Flying)
         {

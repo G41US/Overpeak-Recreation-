@@ -53,13 +53,19 @@ public sealed class PeakPlayer : MonoBehaviour
     public float LookPitch => pitch;
     public Vector2 Stick => movement;
     public Vector2 StickVisual => stickVisual;
+    public float JoystickRadius=>65*(unit/60);
+    public const float HoverSpeed=5;
+    public bool FlightEngaged {get;private set;}
+    public bool StickExtended=>stickExtended;
+    bool stickExtended;
+    int joystickFinger=-1;
     public float Unit => unit;
     public bool Locked => locked;
     public bool Holding => heldDrone || heldWorld;
     public CityInteractable HeldWorld => heldWorld;
     public float HitFlash { get; private set; }
     public Rect PadRect(Pad p) => pads[(int)p];
-    public bool Pressed(Pad p) => p==Pad.Boost ? locked : p==Pad.Punch ? turbo||meleeHeld||Time.time<AttackTime : p==Pad.Beam ? beam : p==Pad.Pulse ? Holding : false;
+    public bool Pressed(Pad p) => p==Pad.Boost ? locked||stickExtended : p==Pad.Punch ? turbo||meleeHeld||Time.time<AttackTime : p==Pad.Beam ? beam : p==Pad.Pulse ? Holding : false;
     bool lift, drop, boost, beam, jump, pulse, toggleFlight, reset, punch;
     bool turbo, locked; Vector2 lockVector=Vector2.up;
     public bool Turbo { get; private set; }
@@ -173,7 +179,7 @@ public sealed class PeakPlayer : MonoBehaviour
     }
 
     // Called when a menu opens: fingers that are still down must not keep steering afterwards.
-    public void ReleaseInput() { fingers.Clear(); locked=false; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose=Holding?"carlift":"";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false; }
+    public void ReleaseInput() { fingers.Clear(); joystickFinger=-1;locked=stickExtended=FlightEngaged=false; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose=Holding?"carlift":"";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false; }
 
     void Layout() {
         Rect safe=Screen.safeArea;
@@ -204,12 +210,45 @@ public sealed class PeakPlayer : MonoBehaviour
     }
     void ReadStick(Vector2 point)
     {
-        float radius=65*(unit/60);
-        var v=(point-pads[(int)Pad.Walk].center)/Mathf.Max(1,radius);v.y=-v.y;
-        stickVisual=Vector2.ClampMagnitude(v,1);
+        Vector2 center=pads[(int)Pad.Walk].center,target=pads[(int)Pad.Boost].center;
+        float radius=Mathf.Max(1,JoystickRadius);
+        var pixels=point-center;pixels.y=-pixels.y;
+        var v=pixels/radius;
+        float targetRise=center.y-target.y, halfTarget=pads[(int)Pad.Boost].width*.5f;
+        // One uninterrupted joystick drag. Enter only at the real upper icon;
+        // on the way down, hold until re-entering the ordinary ring.
+        bool corridor=Flying&&targetRise>radius&&halfTarget>0&&pixels.y>radius&&Mathf.Abs(pixels.x)<=halfTarget+radius*.24f;
+        if(!Flying||!corridor)stickExtended=false;
+        else if(!stickExtended&&pixels.y>=targetRise-halfTarget&&Mathf.Abs(pixels.x)<=halfTarget)
+            stickExtended=true;
+        if(corridor)
+        {
+            float y=Mathf.Min(pixels.y,targetRise);
+            stickVisual=new Vector2(pixels.x,y)/radius;
+        }
+        else stickVisual=Vector2.ClampMagnitude(v,1);
         float amount=Mathf.Clamp01((v.magnitude-.09f)/.91f);
-        touchMovement=v.normalized*amount;
-        if(locked&&touchMovement.sqrMagnitude>.01f)lockVector=touchMovement;
+        touchMovement=stickExtended?Vector2.up:v.normalized*amount;
+        if(locked&&stickExtended)lockVector=touchMovement;
+    }
+    void FinishStick(bool usingStick,bool lockToggle)
+    {
+        // Tapping the upper target alone never starts flight: a second touch can
+        // intentionally lock an already-extended stick. Tap again while locked to stop.
+        if(lockToggle&&Flying&&(locked||usingStick&&stickExtended)){
+            locked=!locked;
+            if(locked)lockVector=Vector2.up;
+        }
+        if(!usingStick){
+            stickExtended=false;
+            if(locked&&Flying){
+                touchMovement=lockVector;
+                float rise=pads[(int)Pad.Walk].center.y-pads[(int)Pad.Boost].center.y;
+                stickVisual=Vector2.up*(rise/Mathf.Max(1,JoystickRadius));
+            }else touchMovement=stickVisual=Vector2.zero;
+        }
+        movement=touchMovement;
+        FlightEngaged=Flying&&(usingStick?stickExtended:locked);
     }
     void Pointer(Pad p,Vector2 point,Vector2 delta,bool begin,ref bool lockToggle)
     {
@@ -226,7 +265,7 @@ public sealed class PeakPlayer : MonoBehaviour
             case Pad.Punch:
                 // Capture the mode at press to avoid turning a charged attack into
                 // turbo when a second finger moves the joystick.
-                if(begin)padMelee=!Flying||(!locked&&stickVisual.sqrMagnitude<.04f&&Speed<4);
+                if(begin)padMelee=!Flying||!FlightEngaged;
                 if(padMelee)meleeHeld=true;else if(Flying)turbo=true;
                 break;
             case Pad.Reset:reset|=begin;break;
@@ -242,15 +281,24 @@ public sealed class PeakPlayer : MonoBehaviour
         {
             var t=Input.GetTouch(i);var point=new Vector2(t.position.x,Screen.height-t.position.y);
             bool begin=t.phase==TouchPhase.Began;
-            if(begin){if(OverUi(t.position))fingers.Remove(t.fingerId);else fingers[t.fingerId]=Pick(point);}
-            if(t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled){fingers.Remove(t.fingerId);continue;}
+            if(begin){
+                if(OverUi(t.position))fingers.Remove(t.fingerId);
+                else {
+                    Pad picked=Pick(point);
+                    if(picked!=Pad.Walk||joystickFinger<0){fingers[t.fingerId]=picked;if(picked==Pad.Walk)joystickFinger=t.fingerId;}
+                }
+            }
+            if(t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled){
+                if(joystickFinger==t.fingerId){joystickFinger=-1;stickExtended=false;}
+                fingers.Remove(t.fingerId);continue;
+            }
             if(!fingers.TryGetValue(t.fingerId,out Pad p))continue;
             usingStick|=p==Pad.Walk;
             Pointer(p,point,begin?Vector2.zero:t.deltaPosition*degrees,begin,ref lockToggle);
         }
         if(Input.touchCount==0)
         {
-            fingers.Clear();Vector3 pos=Input.mousePosition;
+            fingers.Clear();joystickFinger=-1;Vector3 pos=Input.mousePosition;
             var point=new Vector2(pos.x,Screen.height-pos.y);
             bool begin=Input.GetMouseButtonDown(0);
             if(begin){mouseDown=!OverUi(pos);mousePad=Pick(point);}
@@ -263,28 +311,35 @@ public sealed class PeakPlayer : MonoBehaviour
             if(Input.GetMouseButton(1)&&!Input.GetMouseButtonDown(1))drag+=(Vector2)(pos-mouse)*degrees;
         }else mouseDown=false;
         mouse=Input.mousePosition;
-        if(!usingStick&&!locked){touchMovement=stickVisual=Vector2.zero;}
-        if(lockToggle&&Flying)
-        {
-            locked=!locked;
-            if(locked)
-            {
-                lockVector=touchMovement.sqrMagnitude>.01f?touchMovement:Vector2.up;
-                if(!usingStick){touchMovement=lockVector;stickVisual=lockVector;}
-            }
-            else if(!usingStick)touchMovement=stickVisual=Vector2.zero;
+#if PEAK_AUTOTEST
+        if(testing&&testGesture){
+            // Test uses the same production Pointer->ReadStick and FinishStick
+            // pipeline as the live primary finger. No separate gesture maths.
+            bool begin=testGestureHeld&&!testGestureWasHeld;lockToggle=false;
+            if(begin)testGesturePad=Pick(testGesturePoint);
+            usingStick=testGestureHeld&&testGesturePad==Pad.Walk;
+            if(testGestureHeld&&(testGesturePad==Pad.Walk||testGesturePad==Pad.Boost))
+                Pointer(testGesturePad,testGesturePoint,Vector2.zero,begin,ref lockToggle);
+            testGestureWasHeld=testGestureHeld;
+            if(testFlightLockTap){Pointer(Pad.Boost,pads[(int)Pad.Boost].center,Vector2.zero,true,ref lockToggle);testFlightLockTap=false;}
         }
-        movement=locked&&touchMovement.sqrMagnitude<.01f?lockVector:touchMovement;
+#endif
+        FinishStick(usingStick,lockToggle);
         int Held(KeyCode k)=>Input.GetKey(k)?1:0;
-        movement+=new Vector2(Held(KeyCode.D)+Held(KeyCode.RightArrow)-Held(KeyCode.A)-Held(KeyCode.LeftArrow),Held(KeyCode.W)+Held(KeyCode.UpArrow)-Held(KeyCode.S)-Held(KeyCode.DownArrow));
-        movement=Vector2.ClampMagnitude(movement,1);
+        Vector2 keyboard=new Vector2(Held(KeyCode.D)+Held(KeyCode.RightArrow)-Held(KeyCode.A)-Held(KeyCode.LeftArrow),Held(KeyCode.W)+Held(KeyCode.UpArrow)-Held(KeyCode.S)-Held(KeyCode.DownArrow));
+        movement=Vector2.ClampMagnitude(movement+keyboard,1);
+        if(Flying&&keyboard.sqrMagnitude>.01f)FlightEngaged=true;
         boost|=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
         turbo|=Flying&&Input.GetKey(KeyCode.Space);
         toggleFlight|=Input.GetKeyDown(KeyCode.T);beam|=Input.GetKey(KeyCode.E);meleeHeld|=Input.GetKey(KeyCode.Q);pulse|=Input.GetKeyDown(KeyCode.R);reset|=Input.GetKeyDown(KeyCode.F9);
 #if PEAK_AUTOTEST
-        if(testing){movement=testStick;stickVisual=testStick;turbo=testTurbo;beam=lift=drop=pulse=punch=reset=toggleFlight=meleeHeld=false;}
+        if(testing){
+            if(!testGesture){movement=testStick;stickVisual=testStick;FlightEngaged=Flying&&testStick.sqrMagnitude>.01f;turbo=testTurbo;}
+            else {movement=touchMovement;turbo=false;FlightEngaged=Flying&&(usingStick?stickExtended:locked);}
+            beam=lift=drop=pulse=punch=reset=toggleFlight=meleeHeld=false;
+        }
 #endif
-        Turbo=turbo;Strafe=movement.x;
+        turbo&=FlightEngaged;Turbo=turbo;Strafe=movement.x;
     }
 
     void OnApplicationFocus(bool hasFocus){if(!hasFocus)ReleaseInput();}
@@ -303,16 +358,17 @@ public sealed class PeakPlayer : MonoBehaviour
         Quaternion look=Quaternion.Euler(pitch,yaw,0);
         if (toggleFlight) {
             Flying=!Flying;
-            if(!Flying){locked=false;touchMovement=stickVisual=Vector2.zero;}
+            if(!Flying){locked=stickExtended=FlightEngaged=false;touchMovement=stickVisual=Vector2.zero;}
             vertical=0;
             if (Flying && body.isGrounded) velocity.y=12;
         }
         Turn(dt);
-        Vector3 wish=level*Vector3.right*movement.x + (Flying?look:level)*Vector3.forward*movement.y;
+        Vector3 wish=level*Vector3.right*movement.x + (Flying&&FlightEngaged?look:level)*Vector3.forward*movement.y;
         if (Flying) {
             // Camera-relative directional flight; original tuning is not recovered.
-            if (transform.position.y>900) wish.y=Mathf.Min(wish.y,-.35f);
-            velocity=Vector3.Lerp(velocity,Vector3.ClampMagnitude(wish,1)*((turbo?105:boost?45:32)*PeakProgression.FlightMultiplier*Mathf.Clamp(FlightSpeedMultiplier,.1f,5)),1-Mathf.Exp(-8*dt));
+            if (transform.position.y>900&&FlightEngaged) wish.y=Mathf.Min(wish.y,-.35f);
+            float maxSpeed=FlightEngaged?(turbo?105:boost?45:32)*PeakProgression.FlightMultiplier*Mathf.Clamp(FlightSpeedMultiplier,.1f,5):HoverSpeed;
+            velocity=Vector3.Lerp(velocity,Vector3.ClampMagnitude(wish,1)*maxSpeed,1-Mathf.Exp(-(FlightEngaged?8:12)*dt));
         } else {
             velocity=Vector3.MoveTowards(Vector3.ProjectOnPlane(velocity,Vector3.up),wish*(boost?15:6),100*dt);
             vertical=body.isGrounded && vertical<=0 ? (jump?10:-2) : Mathf.Max(-70,vertical-27*dt);
@@ -326,7 +382,7 @@ public sealed class PeakPlayer : MonoBehaviour
         Speed=velocity.magnitude;
         if ((flags & CollisionFlags.Above)!=0) vertical=Mathf.Min(vertical,0);
         if(Flying&&(flags&CollisionFlags.Below)!=0&&wish.y<-.2f)velocity.y=0;
-        flightPitch=Mathf.Lerp(flightPitch,Flying?Steering.Climb(velocity):0,1-Mathf.Exp(-8*dt));
+        flightPitch=Mathf.Lerp(flightPitch,Flying&&FlightEngaged?Steering.Climb(velocity):0,1-Mathf.Exp(-8*dt));
     }
 
     // Powers aim with the camera, so he faces its way while using them; otherwise he turns to where the stick sends him.
@@ -521,11 +577,14 @@ public sealed class PeakPlayer : MonoBehaviour
     }
 
 #if PEAK_AUTOTEST
-    bool testing,testTurbo; Vector2 testStick; [System.NonSerialized] public bool TestSide; [System.NonSerialized] public float TestAngle=115,TestRange=4.2f,TestAim=1;
+    bool testing,testTurbo,testGesture,testGestureHeld,testGestureWasHeld,testFlightLockTap; Vector2 testStick,testGesturePoint; Pad testGesturePad; [System.NonSerialized] public bool TestSide; [System.NonSerialized] public float TestAngle=115,TestRange=4.2f,TestAim=1;
     public void TestMelee(bool charged){nextPunch=0;QueueMelee(charged);if(impactPending){impactPending=false;ResolveMelee();}}
     public void TestCombatBeam(float dt,bool pressed){beam=pressed;TickCombatInput(dt);}
     public bool TestHold(CityInteractable actor){if(!actor.TryHold())return false;heldWorld=actor;return true;}
-    public void TestPose(float y,float p,bool fly,Vector2 stick,bool fast){testing=true;yaw=heading=y;pitch=p;glide=Vector2.zero;turnSide=0;Flying=fly;testStick=stick;testTurbo=fast;}
+    public void TestPose(float y,float p,bool fly,Vector2 stick,bool fast){testing=true;testGesture=testGestureHeld=testGestureWasHeld=testFlightLockTap=false;stickExtended=locked=false;yaw=heading=y;pitch=p;glide=Vector2.zero;turnSide=0;Flying=fly;testStick=stick;testTurbo=fast;}
+    // point in top-left-origin pixels, matching PadRect. Call with held:false to release.
+    public void TestJoystickPointer(Vector2 point,bool held){testing=true;testGesture=true;testGesturePoint=point;testGestureHeld=held;}
+    public void TestFlightLockTap(){testing=true;testGesture=true;testFlightLockTap=true;}
     public void TestOrbit(float cameraYaw,float cameraPitch){yaw=cameraYaw;pitch=cameraPitch;glide=Vector2.zero;}
 #endif
 

@@ -77,11 +77,11 @@ public sealed class FlightEffects : MonoBehaviour
     {
         if(!player||!player.View||Time.deltaTime<=0)return;
         float dt=Mathf.Min(Time.deltaTime,.08f),speed=player.Speed;
-        float fast=player.Flying?Mathf.Clamp01((speed-10)/60):0;
+        float fast=player.Flying&&player.FlightEngaged?Mathf.Clamp01((speed-10)/60):0;
         float intensity=Mathf.Clamp01(MotionEffectsStrength);
         bool grounded=body.isGrounded, turbo=player.Flying&&player.Turbo;
         bool landing=grounded&&!wasGrounded&&!player.Flying;
-        bool blocked=wasFlying&&player.Flying&&previousSpeed>35&&speed<previousSpeed*.35f;
+        bool blocked=wasFlying&&player.Flying&&player.FlightEngaged&&previousSpeed>35&&speed<previousSpeed*.35f;
         if(landing&&dust){dust.transform.position=transform.position;dust.transform.rotation=Quaternion.Euler(-90,0,0);dust.Emit(Mathf.Clamp(Mathf.RoundToInt(previousSpeed*2),12,60));}
         if((blocked||turbo&&!wasTurbo)&&burst){
             burst.transform.position=transform.position+Vector3.up;
