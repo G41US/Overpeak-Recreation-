@@ -8,7 +8,7 @@ public sealed class MobilePerformancePolicy
     public int Ceiling { get; private set; }
     public int Tier { get; private set; }
     int slow, steady;
-    float nextChange;
+    float nextChange,nextUp,hold=60; // every step down makes the next try upwards wait longer, or quality would flap all game
     public MobilePerformancePolicy(int ceiling, int initial, float now)
     {
         Ceiling=Math.Max(0,Math.Min(2,ceiling));
@@ -18,11 +18,11 @@ public sealed class MobilePerformancePolicy
     public void SetCeiling(int requested,float now)
     {
         Ceiling=Math.Max(0,Math.Min(2,requested));
-        Tier=Ceiling;slow=steady=0;nextChange=now+12;
+        Tier=Ceiling;slow=steady=0;nextChange=now+12;nextUp=0;hold=60;
     }
     public void ForceLowest(float now)
     {
-        Tier=0;slow=steady=0;nextChange=now+60;
+        Tier=0;slow=steady=0;nextChange=nextUp=now+60;
     }
     // Called every four seconds, not every frame. Bad p95 proportionality is represented by late-frame fraction.
     public bool Observe(float now,float meanMs,float lateFraction,bool memoryPressure)
@@ -36,9 +36,9 @@ public sealed class MobilePerformancePolicy
         if(now<nextChange)return false;
         if(slow>=3&&Tier>0)
         {
-            Tier--;nextChange=now+60;slow=steady=0;
+            Tier--;nextChange=now+12;nextUp=now+hold;hold=Math.Min(hold*4,960);slow=steady=0;
         }
-        else if(steady>=5&&Tier<Ceiling)
+        else if(steady>=5&&Tier<Ceiling&&now>=nextUp)
         {
             Tier++;nextChange=now+24;slow=steady=0;
         }
@@ -56,7 +56,11 @@ public sealed class MobilePerformancePolicy
         p.SetCeiling(1,80);
         if(p.Tier!=1)return false;
         for(int t=84;t<180;t+=4)if(p.Observe(t,33,0,false)||p.Tier>1)return false;
-        p.SetCeiling(0,180);return p.Tier==0&&p.Ceiling==0;
+        p.SetCeiling(0,180);if(p.Tier!=0||p.Ceiling!=0)return false;
+        // A device that holds 30 but not 60 FPS settles down within the hour.
+        p=new MobilePerformancePolicy(2,1,0);int changes=0;
+        for(int t=4;t<=3600;t+=4)if(p.Observe(t,p.Tier==2?24:33,p.Tier==2?.4f:0,false))changes++;
+        return changes<=12;
     }
 }
 

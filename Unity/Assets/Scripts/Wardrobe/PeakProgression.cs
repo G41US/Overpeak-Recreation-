@@ -56,7 +56,13 @@ public static class PeakProgression
     static bool SkillIndex(int i)=>i>=0&&i<skills.Length;
     public static bool IsSuitUnlocked(int i)=> SuitIndex(i)&&(i==0||PlayerPrefs.GetInt(Prefix+"suit."+suits[i].Id,0)==1);
     public static int EquippedSuit {get{int i=PlayerPrefs.GetInt(Prefix+"equipped",0);return IsSuitUnlocked(i)?i:0;}}
-    public static int SkillLevel(int i)=>SkillIndex(i)?Mathf.Clamp(PlayerPrefs.GetInt(Prefix+"skill."+skills[i].Id,0),0,skills[i].MaxLevel):0;
+    static int[] levels; // flight and shield ask every frame, too often for PlayerPrefs
+    public static int SkillLevel(int i)
+    {
+        if(!SkillIndex(i))return 0;
+        if(levels==null){levels=new int[skills.Length];for(int k=0;k<levels.Length;k++)levels[k]=Mathf.Clamp(PlayerPrefs.GetInt(Prefix+"skill."+skills[k].Id,0),0,skills[k].MaxLevel);}
+        return levels[i];
+    }
     public static int UpgradeCost(int i)=>SkillIndex(i)&&SkillLevel(i)<skills[i].MaxLevel?skills[i].BaseCost*(SkillLevel(i)+1):0;
     public static float FlightMultiplier=>1+.10f*SkillLevel(0);
     public static float MeleeMultiplier=>1+.15f*SkillLevel(1);
@@ -94,7 +100,7 @@ public static class PeakProgression
         SyncReputation(rep);int lv=SkillLevel(i),cost=UpgradeCost(i);
         if(lv>=skills[i].MaxLevel){reason="Max level";return false;}
         if(PointBalance<cost){reason="Earn "+(cost-PointBalance)+" more points";return false;}
-        PlayerPrefs.SetInt(Prefix+"balance",PointBalance-cost);PlayerPrefs.SetInt(Prefix+"skill."+skills[i].Id,lv+1);
+        PlayerPrefs.SetInt(Prefix+"balance",PointBalance-cost);PlayerPrefs.SetInt(Prefix+"skill."+skills[i].Id,lv+1);levels=null;
         PlayerPrefs.Save();reason=skills[i].Name+" level "+(lv+1);Changed?.Invoke();return true;
     }
 #if PEAK_AUTOTEST
@@ -104,6 +110,7 @@ public static class PeakProgression
         var keys=new[]{Prefix+"seen",Prefix+"balance",Prefix+"equipped",Prefix+"suit.bleak",Prefix+"skill.flight"};
         var existed=new bool[keys.Length];var values=new int[keys.Length];
         for(int i=0;i<keys.Length;i++){existed[i]=PlayerPrefs.HasKey(keys[i]);values[i]=PlayerPrefs.GetInt(keys[i]);PlayerPrefs.DeleteKey(keys[i]);}
+        levels=null;
         try
         {
             if(SuitCount!=14||SkillCount!=7||EquippedSuit!=0||!IsSuitUnlocked(0)||IsSuitUnlocked(2))return false;
@@ -125,7 +132,7 @@ public static class PeakProgression
         finally
         {
             for(int i=0;i<keys.Length;i++)if(existed[i])PlayerPrefs.SetInt(keys[i],values[i]);else PlayerPrefs.DeleteKey(keys[i]);
-            PlayerPrefs.Save();Changed?.Invoke();
+            levels=null;PlayerPrefs.Save();Changed?.Invoke();
         }
     }
 #endif

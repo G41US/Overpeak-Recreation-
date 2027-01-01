@@ -25,7 +25,7 @@ public sealed class AutoTest : MonoBehaviour
     {
         // On the ground, in a sunny street: standing from all sides, close up, walking, running, a hard landing and a camera turn.
         Show(ui,false);Vector3 road=hero.transform.position;{float best=1e9f;foreach(var l in game.Life.lanes){var m=(l.a+l.b)*.5f;if(m.sqrMagnitude<best&&m.y<.5f&&!Physics.CheckSphere(m+Vector3.up*1.5f,.6f)&&!Physics.Raycast(m+Vector3.up*2,-RenderSettings.sun.transform.forward,400)){best=m.sqrMagnitude;road=m;}}}
-        IEnumerator Look(string name,float angle,float range,float aim){hero.TestSide=true;hero.TestAngle=angle;hero.TestRange=range;hero.TestAim=aim;yield return Shot(name);}
+        IEnumerator Look(string name,float angle,float range,float aim){hero.TestSide=true;hero.TestAngle=angle;hero.TestRange=range;hero.TestAim=aim;yield return null;yield return null;yield return Shot(name);}
         game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,Vector2.zero,false);for(int i=0;i<60;i++)yield return null;
         Log("standing state="+recovered.CurrentState+" gap="+recovered.SoleGap);
         foreach(float angle in new[]{0f,60f,120f,180f,240f,300f})yield return Look("41_stand_"+angle,angle,3.4f,1);

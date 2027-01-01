@@ -35,12 +35,12 @@ public sealed class SideMissionDirector : MonoBehaviour
         if(!target)
         {
             if(Time.time<nextIncident||game.Player.transform.position.y>85)return;nextIncident=Time.time+5;
-            MissionKind kind=(MissionKind)(sequence%3);var p=game.Player.transform.position;
+            MissionKind kind=(MissionKind)(sequence++%3);var p=game.Player.transform.position;
             var t=kind==MissionKind.Rescue?game.Life.TargetNear(CityInteractable.Kind.Person,p,8,85):
                 kind==MissionKind.Pursuit?game.Life.TargetNear(CityInteractable.Kind.Vehicle,p,15,110,true):game.Props.TargetNear(p,12,80);
             if(!t)return;
             if(kind!=MissionKind.Pursuit&&!game.Life.SafeSpot(t.transform.position,out safe))return;
-            StartMission(t,kind,safe);sequence++;return;
+            StartMission(t,kind,safe);return;
         }
         if(!target.isActiveAndEnabled||Time.time>expires||(target.transform.position-game.Player.transform.position).sqrMagnitude>500*500)
         {End(false);return;}

@@ -153,7 +153,7 @@ public sealed class PeakPlayer : MonoBehaviour
     }
 
     // Called when a menu opens: fingers that are still down must not keep steering afterwards.
-    public void ReleaseInput() { fingers.Clear(); locked=false; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose="";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false; }
+    public void ReleaseInput() { fingers.Clear(); locked=false; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose=Holding?"carlift":"";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false; }
 
     void Layout() {
         Rect safe=Screen.safeArea;
@@ -345,7 +345,7 @@ public sealed class PeakPlayer : MonoBehaviour
         if(TestSide){var middle=transform.position+Vector3.up*TestAim;View.transform.position=middle+Quaternion.Euler(0,heading+TestAngle,0)*Vector3.forward*TestRange+Vector3.up*TestRange*.17f;View.transform.LookAt(middle);View.fieldOfView=50;return;}
 #endif
         View.fieldOfView=Mathf.Lerp(View.fieldOfView,(Flying?78:65)+fast*8+(Flying&&Turbo?9:0),1-Mathf.Exp(-6*Time.deltaTime));
-        if(beam&&!wasBeam)PosePower("laserstart",2f);else if(!beam&&wasBeam&&PowerPose=="laserstart")PowerPose="";wasBeam=beam;
+        if(beam&&!wasBeam)PosePower("laserstart",2f);else if(!beam&&wasBeam&&PowerPose=="laserstart")PowerPose=Holding?"carlift":"";wasBeam=beam;
         if (ray) ray.enabled=beam;if(rayRight)rayRight.enabled=beam;if(beamGlow)beamGlow.enabled=beam;if(beamGlowRight)beamGlowRight.enabled=beam;
         if (beam) {
             Vector3 eyes=transform.position+Vector3.up*(Flying?1.38f:1.65f)+transform.forward*.12f;
@@ -399,13 +399,14 @@ public sealed class PeakPlayer : MonoBehaviour
     static Vector3 Reach(Vector3 from,Vector3 step,float radius,ref float tuck)
     {
         float full=step.magnitude;if(full<.001f){tuck=0;return from;}
-        float blocked=Physics.SphereCast(from,radius,step/full,out RaycastHit wall,full,Mask,QueryTriggerInteraction.Ignore)?full-Mathf.Max(0,wall.distance-.06f):0;
+        float blocked=Physics.SphereCast(from,radius,step/full,out RaycastHit wall,full,Mask&~(1<<4),QueryTriggerInteraction.Ignore)?full-Mathf.Max(0,wall.distance-.06f):0;
         tuck=Mathf.Max(blocked,Mathf.Lerp(tuck,blocked,1-Mathf.Exp(-5*Time.deltaTime)));
         return from+step/full*Mathf.Max(0,full-tuck);
     }
 
     void TickCombatInput(float dt)
     {
+        if(Holding)meleeHeld=false; // full hands cannot wind up a punch
         bool wantsBeam=beam&&!meleeHeld&&!impactPending&&Time.time>=AttackTime;
         if(BeamCooling&&!wantsBeam&&BeamEnergy>=.35f)BeamCooling=false;
         beam=wantsBeam&&!BeamCooling;

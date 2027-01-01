@@ -124,7 +124,7 @@ public sealed class LivingCityTransport : MonoBehaviour
             if(u.path==null)continue;u.distance=Mathf.Min(u.path.total,u.distance+Time.deltaTime*u.speed);
             var pos=u.path.At(u.distance,out Vector3 dir);
             u.t.SetPositionAndRotation(pos,Quaternion.Slerp(u.t.rotation,Quaternion.LookRotation(dir.sqrMagnitude>.01f?dir:Vector3.forward),1-Mathf.Exp(-7*Time.deltaTime)));
-            if(u.distance>=u.path.total-.1f&&u.police){if(!RefreshRoute(u,target,true))u.nextPath=Time.time+1;}
+            if(u.distance>=u.path.total-.1f)u.nextPath=Mathf.Min(u.nextPath,Time.time+1); // arrived: look again soon, never every frame
             bool phase=Mathf.FloorToInt(Time.time*6)%2==0;u.red.enabled=phase;u.blue.enabled=!phase;
         }
     }

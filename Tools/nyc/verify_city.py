@@ -326,7 +326,7 @@ VIEWS = {"o_midtown": (40.7540, -73.9800, 1500, -28), "o_fidi": (40.7075, -74.01
          "o_foresthills": (40.7190, -73.8430, 450, 10), "o_bridge": (40.7040, -73.9930, 1700, 50), "o_parkslope": (40.6710, -73.9770, 500, 30)}
 
 
-def main(d=os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../Unity/Assets/Resources/NYC"), out="/home/claude/nyc-cache/preview", draw="1"):
+def main(d=os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../Unity/Assets/Resources/NYC"), out=os.path.expanduser("~/nyc-cache/preview"), draw="1"):
     city = City(d)
     check(city, len(city.table) > 1000)
     check_land(d)

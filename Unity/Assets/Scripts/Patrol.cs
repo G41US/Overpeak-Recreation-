@@ -32,7 +32,7 @@ public sealed class Patrol : MonoBehaviour
     public event System.Action<string> Said;
 
     int lastMaxShield=100;
-    Vector3 post; float strength,nextShot,nextWave; Material metal,red,shot; LineRenderer bolt;
+    Vector3 post; float strength,nextShot,nextWave; Material metal,red,shot,puff; LineRenderer bolt;
 
     void Start()
     {
@@ -115,6 +115,6 @@ public sealed class Patrol : MonoBehaviour
     {
         var o=new GameObject("Drone burst");o.transform.position=at;var ps=o.AddComponent<ParticleSystem>();ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
         var main=ps.main;main.loop=false;main.startLifetime=.8f;main.startSpeed=new ParticleSystem.MinMaxCurve(4,18);main.startSize=new ParticleSystem.MinMaxCurve(.2f,.9f);main.startColor=new ParticleSystem.MinMaxGradient(new Color(1,.8f,.3f),new Color(1,.25f,.05f));main.gravityModifier=.8f;
-        var emission=ps.emission;emission.enabled=false;o.GetComponent<ParticleSystemRenderer>().sharedMaterial=shot;ps.Play();ps.Emit(60);Destroy(o,2);
+        var emission=ps.emission;emission.enabled=false;if(!puff)puff=new Material(shot){mainTexture=FlightEffects.SoftDot};var look=o.GetComponent<ParticleSystemRenderer>();look.sharedMaterial=puff;look.maxParticleSize=.2f;ps.Play();ps.Emit(60);Destroy(o,2);
     }
 }

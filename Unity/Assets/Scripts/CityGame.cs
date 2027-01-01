@@ -62,7 +62,7 @@ public sealed class CityGame : MonoBehaviour
         Missions=new GameObject("City incidents").AddComponent<SideMissionDirector>();Missions.Begin(this);
         SetQuality(Quality);SetNight(PlayerPrefs.GetInt("peak.night",0)==1);
         Performance=gameObject.AddComponent<MobilePerformanceController>();Performance.Begin(this,ApplyEffectiveQuality);
-        hud.Loading("Recovered hero ready",1);yield return null;hud.Play();Ready=true;Debug.Log("PeakStartup: READY "+City.Stats);
+        hud.Loading("Ready",1);yield return null;hud.Play();Ready=true;Debug.Log("PeakStartup: READY "+City.Stats);
     }
     void Update()
     {

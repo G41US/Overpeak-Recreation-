@@ -24,7 +24,7 @@ public sealed class CityLook : MonoBehaviour
 
     public void Begin(PeakPlayer p,OverPeak.World.CityStreamer c)
     {
-        player=p;city=c;var cam=p.View;cam.allowHDR=true;cam.clearFlags=CameraClearFlags.Skybox;
+        player=p;city=c;var cam=p.View;cam.allowHDR=true;cam.clearFlags=CameraClearFlags.Skybox;OverPeak.World.CityBreakableSection.LimitView(cam);
         sun=new GameObject("Sun").AddComponent<Light>();sun.type=LightType.Directional;sun.transform.rotation=Quaternion.Euler(33,-38,0);sun.shadowStrength=.85f;sun.shadowBias=.04f;sun.shadowNormalBias=.3f;RenderSettings.sun=sun;
         weatherVisuals=CityWeatherVisuals.Create(transform);var skyShader=Shader.Find("Peak/CitySky");customSky=skyShader&&skyShader.isSupported;sky=new Material(customSky?skyShader:Shader.Find("Skybox/Procedural"));if(customSky)sky.SetTexture("_CloudNoise",weatherVisuals.Noise);else{sky.SetFloat("_SunSize",.035f);sky.SetFloat("_SunSizeConvergence",6);sky.SetFloat("_AtmosphereThickness",.95f);sky.SetColor("_GroundColor",new Color(.52f,.56f,.60f));}RenderSettings.skybox=sky;
         RenderSettings.ambientMode=AmbientMode.Trilight;RenderSettings.fog=true;RenderSettings.fogMode=FogMode.ExponentialSquared;
@@ -32,7 +32,7 @@ public sealed class CityLook : MonoBehaviour
         probe=new GameObject("City reflections").AddComponent<ReflectionProbe>();probe.mode=ReflectionProbeMode.Realtime;probe.refreshMode=ReflectionProbeRefreshMode.ViaScripting;probe.timeSlicingMode=ReflectionProbeTimeSlicingMode.IndividualFaces;
         probe.hdr=true;probe.size=new Vector3(9000,3000,9000);probe.farClipPlane=600;probe.shadowDistance=0;probe.clearFlags=ReflectionProbeClearFlags.Skybox;
         for(int i=0;i<lamps.Length;i++){var l=lamps[i]=new GameObject("Street light").AddComponent<Light>();l.transform.SetParent(transform);l.type=LightType.Point;l.range=17;l.intensity=3;l.color=new Color(1,.78f,.52f);l.renderMode=LightRenderMode.ForcePixel;l.enabled=false;}
-        glow=new GameObject("Hero light").AddComponent<Light>();glow.transform.SetParent(p.transform,false);glow.type=LightType.Point;glow.range=8;glow.intensity=1.5f;glow.color=new Color(.78f,.86f,1);glow.renderMode=LightRenderMode.ForcePixel;
+        glow=new GameObject("Hero light").AddComponent<Light>();glow.transform.SetParent(p.transform,false);glow.type=LightType.Point;glow.range=8;glow.intensity=2.6f;glow.color=new Color(.78f,.86f,1);glow.renderMode=LightRenderMode.ForcePixel;
         Grade(cam);SetWeather((Weather)PlayerPrefs.GetInt("peak.weather",0));ApplyClimate(true);Debug.Log("PeakLook: weather controls, reflective water and clouds ready (sky="+customSky+")");
     }
     void Grade(Camera cam)

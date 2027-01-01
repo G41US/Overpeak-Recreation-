@@ -9,7 +9,7 @@ import numpy as np
 from shapely.geometry import Polygon, MultiPolygon
 from shapely import constrained_delaunay_triangles
 
-CACHE = os.environ.get("NYC_CACHE", "/home/claude/nyc-cache")
+CACHE = os.environ.get("NYC_CACHE", os.path.expanduser("~/nyc-cache"))
 OUT = os.environ.get("NYC_LM_OUT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../Unity/Assets/Resources/NYC/landmarks.bytes")
 FOOT = json.load(open(f"{CACHE}/landmark_footprints.json"))
 RING = {b["name"]: b for b in FOOT["buildings"]}

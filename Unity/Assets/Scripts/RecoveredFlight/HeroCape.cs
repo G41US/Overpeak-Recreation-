@@ -6,10 +6,10 @@ using UnityEngine;
 public sealed class HeroCape
 {
     const int W=21,H=24,N=W*H,Pinned=2,Window=4,Parts=4,Part=(W-1)/Parts,Busy=7;
-    const float Top=.05f,Hem=1.47f,SheetGap=.024f,MeshGap=.015f,Reach=1.3f,Spacing=.06f,Yoke=.35f;
+    const float Top=.05f,Hem=1.47f,SheetGap=.024f,MeshGap=.015f,Reach=1.3f,Spacing=.06f,Yoke=.35f,BendDown=.14f,BendAcross=.06f;
     struct Link{public int a,b;public float rest,k;}
     struct Probe{public int a,b,c;public float u,v,w,k,gap;}
-    struct Cap{public int ba,bb;public Vector3 pa,pb,a0,b0,a1,b1,a,e,f,exit;public int arm;public float ra,dr,ee,ff,ed;public Vector3 lo,hi;}
+    struct Cap{public int ba,bb;public Vector3 pa,pb,a0,b0,a1,b1,a,e,f,exit;public int arm;public bool slip;public float ra,dr,ee,ff,ed;public Vector3 lo,hi;}
 
     // Body capsules in bind space: bone,x,y,z,radius twice, then 1 when mirrored to the right side.
     // The later ones win where two disagree, so cloth squeezed by his head or arms still ends up outside the torso.
@@ -39,7 +39,7 @@ public sealed class HeroCape
     readonly int[] weld,tri,first;readonly BoneWeight[] weights;readonly Matrix4x4[] bind,skin=new Matrix4x4[65];
     readonly bool[] used=new bool[65];
     readonly Cap[] caps;readonly Link[] links;readonly ulong[] near=new ulong[H*Parts];
-    readonly Vector3[] x=new Vector3[N],last=new Vector3[N],v=new Vector3[N],carry=new Vector3[N],nrm=new Vector3[N],shape=new Vector3[N];
+    readonly Vector3[] x=new Vector3[N],last=new Vector3[N],v=new Vector3[N],carry=new Vector3[N],shape=new Vector3[N];
     readonly Vector3[] pin0=new Vector3[W*Pinned],pin1=new Vector3[W*Pinned];
     readonly int[] pinTri=new int[W*Pinned*3];readonly float[] pinBary=new float[W*Pinned*3],hang=new float[N];
     readonly int[] cell,under,yoke;readonly float[] share,ruffle;readonly float[] wu,wv,follow,gap,snug,lift;readonly ulong[] hug;readonly ulong head;readonly Probe[] probes;
@@ -197,8 +197,6 @@ public sealed class HeroCape
         return new Vector3(px,py,pz);
     }
 
-    public const float BendDown=.14f,BendAcross=.06f;
-
     public void Reset(Matrix4x4[] bones)
     {
         Pose(bones);heading=Heading();lastVelocity=air=Vector3.zero;time=phase=0;
@@ -232,12 +230,12 @@ public sealed class HeroCape
         for(int i=Pinned*W;i<N;i++)v[i]-=push;
 
         float speed=velocity.magnitude,flow=17*(1-Mathf.Exp(-speed/24));
-        time=Mathf.Repeat(time+dt,1000);phase=Mathf.Repeat(phase+dt*(2.2f+flow*.75f),Mathf.PI*200);
+        time=Mathf.Repeat(time+dt,1000);phase=Mathf.Repeat(phase+dt*(2.2f+flow*.62f),Mathf.PI*200);
         var wind=speed>.01f?velocity*(-flow/speed):Vector3.zero;
         // Air from below lifts it behind an upright body; air from behind may not blow it over his head.
         float upright=Mathf.Clamp01(up.y),fall=Mathf.Max(0,wind.y)*upright;wind.y-=fall*.6f;
         wind-=up*(Mathf.Max(0,Vector3.Dot(wind,up))*(1-upright)*1.5f);
-        wind+=back*((.9f+.5f*Mathf.Sin(time*.9f)+.3f*Mathf.Sin(time*2.3f+1))*upright*upright+flow*.05f+fall*.7f)
+        wind+=back*((.9f+.5f*Mathf.Sin(time*.9f)+.3f*Mathf.Sin(time*2.3f+1))*upright*upright+flow*(.03f+.009f*flow)+fall*.7f)
             +new Vector3(.3f*Mathf.Sin(time*.7f+2),0,.3f*Mathf.Cos(time*.53f));
         // His wake dies slowly: after a sudden stop it still carries the cape out behind him instead of dropping it in a heap.
         air+=(wind-air)*(1-Mathf.Exp(-dt*(Vector3.Dot(wind-air,air)<0?3:14)));
@@ -301,7 +299,7 @@ public sealed class HeroCape
             float a=i*.38f+time*.6f,b=-i*.62f+time*.4f;
             colSin[i]=Mathf.Sin(a);colCos[i]=Mathf.Cos(a);colSin[i+W]=Mathf.Sin(b);colCos[i+W]=Mathf.Cos(b);
         }
-        float still=2.8f+flow*.2f,ripple=.5f+flow*.6f,damp=Mathf.Exp(-h*.8f),push=.6f+.11f*flow,drag=.5f+flow*.05f,weight=11.5f*(1-flow*.02f);
+        float still=2.8f+flow*.2f,ripple=.5f+flow*(.6f+flow*.06f),damp=Mathf.Exp(-h*.8f),push=.6f+.11f*flow,drag=.5f+flow*.05f,weight=11.5f*(1-flow*.02f);
         for(int j=Pinned;j<H;j++)for(int i=0;i<W;i++)
         {
             int n=j*W+i;
@@ -355,7 +353,7 @@ public sealed class HeroCape
         {
             ref Cap k=ref caps[c];k.a=Vector3.LerpUnclamped(k.a0,k.a1,at);Vector3 b=Vector3.LerpUnclamped(k.b0,k.b1,at);
             k.e=b-k.a;k.ee=1/(k.e.sqrMagnitude+1e-9f);
-            k.exit=k.arm==0?back:k.arm>0?leftExit:rightExit;
+            k.exit=k.arm==0?back:k.arm>0?leftExit:rightExit;k.slip=k.exit==back;
             k.ed=Vector3.Dot(k.e,k.exit);k.f=k.e-k.exit*k.ed;k.ff=1/(k.f.sqrMagnitude+1e-5f);
             float r=Mathf.Max(k.ra,k.ra+k.dr)+.06f;var far=k.exit*-Reach;
             k.lo=Vector3.Min(Vector3.Min(k.a,b),Vector3.Min(k.a+far,b+far))-new Vector3(r,r,r);
@@ -403,7 +401,7 @@ public sealed class HeroCape
                 float l=nx*nx+ny*ny+nz*nz;if(l>=r*r||depth<-Reach)continue;
                 float through=Mathf.Sqrt(r*r-l)-depth;l=Mathf.Sqrt(l)+1e-9f;
                 if(through<=0)continue;
-                if(r-l<Mathf.Min(through,r*.35f)){nx/=l;ny/=l;nz/=l;out1=r-l;}else{nx=k.exit.x;ny=k.exit.y;nz=k.exit.z;out1=through;}
+                if(k.slip&&r-l<Mathf.Min(through,r<.13f&&through>.45f?r:r*.35f)){nx/=l;ny/=l;nz/=l;out1=r-l;}else{nx=k.exit.x;ny=k.exit.y;nz=k.exit.z;out1=through;}
             }
             p.x+=nx*out1;p.y+=ny*out1;p.z+=nz*out1;
             // No bounce, and a little grip along the suit.

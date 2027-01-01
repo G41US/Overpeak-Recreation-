@@ -33,13 +33,15 @@ public sealed class CityIncidentEffects : MonoBehaviour
     void Awake()
     {
         LoadFragments();
+        // Debris shares the hero's layer: it must not stop him, the beam or the camera.
+        Physics.IgnoreLayerCollision(2,2);
         var shader=Shader.Find("Sprites/Default");if(!shader)return;
-        particleMaterial=new Material(shader);
+        particleMaterial=new Material(shader){mainTexture=FlightEffects.SoftDot};
         pool=new ParticleSystem[10];
         var debrisShader=Shader.Find("Standard");if(debrisShader){chunkColor=new MaterialPropertyBlock();debrisMaterial=new Material(debrisShader){color=new Color(.33f,.31f,.28f)};chunks=new Rigidbody[24];hideAt=new float[chunks.Length];
             for(int i=0;i<chunks.Length;i++)
             {
-                var chip=GameObject.CreatePrimitive(PrimitiveType.Cube);chip.name="Pooled street debris";chip.transform.SetParent(transform,false);chip.transform.localScale=Vector3.one*.18f;
+                var chip=GameObject.CreatePrimitive(PrimitiveType.Cube);chip.name="Pooled street debris";chip.layer=2;chip.transform.SetParent(transform,false);chip.transform.localScale=Vector3.one*.18f;
                 chip.GetComponent<MeshRenderer>().sharedMaterial=debrisMaterial;
                 if(fragmentMeshes!=null&&fragmentMeshes.Length>0)
                 {
@@ -53,9 +55,10 @@ public sealed class CityIncidentEffects : MonoBehaviour
             var go=new GameObject("Street impact effect");go.transform.SetParent(transform,false);
             var ps=go.AddComponent<ParticleSystem>();ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
             var m=ps.main;m.loop=false;m.playOnAwake=false;m.maxParticles=80;m.simulationSpace=ParticleSystemSimulationSpace.World;
-            m.startLifetime=new ParticleSystem.MinMaxCurve(.3f,.8f);m.startSpeed=new ParticleSystem.MinMaxCurve(1.5f,6);m.startSize=new ParticleSystem.MinMaxCurve(.06f,.35f);m.gravityModifier=.4f;
+            m.startLifetime=new ParticleSystem.MinMaxCurve(.3f,.8f);m.startSpeed=new ParticleSystem.MinMaxCurve(1.5f,6);m.startSize=new ParticleSystem.MinMaxCurve(.15f,.8f);m.gravityModifier=.4f;
             var emission=ps.emission;emission.enabled=false;var shape=ps.shape;shape.shapeType=ParticleSystemShapeType.Sphere;shape.radius=.2f;
-            var renderer=go.GetComponent<ParticleSystemRenderer>();renderer.sharedMaterial=particleMaterial;
+            var renderer=go.GetComponent<ParticleSystemRenderer>();renderer.sharedMaterial=particleMaterial;renderer.maxParticleSize=.15f; // a puff beside the camera must not fill the screen
+           
             pool[i]=ps;
         }
     }

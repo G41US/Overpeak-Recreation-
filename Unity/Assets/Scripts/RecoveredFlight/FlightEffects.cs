@@ -11,7 +11,15 @@ public sealed class FlightEffects : MonoBehaviour
     CharacterController body;
     ParticleSystem wind, boost, dust, burst;
     Material material;
-    Texture2D softTexture;
+    static Texture2D softTexture;
+    // Without it every particle is a hard square.
+    public static Texture2D SoftDot { get {
+        if(softTexture)return softTexture;
+        softTexture=new Texture2D(32,32,TextureFormat.RGBA32,false){name="Soft particle",wrapMode=TextureWrapMode.Clamp};
+        var pixels=new Color32[32*32];
+        for(int y=0;y<32;y++)for(int x=0;x<32;x++){float a=Mathf.Clamp01(1-new Vector2((x-15.5f)/15.5f,(y-15.5f)/15.5f).magnitude);pixels[y*32+x]=new Color32(255,255,255,(byte)Mathf.RoundToInt(a*a*255));}
+        softTexture.SetPixels32(pixels);softTexture.Apply(false,true);return softTexture;
+    } }
     float shake, roll, previousSpeed, phase;
     bool wasFlying, wasGrounded, wasTurbo;
     public float ShakeAmount => shake;
@@ -26,27 +34,13 @@ public sealed class FlightEffects : MonoBehaviour
         player=GetComponent<PeakPlayer>();hero=GetComponent<RecoveredFlightHero>();MotionEffectsStrength=PlayerPrefs.GetFloat("peak.cameraShake",1);
         body=GetComponent<CharacterController>();
         // A shared material and four reusable particle systems, no per-frame object creation.
-        Shader shader=Shader.Find("Particles/Standard Unlit");
-        if(!shader)shader=Shader.Find("Sprites/Default");
-        if(!shader)return;
+        // The sprite shader always blends; the particle one needs a variant that builds leave out, and drew solid squares.
+        Shader shader=Shader.Find("Sprites/Default");if(!shader)return;
         material=new Material(shader){name="Recovered flight effects"};
-        if(material.HasProperty("_Color"))material.SetColor("_Color",Color.white);
-        if(material.HasProperty("_Mode"))material.SetFloat("_Mode",2);
-        if(material.HasProperty("_SrcBlend"))material.SetInt("_SrcBlend",(int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-        if(material.HasProperty("_DstBlend"))material.SetInt("_DstBlend",(int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-        if(material.HasProperty("_ZWrite"))material.SetInt("_ZWrite",0);
-        material.renderQueue=3000;
-        // Soft radial falloff works with both stretched billboards and dust.
-        softTexture=new Texture2D(32,32,TextureFormat.RGBA32,false){name="Flight particle soft mask",wrapMode=TextureWrapMode.Clamp};
-        var pixels=new Color32[32*32];
-        for(int y=0;y<32;y++)for(int x=0;x<32;x++){
-            float r=new Vector2((x-15.5f)/15.5f,(y-15.5f)/15.5f).magnitude;
-            float a=Mathf.Clamp01(1-r);pixels[y*32+x]=new Color32(255,255,255,(byte)Mathf.RoundToInt(a*a*255));
-        }
-        softTexture.SetPixels32(pixels);softTexture.Apply(false,true);material.mainTexture=softTexture;
+        material.mainTexture=SoftDot;
         wind=Create("WindTrailEffect",100,new Vector2(.2f,.5f),new Vector2(5,12),new Vector2(.025f,.06f),new Color(.85f,.94f,1,.22f),true,true);
         boost=Create("SpeedTrails / WindBoost",100,new Vector2(1,2),new Vector2(65,75),new Vector2(.025f,.05f),new Color(.85f,.95f,1,.15f),true,true);
-        dust=Create("SlamSmoke",100,new Vector2(1,2),new Vector2(5,15),new Vector2(.3f,.7f),new Color(.75f,.69f,.6f,.24f),false,false);
+        dust=Create("SlamSmoke",100,new Vector2(.7f,1.4f),new Vector2(1.5f,5),new Vector2(.6f,1.5f),new Color(.75f,.71f,.65f,.3f),false,false);
         burst=Create("FlightImpactSmokeTrail",50,new Vector2(.3f,.5f),new Vector2(5,10),new Vector2(.15f,.35f),new Color(.92f,.94f,1,.30f),false,false);
         wasFlying=player.Flying;wasGrounded=body.isGrounded;
     }
@@ -117,5 +111,5 @@ public sealed class FlightEffects : MonoBehaviour
         shake=roll=previousSpeed=phase=0;wasFlying=player.Flying;wasGrounded=body.isGrounded;wasTurbo=false;
         foreach(var p in new[]{wind,boost,dust,burst})if(p){p.Clear();var e=p.emission;e.enabled=false;}
     }
-    void OnDestroy(){if(material)Destroy(material);if(softTexture)Destroy(softTexture);}
+    void OnDestroy(){if(material)Destroy(material);}
 }

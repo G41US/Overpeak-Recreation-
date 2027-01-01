@@ -48,8 +48,7 @@ public sealed class GameHud : MonoBehaviour
 
     Texture2D OriginalControl(string name)
     {
-        string key="original:"+name;
-        if(!icons.TryGetValue(key,out var texture))icons[key]=texture=Resources.Load<Texture2D>("RecoveredFlight/Controls/"+name);
+        if(!icons.TryGetValue(name,out var texture))icons[name]=texture=Resources.Load<Texture2D>("RecoveredFlight/Controls/"+name);
         if(!texture)throw new InvalidOperationException("Missing original control sprite "+name);
         return texture;
     }
@@ -180,17 +179,18 @@ public sealed class GameHud : MonoBehaviour
                 default:name="Button_Force";size=new Vector2(80,80);offset=new Vector2(-.6f,11.5f);break;
             }
             icon.texture=OriginalControl(name);icon.rectTransform.sizeDelta=size*u;icon.rectTransform.anchoredPosition=offset*u;
-            bool down=p.Pressed(pair.Key);back.color=Color.clear;
+            bool down=p.Pressed(pair.Key);back.color=new Color(.05f,.07f,.1f,down?.45f:.26f);
             icon.color=down?new Color(1,1,.85f,1):new Color(1,1,1,pair.Key==Pad.Boost?.75f:1);
         }
     }
     // Keeps a mark on the target, or on the edge of the screen when it is out of view.
+    readonly Dictionary<Text,int> marked=new Dictionary<Text,int>();
     void Mark(RectTransform mark,Text text,Vector3? target)
     {
         if(mark.gameObject.activeSelf!=target.HasValue)mark.gameObject.SetActive(target.HasValue);if(!target.HasValue)return;
         var v=game.Player.View.WorldToViewportPoint(target.Value);if(v.z<0){v.x=1-v.x;v.y=.18f;v.x=v.x<.5f?0:1;}
         var size=screen.rect.size;mark.anchoredPosition=new Vector2(Mathf.Clamp(v.x*size.x,size.x*.25f,size.x*.80f),Mathf.Clamp(v.y*size.y+34,size.y*.16f,size.y*.74f));
-        float m=Vector3.Distance(target.Value,game.Player.transform.position);text.text=m>=1000?(m/1000).ToString("0.0")+" km":Mathf.RoundToInt(m)+" m";
+        float m=Vector3.Distance(target.Value,game.Player.transform.position);int shown=m>=1000?100000+Mathf.RoundToInt(m/100):Mathf.RoundToInt(m);if(marked.TryGetValue(text,out int was)&&was==shown)return;marked[text]=shown;text.text=m>=1000?(m/1000).ToString("0.0")+" km":shown+" m";
     }
     void Radar(RectTransform mark,Vector3? target)
     {
@@ -222,21 +222,21 @@ public sealed class GameHud : MonoBehaviour
     {
         var c=Page("pause","Paused",640,550);
         Row(c,0,"play",Green,"Resume",null,Close);Row(c,1,"map",Orange,"Map",null,OpenMap);
-        Row(c,2,"play",Purple,"Hero wardrobe and skills",null,OpenHero);
-        Row(c,3,"turbo",Red,"Boss challenge",game.Patrol.BossActive?"Cancel":"Start",()=>{Close();if(game.Patrol.BossActive)game.Patrol.CancelBossEncounter();else game.Patrol.StartBossEncounter();});
+        Row(c,2,"hero",Purple,"Hero wardrobe and skills",null,OpenHero);
+        Row(c,3,"boss",Red,"Boss challenge",game.Patrol.BossActive?"Cancel":"Start",()=>{Close();if(game.Patrol.BossActive)game.Patrol.CancelBossEncounter();else if(!game.Patrol.StartBossEncounter())Say("Let go of the drone first");});
         Row(c,4,"settings",Gray,"Settings",updates.Available!=null?"Update ready":null,OpenSettings);Row(c,5,"home",Blue,"Back to Times Square",null,()=>{Close();game.Travel(game.Player.spawn);});
-        Write(Box("Version",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,10),new Vector2(400,24)),"Peak "+Application.version+" | Recovered hero",15,new Color(1,1,1,.4f),TextAnchor.MiddleCenter);
+        Write(Box("Version",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,10),new Vector2(400,24)),"Peak "+Application.version+"",15,new Color(1,1,1,.4f),TextAnchor.MiddleCenter);
     }
     public void OpenSettings()
     {
         var c=Page("settings","Settings",700,635);
         string[] qualityNames={"Low","Medium","High"};
         Row(c,0,"quality",Blue,"Graphics ceiling",qualityNames[game.Quality],()=>{game.SetQuality((game.Quality+1)%3);OpenSettings();});
-        Row(c,1,"quality",Green,"Adaptive performance",game.Performance&&game.Performance.Adaptive?"On":"Off",()=>{if(game.Performance)game.Performance.SetAdaptive(!game.Performance.Adaptive);OpenSettings();});
+        Row(c,1,"adaptive",Green,"Adaptive performance",game.Performance&&game.Performance.Adaptive?"On":"Off",()=>{if(game.Performance)game.Performance.SetAdaptive(!game.Performance.Adaptive);OpenSettings();});
         bool night=game.Look.Night;Row(c,2,night?"night":"day",night?Purple:Orange,"Time of day",night?"Night":"Day",()=>{game.SetNight(!game.Look.Night);OpenSettings();});
-        Row(c,3,"day",Blue,"Weather",game.Look.WeatherLabel,()=>{game.Look.CycleWeather();OpenSettings();});
+        Row(c,3,"weather",Blue,"Weather",game.Look.WeatherLabel,()=>{game.Look.CycleWeather();OpenSettings();});
         float look=game.Player.lookSpeed;Row(c,4,"look",Green,"Camera speed",look<.9f?"Slow":look>1.1f?"Fast":"Normal",()=>{game.Player.lookSpeed=look<.9f?1:look>1.1f?.65f:1.45f;PlayerPrefs.SetFloat("peak.look",game.Player.lookSpeed);OpenSettings();});
-        var fx=game.Player.GetComponent<FlightEffects>();Row(c,5,"look",Green,"Camera shake",fx&&fx.MotionEffectsStrength>.01f?"On":"Off",()=>{if(fx){fx.MotionEffectsStrength=fx.MotionEffectsStrength>.01f?0:1;PlayerPrefs.SetFloat("peak.cameraShake",fx.MotionEffectsStrength);}OpenSettings();});
+        var fx=game.Player.GetComponent<FlightEffects>();Row(c,5,"shake",Orange,"Camera shake",fx&&fx.MotionEffectsStrength>.01f?"On":"Off",()=>{if(fx){fx.MotionEffectsStrength=fx.MotionEffectsStrength>.01f?0:1;PlayerPrefs.SetFloat("peak.cameraShake",fx.MotionEffectsStrength);}OpenSettings();});
         Row(c,6,"download",Red,"Check for updates",updates.Available!=null?"New version":Application.version,()=>{OpenUpdates();StartCoroutine(updates.Check());});
         if(game.Performance)Write(Box("Performance",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,7),new Vector2(660,24)),game.Performance.Status,15,Dim,TextAnchor.MiddleCenter);
     }
@@ -245,8 +245,8 @@ public sealed class GameHud : MonoBehaviour
         var c=Page("hero","Hero progression",620,340);
         int pts=PeakProgression.AvailablePoints(game.Patrol.Reputation);
         Write(Box("Points",c,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-60),new Vector2(500,28)),pts+" earned points available",20,Orange,TextAnchor.MiddleCenter,true);
-        var wardrobe=Row(c,0,"look",Purple,"Wardrobe","Suits and capes",()=>{suitPreview=PeakProgression.EquippedSuit;OpenWardrobe();});wardrobe.anchoredPosition-=new Vector2(0,30);
-        var skills=Row(c,1,"turbo",Blue,"Skills","Upgrade powers",()=>{skillPage=0;OpenSkills();});skills.anchoredPosition-=new Vector2(0,30);
+        var wardrobe=Row(c,0,"suit",Purple,"Wardrobe","Suits and capes",()=>{suitPreview=PeakProgression.EquippedSuit;OpenWardrobe();});wardrobe.anchoredPosition-=new Vector2(0,30);
+        var skills=Row(c,1,"skills",Blue,"Skills","Upgrade powers",()=>{skillPage=0;OpenSkills();});skills.anchoredPosition-=new Vector2(0,30);
         Write(Box("Earn",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,14),new Vector2(560,40)),"Earn points through patrols, incidents and optional bosses.",16,Dim,TextAnchor.MiddleCenter);
     }
     void BeginWardrobePreview()
@@ -281,7 +281,7 @@ public sealed class GameHud : MonoBehaviour
         Write(Box("Count",c,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(50,-112),new Vector2(350,28)),(suitPreview+1)+" / "+PeakProgression.SuitCount+"   •   "+pts+" pts",18,Orange,TextAnchor.MiddleCenter);
         Color[] colors={suit.Body,suit.Accent,suit.Cape,suit.Lining};for(int i=0;i<colors.Length;i++)Paint(Box("Suit colour",c,new Vector2(.5f,1),new Vector2(.5f,.5f),new Vector2(50+(i-1.5f)*32,-139),new Vector2(26,17)),colors[i],round);
         var next=Row(c,1,"next",Blue,"Next suit",null,()=>{suitPreview++;OpenWardrobe();});next.anchoredPosition-=new Vector2(0,9);
-        var prev=Row(c,2,"next",Blue,"Previous suit",null,()=>{suitPreview--;OpenWardrobe();});prev.anchoredPosition-=new Vector2(0,9);
+        var prev=Row(c,2,"previous",Blue,"Previous suit",null,()=>{suitPreview--;OpenWardrobe();});prev.anchoredPosition-=new Vector2(0,9);
         var button=Row(c,3,"play",equipped?Gray:Green,equipped?"Currently equipped":unlocked?"Equip suit":"Unlock and equip",equipped?"Active":unlocked?"Free":suit.Cost+" pts",equipped?(Action)null:()=>{
             if(PeakProgression.TryEquipSuit(suitPreview,game.Patrol.Reputation,out var reason)){game.ApplyProgression();OpenWardrobe();}
             else Write(Box("Wardrobe notice",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,8),new Vector2(520,34)),reason,16,Orange,TextAnchor.MiddleCenter);
@@ -304,7 +304,7 @@ public sealed class GameHud : MonoBehaviour
     void OpenUpdates()
     {
         var c=Page("updates","Updates",600,310);
-        Row(c,0,"quality",Gray,"Installed",Application.version+" • Recovered hero",null);Row(c,1,"refresh",Blue,updates.Status,updates.Checking?null:"Check again",updates.Checking?(Action)null:()=>StartCoroutine(updates.Check()));
+        Row(c,0,"quality",Gray,"Installed",Application.version,null);Row(c,1,"refresh",Blue,updates.Status,updates.Checking?null:"Check again",updates.Checking?(Action)null:()=>StartCoroutine(updates.Check()));
         if(updates.Available!=null)Row(c,2,"download",Green,"Download "+updates.Available,(updates.Bytes/1000000)+" MB",updates.Download);
     }
     public void OpenMap()

@@ -229,7 +229,7 @@ public sealed class CityLife : MonoBehaviour
                 if(c.actor.Detached||c.actor.Reserved){if(c.actor.CanRecycle){c.actor.ResetForPool();c.lane=-1;c.t.gameObject.SetActive(false);}else continue;}
                 if(c.lane>=0&&(c.t.position-p).sqrMagnitude<240*240&&i++<budget)continue;
                 c.lane=p.y<180&&i<budget?Find(45,210,false):-1;c.along=Random.value*.8f;c.now=c.speed;
-                if(c.lane>=0){Place(c);i++;}c.t.gameObject.SetActive(c.lane>=0);
+                if(c.lane>=0){Place(c);if((c.t.position-p).sqrMagnitude<30*30)c.lane=-1;else i++;}c.t.gameObject.SetActive(c.lane>=0); // solid: never on top of the hero
             }
             budget=quality==0?0:quality==1?14:28;i=0;
             foreach(var c in cars)
@@ -238,7 +238,7 @@ public sealed class CityLife : MonoBehaviour
                 if(c.actor.Detached||c.actor.Reserved){if(c.actor.CanRecycle){c.actor.ResetForPool();c.lane=-1;c.t.gameObject.SetActive(false);}else continue;}
                 if(c.lane>=0&&(c.t.position-p).sqrMagnitude<130*130&&i++<budget)continue;
                 c.lane=p.y<110&&i<budget?Find(12,115,true):-1;c.along=Random.Range(.2f,.8f);
-                if(c.lane>=0){Place(c);if(cars.Any(o=>o!=c&&o.parked&&o.lane>=0&&(o.t.position-c.t.position).sqrMagnitude<36))c.lane=-1;else i++;}
+                if(c.lane>=0){Place(c);if((c.t.position-p).sqrMagnitude<10*10||cars.Any(o=>o!=c&&o.parked&&o.lane>=0&&(o.t.position-c.t.position).sqrMagnitude<36))c.lane=-1;else i++;}
                 c.t.gameObject.SetActive(c.lane>=0);
             }
             budget=quality==0?10:quality==1?20:30;i=0;
@@ -258,7 +258,12 @@ public sealed class CityLife : MonoBehaviour
             // Shared light phases: north-south and east-west streets take turns.
             if(c.along>.7f&&length>40&&l.a.y<.5f){var d=l.b-l.a;if((Mathf.FloorToInt(Time.time/11)%2==0)!=Mathf.Abs(d.z)>Mathf.Abs(d.x))want=Mathf.Min(want,Mathf.Max(0,(.9f-c.along)*length*.6f));}
             c.now=Mathf.MoveTowards(c.now,want,dt*(want<c.now?9:4));c.along+=dt*c.now/length;
-            if(c.along>=1){c.lane=Next(c.lane);c.along=0;if(c.lane<0){c.t.gameObject.SetActive(false);continue;}}
+            if(c.along>=1)
+            {
+                int next=Next(c.lane);
+                if(next<0&&c.actor.Reserved){c.along=1;c.now=0;} // a mission target stops at a dead end instead of vanishing
+                else{c.lane=next;c.along=0;if(next<0){c.t.gameObject.SetActive(false);continue;}}
+            }
             Place(c,dt);
         }
         foreach(var w in walkers)

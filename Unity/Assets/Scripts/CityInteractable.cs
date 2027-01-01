@@ -27,8 +27,8 @@ public sealed class CityInteractable : MonoBehaviour
         if(kind!=Kind.Person){it.originalRenderers=go.GetComponentsInChildren<Renderer>(true);it.originalVisibility=new bool[it.originalRenderers.Length];for(int i=0;i<it.originalRenderers.Length;i++)it.originalVisibility[i]=it.originalRenderers[i].enabled;}
         it.body=go.AddComponent<Rigidbody>();
         it.body.mass=kind==Kind.Vehicle?1200:kind==Kind.Person?75:18;
-        it.body.interpolation=RigidbodyInterpolation.Interpolate;
         it.body.collisionDetectionMode=CollisionDetectionMode.Discrete;
+        if(collider)collider.gameObject.layer=4; // the camera looks past traffic and people; beams and hands still hit them
         it.ResetForPool();return it;
     }
     public void ResetForPool()
@@ -36,6 +36,7 @@ public sealed class CityInteractable : MonoBehaviour
         if(!body)return;
         if(!body.isKinematic){body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
         body.collisionDetectionMode=CollisionDetectionMode.Discrete;
+        body.interpolation=RigidbodyInterpolation.None; // moved by its transform; interpolation would pull it back every frame
         body.isKinematic=true;body.useGravity=false;IsHeld=false;Detached=false;Reserved=false;health=maximum;FearUntil=0;recycleAt=0;lastImpact=0;
         transform.localScale=originalScale;if(shape)shape.enabled=true;if(animator)animator.enabled=true;if(recovered){recovered.SetSuspended(false);recovered.SetMotion(0);}VisualDestroyed=false;if(originalRenderers!=null)for(int i=0;i<originalRenderers.Length;i++)if(originalRenderers[i])originalRenderers[i].enabled=originalVisibility[i];
     }
@@ -44,7 +45,7 @@ public sealed class CityInteractable : MonoBehaviour
         if(!isActiveAndEnabled||!body||IsHeld||(Type!=Kind.Person&&IsDamaged))return false;
         if(!body.isKinematic){body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
         body.collisionDetectionMode=CollisionDetectionMode.Discrete;
-        body.isKinematic=true;body.useGravity=false;
+        body.interpolation=RigidbodyInterpolation.None;body.isKinematic=true;body.useGravity=false;
         Detached=IsHeld=true;shape.enabled=false;if(animator)animator.enabled=false;if(recovered)recovered.SetSuspended(true);
         return true;
     }
@@ -70,7 +71,7 @@ public sealed class CityInteractable : MonoBehaviour
         if(!body)return;
         Detached=true;recycleAt=Time.time+(Type==Kind.Person?7:18);
         if(animator)animator.enabled=false;if(recovered)recovered.SetSuspended(true);
-        body.isKinematic=false;body.useGravity=true;
+        body.isKinematic=false;body.useGravity=true;body.interpolation=RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
         body.linearVelocity=Vector3.ClampMagnitude(velocity,65);
         body.angularVelocity=Vector3.ClampMagnitude(spin,5);
@@ -111,7 +112,7 @@ public sealed class CityInteractable : MonoBehaviour
     }
     void OnCollisionEnter(Collision collision)
     {
-        if(!Detached||IsHeld||VisualDestroyed||collision.contactCount==0||collision.relativeVelocity.sqrMagnitude<25||Time.time<lastImpact+.16f)return;
+        if(!Detached||IsHeld||VisualDestroyed||collision.contactCount==0||collision.gameObject.layer==2||collision.relativeVelocity.sqrMagnitude<25||Time.time<lastImpact+.16f)return;
         lastImpact=Time.time;
         CityGame.Instance?.IncidentFx?.Burst(collision.GetContact(0).point,false);
         var other=collision.collider.GetComponentInParent<CityInteractable>();

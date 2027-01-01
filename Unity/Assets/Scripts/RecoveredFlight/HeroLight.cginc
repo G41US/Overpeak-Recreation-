@@ -23,6 +23,7 @@ void HeroGI(float3 N, half smoothness, UnityGIInput data, inout UnityGI gi)
 {
     Unity_GlossyEnvironmentData g = UnityGlossyEnvironmentSetup(smoothness, data.worldViewDir, N, half3(0, 0, 0));
     gi = UnityGlobalIllumination(data, 1, N, g);
+    gi.indirect.diffuse *= lerp(1.5, 2.6, _CityNight); // a dark suit in the shade still has to be read from the chase camera
 }
 
 half4 LightingHeroSkin(HeroOutput s, half3 viewDir, UnityGI gi) { return half4(HeroSkinLit(HeroRead(s), s.Normal, viewDir, gi.light.dir, gi.light.color, HeroRaw(gi), gi.indirect.diffuse, gi.indirect.specular), 1); }

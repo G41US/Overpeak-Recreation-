@@ -79,7 +79,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y xvfb libgl1 libgl1-mesa-dri libglx-mesa0
           sudo chmod -R a+rwX Unity/Build && sudo chmod +x Unity/Build/Test/PeakTest
           mkdir -p shots
-          PEAK_PART=${{ matrix.part }} PEAK_SHOTS="$PWD/shots" timeout 3000 xvfb-run -a -s "-screen 0 1280x720x24" ./Unity/Build/Test/PeakTest -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -force-glcore -logFile "$PWD/shots/player.log" || echo "player exit $?"
+          PEAK_PART=${{ matrix.part }} PEAK_SHOTS="$PWD/shots" timeout 5400 xvfb-run -a -s "-screen 0 1280x720x24" ./Unity/Build/Test/PeakTest -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -force-glcore -logFile "$PWD/shots/player.log" || echo "player exit $?"
           grep -E "PeakTest|PeakStartup|Exception|rror" shots/player.log | head -150 || true
       - uses: actions/upload-artifact@v4
         if: always()

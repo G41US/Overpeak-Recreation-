@@ -40,7 +40,6 @@ namespace OverPeak.EditorTools
         {
             const string folder="Assets/Resources/Kept";Directory.CreateDirectory(folder);AssetDatabase.Refresh();
             foreach(var n in new[]{"Standard","Sprites/Default","Skybox/Procedural","Peak/HeroCape","Peak/HeroEye","Peak/HeroHair","Hidden/PeakHeroRelief","Peak/HeroSkin","Peak/HeroSuit"})Save(new Material(Shader.Find(n)),folder+"/"+n.Replace("/","")+".mat");
-            var particles=Shader.Find("Particles/Standard Unlit");if(particles)Save(new Material(particles),folder+"/FlightParticles.mat");
             var glow=new Material(Shader.Find("Standard"));glow.EnableKeyword("_EMISSION");glow.SetColor("_EmissionColor",Color.white);Save(glow,folder+"/Glow.mat");
             const string post="Assets/Resources/PeakPostProcessResources.asset";
             if(!AssetDatabase.LoadMainAssetAtPath(post))

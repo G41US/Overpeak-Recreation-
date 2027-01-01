@@ -24,10 +24,13 @@ namespace OverPeak.World
         public static int BrokenCount {get; private set;}
         BoxCollider shape;MeshRenderer visual;Mesh mesh;
         bool near;float lastHit=-10;
+        public const int Layer=1;const float SeenFrom=600; // one draw call each, and a few pixels wide beyond this
+        static readonly CityMeshBuffer scratch=new CityMeshBuffer(); // main thread only
+        public static void LimitView(Camera camera){var far=new float[32];far[Layer]=SeenFrom;camera.layerCullDistances=far;}
         public static CityBreakableSection Create(Transform tile,Spec spec,Material city,Material concrete)
         {
             var go=new GameObject(spec.kind==Kind.Facade?"Breakable storefront section":"Breakable bridge guardrail");
-            go.transform.SetParent(tile,false);
+            go.layer=Layer;go.transform.SetParent(tile,false);
             var section=go.AddComponent<CityBreakableSection>();section.Type=spec.kind;
             section.Health=spec.kind==Kind.Facade?85:110;
             var direction=(spec.right-spec.left).normalized;
@@ -35,7 +38,7 @@ namespace OverPeak.World
             var bottom=(spec.left+spec.right)*.5f;
             go.transform.localPosition=bottom+Vector3.up*spec.height*.5f;
             // Geometry remains in tile-space relative to the section origin and uses the city's exact atlas shader.
-            var b=new CityMeshBuffer();Vector3 l=spec.left-go.transform.localPosition,r=spec.right-go.transform.localPosition,up=Vector3.up*spec.height;
+            var b=scratch;b.Clear();Vector3 l=spec.left-go.transform.localPosition,r=spec.right-go.transform.localPosition,up=Vector3.up*spec.height;
             if(spec.kind==Kind.Facade)
             {
                 b.Surface(spec.tint,spec.wallLength,spec.eave,spec.floor,spec.style,spec.flags);

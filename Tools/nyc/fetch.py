@@ -4,7 +4,7 @@ import glob, json, os, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 import duckdb, numpy as np, pyarrow as pa, pyarrow.parquet as pq, shapely
 
-CACHE = os.environ.get("NYC_CACHE", "/home/claude/nyc-cache")
+CACHE = os.environ.get("NYC_CACHE", os.path.expanduser("~/nyc-cache"))
 LAT0, LON0 = 40.7580, -73.9855
 KX, KZ = 111320 * np.cos(np.radians(LAT0)), 110540.0
 SOCRATA = "https://data.cityofnewyork.us/resource/"
