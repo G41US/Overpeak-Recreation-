@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OverPeak.World;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 // Flight, camera, powers and touch input. Root pivot is at the feet; GameHud draws the buttons at the pads' places.
 [RequireComponent(typeof(CharacterController))]
@@ -23,11 +24,15 @@ public sealed class PeakPlayer : MonoBehaviour
     Vector3 velocity, mouse;
     Vector2 movement, drag, touchMovement, stickVisual;
     Pad mousePad; bool mouseDown;
-    float yaw, pitch, vertical, nextHit, nextPunch, nextPulse, unit;
+    float yaw, pitch, heading, flightPitch, turnSide; Vector2 glide; // yaw and pitch are the camera's, heading is the hero's
+    float tuck, slideTuck, slipTuck;
+    float vertical, nextHit, nextPunch, nextPulse, unit;
     float chaseDistance=5.4f;
     public Vector3 Velocity => velocity;
-    public float Yaw => yaw;
-    public float Pitch => pitch;
+    public float Yaw => heading;          // where his body faces
+    public float Pitch => flightPitch;    // how steeply he really flies, positive down, 0 in a hover
+    public float LookYaw => yaw;          // the camera
+    public float LookPitch => pitch;
     public Vector2 Stick => movement;
     public Vector2 StickVisual => stickVisual;
     public float Unit => unit;
@@ -43,6 +48,7 @@ public sealed class PeakPlayer : MonoBehaviour
     PatrolDrone heldDrone;
     LineRenderer ray, ring;
     Material energy;
+    readonly List<RaycastResult> overUi = new List<RaycastResult>();
     const int Mask = Physics.DefaultRaycastLayers;
 
     void Start()
@@ -98,7 +104,7 @@ public sealed class PeakPlayer : MonoBehaviour
         body.enabled = true;
         Flying = true;
         velocity = Vector3.zero;
-        Speed = vertical = yaw = AttackTime = nextPunch = nextPulse = nextHit = 0;
+        Speed = vertical = yaw = heading = flightPitch = tuck = slideTuck = slipTuck = AttackTime = nextPunch = nextPulse = nextHit = 0;
         pitch = 11;
         if (ring) ring.enabled = false;
         if (ray) ray.enabled = false;
@@ -107,7 +113,7 @@ public sealed class PeakPlayer : MonoBehaviour
     }
 
     // Called when a menu opens: fingers that are still down must not keep steering afterwards.
-    public void ReleaseInput() { fingers.Clear(); locked=false; movement=touchMovement=stickVisual=Vector2.zero; mouseDown=false; beam=false; }
+    public void ReleaseInput() { fingers.Clear(); locked=false; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false; }
 
     void Layout() {
         Rect safe=Screen.safeArea;
@@ -128,6 +134,13 @@ public sealed class PeakPlayer : MonoBehaviour
     {
         for(int i=0;i<pads.Length;i++)if(pads[i].width>0&&pads[i].Contains(point))return (Pad)i;
         return Pad.Look;
+    }
+    // Asks the interface itself: IsPointerOverGameObject only knows a new finger once the event system has run this frame.
+    bool OverUi(Vector2 screenPoint)
+    {
+        var events=EventSystem.current;if(!events)return false;
+        events.RaycastAll(new PointerEventData(events){position=screenPoint},overUi);
+        return overUi.Count>0;
     }
     void ReadStick(Vector2 point)
     {
@@ -159,31 +172,32 @@ public sealed class PeakPlayer : MonoBehaviour
         Layout();movement=drag=Vector2.zero;
         lift=drop=boost=beam=jump=pulse=toggleFlight=reset=punch=turbo=false;
         bool lockToggle=false,usingStick=false;
+        float degrees=163.3f/Mathf.Max(330,Mathf.Min(Screen.width,Screen.height)); // per pixel, the same swipe on every screen
         for(int i=0;i<Input.touchCount;i++)
         {
             var t=Input.GetTouch(i);var point=new Vector2(t.position.x,Screen.height-t.position.y);
             bool begin=t.phase==TouchPhase.Began;
-            if(begin)fingers[t.fingerId]=Pick(point);
+            if(begin){if(OverUi(t.position))fingers.Remove(t.fingerId);else fingers[t.fingerId]=Pick(point);}
             if(t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled){fingers.Remove(t.fingerId);continue;}
             if(!fingers.TryGetValue(t.fingerId,out Pad p))continue;
             usingStick|=p==Pad.Walk;
-            Pointer(p,point,t.deltaPosition*(163.3f/Mathf.Max(330,Mathf.Min(Screen.width,Screen.height))),begin,ref lockToggle);
+            Pointer(p,point,begin?Vector2.zero:t.deltaPosition*degrees,begin,ref lockToggle);
         }
         if(Input.touchCount==0)
         {
             fingers.Clear();Vector3 pos=Input.mousePosition;
             var point=new Vector2(pos.x,Screen.height-pos.y);
             bool begin=Input.GetMouseButtonDown(0);
-            if(begin){mouseDown=true;mousePad=Pick(point);}
+            if(begin){mouseDown=!OverUi(pos);mousePad=Pick(point);}
             if(!Input.GetMouseButton(0))mouseDown=false;
             if(mouseDown)
             {
                 usingStick|=mousePad==Pad.Walk;
-                Pointer(mousePad,point,begin?Vector2.zero:(Vector2)(pos-mouse)*.229f,begin,ref lockToggle);
+                Pointer(mousePad,point,begin?Vector2.zero:(Vector2)(pos-mouse)*degrees,begin,ref lockToggle);
             }
-            if(Input.GetMouseButton(1)&&!Input.GetMouseButtonDown(1))drag+=(Vector2)(pos-mouse)*.229f;
-            mouse=pos;
+            if(Input.GetMouseButton(1)&&!Input.GetMouseButtonDown(1))drag+=(Vector2)(pos-mouse)*degrees;
         }else mouseDown=false;
+        mouse=Input.mousePosition;
         if(!usingStick&&!locked){touchMovement=stickVisual=Vector2.zero;}
         if(lockToggle&&Flying)
         {
@@ -216,18 +230,19 @@ public sealed class PeakPlayer : MonoBehaviour
         ReadInput();
         if (reset || transform.position.y < -20) { Respawn(); return; }
         float dt=Mathf.Min(Time.deltaTime,.08f);
-        yaw=Mathf.Repeat(yaw+drag.x*lookSpeed,360);
-        pitch=Mathf.Clamp(pitch-drag.y*lookSpeed,-78,80);
-        Quaternion heading=Quaternion.Euler(0,yaw,0);
+        yaw=Mathf.Repeat(yaw+Steering.Glide(ref glide.x,drag.x*lookSpeed,dt),360);
+        float tilt=pitch-Steering.Glide(ref glide.y,drag.y*lookSpeed,dt);
+        pitch=Mathf.Clamp(tilt,-78,80);if(pitch!=tilt)glide.y=0;
+        Quaternion level=Quaternion.Euler(0,yaw,0);
         Quaternion look=Quaternion.Euler(pitch,yaw,0);
-        transform.rotation=heading;
         if (toggleFlight) {
             Flying=!Flying;
             if(!Flying){locked=false;touchMovement=stickVisual=Vector2.zero;}
             vertical=0;
             if (Flying && body.isGrounded) velocity.y=12;
         }
-        Vector3 wish=heading*Vector3.right*movement.x + (Flying?look:heading)*Vector3.forward*movement.y;
+        Turn(dt);
+        Vector3 wish=level*Vector3.right*movement.x + (Flying?look:level)*Vector3.forward*movement.y;
         if (Flying) {
             // Camera-relative directional flight; original tuning is not recovered.
             if (transform.position.y>900) wish.y=Mathf.Min(wish.y,-.35f);
@@ -245,6 +260,22 @@ public sealed class PeakPlayer : MonoBehaviour
         Speed=velocity.magnitude;
         if ((flags & CollisionFlags.Above)!=0) vertical=Mathf.Min(vertical,0);
         if(Flying&&(flags&CollisionFlags.Below)!=0&&wish.y<-.2f)velocity.y=0;
+        flightPitch=Mathf.Lerp(flightPitch,Flying?Steering.Climb(velocity):0,1-Mathf.Exp(-8*dt));
+    }
+
+    // Powers aim with the camera, so he faces its way while using them; otherwise he turns to where the stick sends him.
+    void Turn(float dt)
+    {
+        bool aiming=beam||punch||pulse||heldDrone||Time.time<AttackTime;
+        float push=aiming?1:Mathf.InverseLerp(.06f,.4f,movement.magnitude); // a stick near its centre has no steady direction
+        if(push>0)
+        {
+            float target=aiming?yaw:yaw+Mathf.Atan2(movement.x,movement.y)*Mathf.Rad2Deg;
+            float way=Steering.Way(heading,target,ref turnSide);
+            heading=Mathf.Repeat(heading+Steering.Step(way,push*(aiming?720:Flying?450:660),push*(aiming?18:Flying?8:14),dt),360);
+        }
+        else turnSide=0;
+        transform.rotation=Quaternion.Euler(0,heading,0);
     }
 
     void LateUpdate()
@@ -255,12 +286,17 @@ public sealed class PeakPlayer : MonoBehaviour
         float fast=Flying?Mathf.Clamp01((Speed-2)/23):0;float want=4.6f+2.4f*fast+(Flying&&Turbo?1.8f:0);
         chaseDistance=Mathf.Lerp(chaseDistance,want,1-Mathf.Exp(-3.8f*Time.deltaTime));
         Vector3 offset=aim*new Vector3(.3f,.9f+1.5f*fast,-chaseDistance);
-        if (Physics.SphereCast(focus,.22f,offset.normalized,out RaycastHit wall,offset.magnitude,Mask,QueryTriggerInteraction.Ignore))
-            offset=offset.normalized*Mathf.Max(.05f,wall.distance-.06f);
-        View.transform.SetPositionAndRotation(focus+offset,aim);
-        View.nearClipPlane=Mathf.Clamp(offset.magnitude*.1f,.08f,.6f); // a far plane of 8 km needs the near plane as deep as possible
+        // In at once when something is in the way, back out gently. The second move keeps him from filling the view when
+        // the ground stops the camera under him, the third looks past his shoulder when a wall leaves no room at all.
+        Vector3 at=Reach(focus,offset,.22f,ref tuck),flat=new Vector3(offset.x,0,offset.z);
+        float back=Mathf.Min(flat.magnitude,1.8f)-new Vector2(at.x-focus.x,at.z-focus.z).magnitude;
+        at=Reach(at,flat.normalized*Mathf.Max(0,back),.2f,ref slideTuck);
+        float close=1-Mathf.Clamp01((at-focus).magnitude/1.8f);
+        at=Reach(at,aim*new Vector3(.55f,.3f,0)*close,.18f,ref slipTuck);
+        View.transform.SetPositionAndRotation(at,aim);
+        View.nearClipPlane=Mathf.Clamp((at-focus).magnitude*.1f,.08f,.6f); // a far plane of 8 km needs the near plane as deep as possible
 #if PEAK_AUTOTEST
-        if(TestSide){View.transform.position=focus+Quaternion.Euler(0,yaw+115,0)*Vector3.forward*4.2f+Vector3.up*.5f;View.transform.LookAt(focus-Vector3.up*.3f);return;}
+        if(TestSide){var middle=transform.position+Vector3.up*TestAim;View.transform.position=middle+Quaternion.Euler(0,heading+TestAngle,0)*Vector3.forward*TestRange+Vector3.up*TestRange*.17f;View.transform.LookAt(middle);View.fieldOfView=50;return;}
 #endif
         View.fieldOfView=Mathf.Lerp(View.fieldOfView,65+fast*17+(Flying&&Turbo?13:0),1-Mathf.Exp(-6*Time.deltaTime));
         if (ray) ray.enabled=beam;
@@ -281,7 +317,7 @@ public sealed class PeakPlayer : MonoBehaviour
             nextPunch=Time.time+.43f;
             AttackTime=Time.time+.75f;
             Vector3 center=transform.position+Vector3.up;
-            Vector3 forward=Flying?View.transform.forward:transform.forward;
+            Vector3 forward=Flying?View.transform.forward:Quaternion.Euler(0,yaw,0)*Vector3.forward;
             int count=Physics.OverlapSphereNonAlloc(center+forward*1.45f,1.5f,targets,Mask,QueryTriggerInteraction.Ignore);
             Collider nearest=null;
             float best=float.PositiveInfinity;
@@ -306,6 +342,15 @@ public sealed class PeakPlayer : MonoBehaviour
         if(ring)ring.enabled=false;
     }
 
+    // Moves the camera along a step as far as there is room; tuck remembers how much of the step is still held back.
+    static Vector3 Reach(Vector3 from,Vector3 step,float radius,ref float tuck)
+    {
+        float full=step.magnitude;if(full<.001f){tuck=0;return from;}
+        float blocked=Physics.SphereCast(from,radius,step/full,out RaycastHit wall,full,Mask,QueryTriggerInteraction.Ignore)?full-Mathf.Max(0,wall.distance-.06f):0;
+        tuck=Mathf.Max(blocked,Mathf.Lerp(tuck,blocked,1-Mathf.Exp(-5*Time.deltaTime)));
+        return from+step/full*Mathf.Max(0,full-tuck);
+    }
+
     void ApplyHit(Collider target,float damage)
     {
         if (!target || target.transform.IsChildOf(transform)) return;
@@ -314,12 +359,42 @@ public sealed class PeakPlayer : MonoBehaviour
     }
 
 #if PEAK_AUTOTEST
-    bool testing,testTurbo; Vector2 testStick; [System.NonSerialized] public bool TestSide;
-    public void TestPose(float y,float p,bool fly,Vector2 stick,bool fast){testing=true;yaw=y;pitch=p;Flying=fly;testStick=stick;testTurbo=fast;}
+    bool testing,testTurbo; Vector2 testStick; [System.NonSerialized] public bool TestSide; [System.NonSerialized] public float TestAngle=115,TestRange=4.2f,TestAim=1;
+    public void TestPose(float y,float p,bool fly,Vector2 stick,bool fast){testing=true;yaw=heading=y;pitch=p;glide=Vector2.zero;turnSide=0;Flying=fly;testStick=stick;testTurbo=fast;}
+    public void TestOrbit(float cameraYaw,float cameraPitch){yaw=cameraYaw;pitch=cameraPitch;glide=Vector2.zero;}
 #endif
 
     void OnDestroy()
     {
         if (energy) Destroy(energy);
     }
+}
+
+// The sums behind turning and orbiting. Each is exact for its frame, so 30 and 120 frames a second feel the same.
+public static class Steering
+{
+    // How far the camera turns this frame. It trails the finger slightly, and what is left runs out in about .2 s.
+    public static float Glide(ref float left,float drag,float dt)
+    {
+        const float rate=16;
+        float before=left,keep=Mathf.Exp(-rate*dt);
+        left=before*keep+drag*(1-keep)/(rate*dt);
+        return before+drag-left;
+    }
+    // Degrees to turn by the shorter way. Near 180 a turn already under way keeps its side, or a trembling thumb would flip it.
+    public static float Way(float from,float to,ref float side)
+    {
+        float way=Mathf.DeltaAngle(from,to);
+        if(way*side<0&&Mathf.Abs(way)>160)way+=360*side;
+        side=Mathf.Abs(way)<1?0:Mathf.Sign(way);
+        return way;
+    }
+    // The part of that turn done in dt: a steady rate that eases in over the last rate/ease degrees.
+    public static float Step(float way,float rate,float ease,float dt)
+    {
+        float size=Mathf.Abs(way),steady=Mathf.Clamp((size-rate/ease)/rate,0,dt);
+        return Mathf.Sign(way)*(size-(size-rate*steady)*Mathf.Exp(-ease*(dt-steady)));
+    }
+    // Slope of the flight in degrees, positive down; it fades out with the speed so that a hover is level.
+    public static float Climb(Vector3 v)=>-Mathf.Atan2(v.y,Mathf.Sqrt(v.x*v.x+v.z*v.z))*Mathf.Rad2Deg*Mathf.InverseLerp(1,8,v.magnitude);
 }

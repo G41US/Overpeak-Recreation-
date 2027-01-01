@@ -2,7 +2,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, development/new-york, dot/new-york-recovered-hero]
+    branches: [main, development/new-york, dot/new-york-recovered-hero, development/hero-polish]
     paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','Tools/verify_recovered_apk.py','.github/workflows/android.yml']
 concurrency:
   group: android-${{ github.ref }}
@@ -80,11 +80,10 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/peak-verify"
           "$RUNNER_TEMP/peak-verify/bin/pip" install --quiet UnityPy==1.26.3 androguard==4.1.4
           "$RUNNER_TEMP/peak-verify/bin/python" Tools/verify_recovered_apk.py Unity/Build/Android/PeakSandbox.apk
-          cp Unity/Build/Android/PeakSandbox.apk "$RUNNER_TEMP/Peak-1.0.1-Recovered-Hero.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: Peak-1.0.1-Recovered-Hero
-          path: ${{ runner.temp }}/Peak-1.0.1-Recovered-Hero.apk
+          name: Peak-APK
+          path: Unity/Build/Android/PeakSandbox.apk
       - name: Publish for the in-app update
         if: github.ref == 'refs/heads/main'
         env:

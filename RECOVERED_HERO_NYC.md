@@ -1,7 +1,7 @@
 # New York + recovered OverPeak hero
-This integration is based on Claude's New York branch (dab8e9c). The world, road network,
+This integration is based on the New York branch (dab8e9c). The world, road network,
 streaming, parks, landmarks, traffic, pedestrians, missions, lighting, camera, HUD menus, and movement physics are unchanged. Touch input layout and artwork are restored to the R6 browser design. The generated player model and procedural air poses are no
-longer instantiated; generated civilians still use Claude's rigging and animation pipeline.
+longer instantiated; generated civilians still use the project's own rigging and animation pipeline.
 
 ## Restore hero (no external asset downloads)
 Run `python Tools/restore_recovered_hero.py` from the repository root before opening Unity or building.
@@ -26,7 +26,7 @@ used. Flight tuning and true original additive/cloth solver remain approximate.
 Unity 6000.3.20f1, open Unity and use OverPeak → Prepare New York scene, then Play Mode or Build
 Android APK. GitHub Actions on this branch stage the recovered assets before building and verify
 that the actual recovered 65-bone player is active. Native flight smoke test logs the original
-hover/cruise/turbo clip IDs and saves front/side screenshots, plus Claude's city viewpoints.
+hover/cruise/turbo clip IDs and saves front/side screenshots, plus the city viewpoints.
 Touch controls use the identical recovered R6 PNGs: 150-unit ring and 64-unit knob, 250×243 stick
 area with a 65-unit radius and 9% deadzone, 62-unit hover icon, 40-unit flight-lock button,
 100-unit context attack/turbo hit area and 55-unit laser/telekinesis hit areas. Icon sizes and

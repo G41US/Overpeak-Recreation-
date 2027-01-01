@@ -31,7 +31,7 @@ public sealed class Patrol : MonoBehaviour
     {
         for(int i=0;i<24;i++)
         {
-            float angle=(player.Yaw+Random.Range(-60f,60f))*Mathf.Deg2Rad,range=Random.Range(70f,150f);
+            float angle=(player.LookYaw+Random.Range(-60f,60f))*Mathf.Deg2Rad,range=Random.Range(70f,150f);
             place=player.transform.position+new Vector3(Mathf.Sin(angle)*range,0,Mathf.Cos(angle)*range);
             place.y=Mathf.Clamp(player.transform.position.y+Random.Range(-10f,25f),26,820);
             if(!Physics.CheckSphere(place,13)&&!Physics.Linecast(player.transform.position+Vector3.up*3,place))return true;

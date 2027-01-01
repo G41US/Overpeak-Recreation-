@@ -1,5 +1,5 @@
 """Fail the Android build unless the delivered APK contains the exact restored hero."""
-import hashlib, json, sys, zipfile
+import hashlib, json, re, sys, zipfile
 from pathlib import Path
 import UnityPy
 from androguard.core.apk import APK
@@ -9,7 +9,9 @@ path=Path(sys.argv[1])
 source=Path(__file__).resolve().parent.parent/"Unity/Assets/Resources/RecoveredFlight"
 app=APK(str(path))
 assert app.get_package()=="com.g41us.peaksandbox"
-assert app.get_androidversion_name()=="1.0.1" and app.get_androidversion_code()=="17"
+build=(Path(__file__).resolve().parent.parent/"Unity/Assets/Editor/PeakBuild.cs").read_text()
+version,code=re.search(r'bundleVersion="([^"]+)";PlayerSettings\.Android\.bundleVersionCode=(\d+)',build).groups()
+assert (app.get_androidversion_name(),app.get_androidversion_code())==(version,code), "Wrong version"
 certs={c.sha256_fingerprint.replace(" ","").lower() for c in app.get_certificates()}
 assert "bba55463e4f727b0d64372d2b20c041b9527e1f1caabe64f3d75ceeee702abf8" in certs, "Wrong APK signing certificate"
 with zipfile.ZipFile(path) as z:
@@ -31,4 +33,4 @@ with zipfile.ZipFile(path) as z:
     assert len(json.loads(assets["Hero"])["rig"])==65
     assert len(json.loads(assets["Tracks"])["tracks"])==15
     assert {"Suit_Alt","Eye","Button_Hover","Button_Attack","Button_Boost","Button_Laser","Button_Force","Tutorial_Button_FlightLock","Knob","Circle_Low"}<=sprites
-print("APK VERIFIED: 1.0.1 / 17, 65 original bones, 15 exact tracks, original textures and controls, release signature; sha256="+hashlib.sha256(path.read_bytes()).hexdigest())
+print("APK VERIFIED: "+version+" / "+code+", 65 original bones, 15 exact tracks, original textures and controls, release signature; sha256="+hashlib.sha256(path.read_bytes()).hexdigest())

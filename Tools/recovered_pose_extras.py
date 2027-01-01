@@ -61,12 +61,16 @@ def add_extra_tracks(z,model,tracks):
             max_error=max(max_error,err)
     if max_error>.001:raise RuntimeError(f"Additional clip retarget diverged from R6: {max_error} radians")
     print(f"Retarget validation: 13 R6 first frames, max angular error {max_error:.8f} rad.")
-    for name,id in (("walk",1888),("punch",1918)):
-        d=data(id);frames=d["frames"];rate=d["rate"];n=max(2,round(frames/rate*12))
+    # The checkpoint keeps about 12 poses a second, which makes fast limbs jump; go back to the clips for 30.
+    sources={k:t["source"] for k,t in tracks.items()};sources.update(walk=1888,punch=1918)
+    for name,id in sources.items():
+        d=data(id);frames=d["frames"];rate=d["rate"];n=max(2,round((frames-1)/rate*30)+1)
         samples=[]
         for i in range(n):
-            # Include the first and last source samples.
-            frame=round(i*(frames-1)/(n-1))
-            samples+=retarget_frame(model,axes,d["values"][frame*99:(frame+1)*99])
-        tracks[name]={"source":id,"frames":n,"duration":frames/rate,"rotations":[round(v,5) for v in samples]}
+            at=i*(frames-1)/(n-1);j=min(int(at),frames-2);f=at-j
+            a,b=(retarget_frame(model,axes,d["values"][k*99:(k+1)*99]) for k in (j,j+1))
+            for q in range(0,264,4):
+                s=1 if sum(a[q+c]*b[q+c] for c in range(4))>=0 else -1
+                samples+=normalized([a[q+c]*(1-f)+b[q+c]*f*s for c in range(4)])
+        tracks[name]={"source":id,"frames":n,"duration":(frames-1)/rate,"rotations":[round(v,5) for v in samples]}
     return tracks

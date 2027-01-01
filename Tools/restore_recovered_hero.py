@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install only the R5/R6 recovered hero and flight samples into Claude's NYC project."""
+"""Install only the R5/R6 recovered hero and flight samples into the New York project."""
 from pathlib import Path
 import hashlib, json, tempfile, zipfile, math
 from recovered_pose_extras import add_extra_tracks

@@ -2,8 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-// Reproduces the R6 browser pose data on the original 65-bone mesh in Claude's New York scene.
-// All flight rotations come from the reconstructed 0.72 clips, not a new hand-posed stick figure.
+// The recovered 65-bone hero and his clips. The clips hold no body height, so on the ground his feet are planted here.
 [DefaultExecutionOrder(100)]
 public sealed class RecoveredFlightHero : MonoBehaviour
 {
@@ -17,24 +16,27 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     [Serializable] sealed class TrackPack { public Track[] tracks; }
 
     readonly Dictionary<string,Track> clips=new Dictionary<string,Track>();
-    readonly HashSet<string> loops=new HashSet<string>{"idle","walk","run","hover","flight","turn","hardturn","turbo","fall"};
+    readonly HashSet<string> loops=new HashSet<string>{"idle","walk","run","hover","flight","turn","hardturn","turbo"};
     readonly Transform[] joints=new Transform[BoneCount];
     readonly Quaternion[] displayed=new Quaternion[PoseCount],from=new Quaternion[PoseCount],to=new Quaternion[PoseCount],
         a=new Quaternion[PoseCount],b=new Quaternion[PoseCount];
     readonly List<Mesh> ownedMeshes=new List<Mesh>();
     readonly List<Material> ownedMaterials=new List<Material>();
-    readonly List<Vector3> capeVertices=new List<Vector3>();
-    PeakPlayer player; CharacterController controller; Transform visual; SkinnedMeshRenderer capeSkin;
-    Mesh capeMesh; Transform capeOutput;
-    Vector3[] capeRest;
+    readonly Matrix4x4[] capeBones=new Matrix4x4[BoneCount];
+    readonly Leg[] legs=new Leg[2];
+    PeakPlayer player; CharacterController controller; Transform visual;
+    HeroCape cape; Mesh capeMesh; Transform capeOutput;
     string state="hover";
-    float clock,blend=1,turn,lastYaw,capePhase;
-    bool wasFlying=true,moving,ready;
+    float clock,blend=1,blendRate=5.6f,turn,lastYaw,airTime,fallSpeed,standing,firm,floor=float.NegativeInfinity;
+    Vector3 lastPlace;
+    bool wasFlying=true,moving,running,hard,ready;
+    sealed class Leg { public int hip,knee,ankle,toe; public Quaternion ankleRest,toeRest; public Vector3 heel,ball,tip,toeBall; }
 
     public string CurrentState=>state;
     public int CurrentClip=>clips.TryGetValue(state,out var clip)?clip.source:0;
     public int RigBoneCount=>joints.Length;
     public bool Ready=>ready;
+    public float SoleGap=>Mathf.Min(Lowest(legs[0]),Lowest(legs[1]))-floor; // 0 when he stands on the ground
     static Vector3 V(float[] x,int i)=>new Vector3(x[i],x[i+1],x[i+2]);
     static Quaternion Q(float[] x,int i)=>new Quaternion(x[i],x[i+1],x[i+2],x[i+3]).normalized;
     static T Asset<T>(string path) where T:UnityEngine.Object =>
@@ -68,49 +70,49 @@ public sealed class RecoveredFlightHero : MonoBehaviour
             t.localPosition=V(bone.p,0);t.localRotation=Q(bone.r,0);
             bind[i]=t.worldToLocalMatrix*visual.localToWorldMatrix;
         }
-        var standard=Shader.Find("Standard")??throw new InvalidOperationException("Standard shader missing");
-        var capeShader=Shader.Find("Peak/RecoveredCape")??throw new InvalidOperationException("Recovered cape shader missing");
-        var suit=Asset<Texture2D>("Suit_Alt");var eyes=Asset<Texture2D>("Eye");
-        foreach(var part in data.parts)
+        var suit=Asset<Texture2D>("Suit_Alt");var eyes=Asset<Texture2D>("Eye");int parts=data.parts.Length;
+        var names=new string[parts];var allVerts=new Vector3[parts][];var allNormals=new Vector3[parts][];var allUvs=new Vector2[parts][];var allTris=new int[parts][];
+        for(int n=0;n<parts;n++)
         {
-            int count=part.pos.Length/3;
-            var verts=new Vector3[count];var normals=new Vector3[count];var uvs=new Vector2[count];var weights=new BoneWeight[count];
-            for(int i=0;i<count;i++)
+            var part=data.parts[n];int count=part.pos.Length/3;names[n]=part.name;allTris[n]=part.tri;
+            var verts=allVerts[n]=new Vector3[count];var normals=allNormals[n]=new Vector3[count];var uvs=allUvs[n]=new Vector2[count];
+            for(int i=0;i<count;i++){verts[i]=V(part.pos,i*3);normals[i]=V(part.norm,i*3);uvs[i]=new Vector2(part.uv[i*2],part.uv[i*2+1]);}
+        }
+        HeroLook.Prepare(names,allVerts,allNormals,allUvs,allTris,out var colors);
+        for(int n=0;n<parts;n++)
+        {
+            var part=data.parts[n];var weights=new BoneWeight[allVerts[n].Length];
+            for(int i=0;i<weights.Length;i++)
             {
-                verts[i]=V(part.pos,i*3);normals[i]=V(part.norm,i*3);uvs[i]=new Vector2(part.uv[i*2],part.uv[i*2+1]);int k=i*4;
-                float sum=part.weights[k]+part.weights[k+1]+part.weights[k+2]+part.weights[k+3];if(sum<.0001f)sum=1;
+                int k=i*4;float sum=part.weights[k]+part.weights[k+1]+part.weights[k+2]+part.weights[k+3];if(sum<.0001f)sum=1;
                 weights[i]=new BoneWeight{boneIndex0=part.bones[k],boneIndex1=part.bones[k+1],boneIndex2=part.bones[k+2],boneIndex3=part.bones[k+3],
                     weight0=part.weights[k]/sum,weight1=part.weights[k+1]/sum,weight2=part.weights[k+2]/sum,weight3=part.weights[k+3]/sum};
             }
-            var mesh=new Mesh{name="Recovered "+part.name,vertices=verts,normals=normals,uv=uvs,bindposes=bind,boneWeights=weights,subMeshCount=part.cuts.Length};
+            bool isCape=part.name=="HeroCape";
+            var mesh=new Mesh{name="Recovered "+part.name,vertices=allVerts[n],normals=allNormals[n],uv=allUvs[n],colors=colors[n],subMeshCount=part.cuts.Length};
             ownedMeshes.Add(mesh);var mats=new Material[part.cuts.Length];int offset=0;
             for(int i=0;i<part.cuts.Length;i++)
             {
                 mesh.SetTriangles(part.tri,offset,part.cuts[i],i,false);offset+=part.cuts[i];
-                var m=mats[i]=new Material(part.name=="HeroCape"?capeShader:standard){name="Recovered "+part.name+i};
-                ownedMaterials.Add(m);
-                if(part.name=="Torso"){m.mainTexture=suit;m.color=Color.white;}
-                else if(part.name=="Skin"){m.color=i==0?new Color(.73f,.45f,.33f):Color.white;if(i==1)m.mainTexture=eyes;}
-                else if(part.name=="Hair")m.color=new Color(.12f,.08f,.06f);
-                else if(part.name=="HeroCape"){m.color=new Color(.008f,.009f,.012f);m.SetColor("_LiningColor",new Color(.43f,.026f,.038f));}
-                if(m.HasProperty("_Glossiness"))m.SetFloat("_Glossiness",.24f);
+                ownedMaterials.Add(mats[i]=HeroLook.Make(part.name,i,suit,eyes));
             }
             mesh.RecalculateBounds();mesh.RecalculateTangents();
+            if(part.name=="Torso")Soles(allVerts[n],weights,bind);
+            if(isCape)
+            {
+                cape=new HeroCape(allVerts[n],part.tri,weights,bind);capeMesh=mesh;mesh.MarkDynamic();mesh.bounds=new Bounds(Vector3.up,Vector3.one*6);
+                capeOutput=new GameObject("Recovered flowing cape").transform;
+                capeOutput.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+                capeOutput.gameObject.AddComponent<MeshRenderer>().sharedMaterials=mats;continue;
+            }
+            mesh.bindposes=bind;mesh.boneWeights=weights;
             var child=new GameObject(part.name);child.transform.SetParent(visual,false);
             var skin=child.AddComponent<SkinnedMeshRenderer>();
-            skin.bones=joints;skin.rootBone=joints[0];skin.sharedMesh=mesh;skin.sharedMaterials=mats;
+            skin.bones=joints;skin.rootBone=joints[0];skin.sharedMesh=mesh;skin.sharedMaterials=mats;skin.quality=SkinQuality.Bone4;
             skin.localBounds=new Bounds(Vector3.zero,Vector3.one*5f);skin.updateWhenOffscreen=true;
-            if(part.name=="HeroCape")
-            {
-                capeSkin=skin;capeRest=verts;skin.forceRenderingOff=true;
-                capeMesh=new Mesh{name="Recovered cape animated"};capeMesh.MarkDynamic();ownedMeshes.Add(capeMesh);
-                capeOutput=new GameObject("Recovered flowing cape").transform;capeOutput.SetParent(player.transform,false);
-                capeOutput.gameObject.AddComponent<MeshFilter>().sharedMesh=capeMesh;
-                capeOutput.gameObject.AddComponent<MeshRenderer>().sharedMaterials=mats;
-            }
         }
         visual.SetParent(player.transform,false);
-        if(capeSkin==null)throw new InvalidOperationException("Recovered original cape missing");
+        if(cape==null||legs[1]==null)throw new InvalidOperationException("Recovered original cape missing");
         ready=true;ResetPose();
         Debug.Log("PeakHero: RECOVERED READY bones="+BoneCount+" tracks="+clips.Count+" original suit and eye textures, original cape mesh");
     }
@@ -118,21 +120,22 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     public void ResetPose()
     {
         if(!ready)return;
-        state="hover";clock=turn=capePhase=0;blend=1;moving=false;wasFlying=true;lastYaw=player.Yaw;
-        Sample("hover",0,displayed);ApplyPose();UpdateCape(0);
+        state="hover";clock=turn=airTime=fallSpeed=standing=firm=0;blend=1;moving=false;wasFlying=true;lastYaw=player.Yaw;
+        Sample("hover",0,displayed);ApplyPose(0);CapeBones();cape.Reset(capeBones);ShowCape();
     }
 
-    // R6's interpolated quaternion sample, with a normalized shortest-path lerp.
     void Sample(string name,float time,Quaternion[] dest)
     {
-        Track c=clips[name];
-        float t=loops.Contains(name)?Mathf.Repeat(time/c.duration,1):Mathf.Clamp01(time/c.duration);
-        float k=t*(c.frames-1);int i=(int)k,j=Mathf.Min(c.frames-1,i+1);float f=k-i;
-        for(int bone=0;bone<PoseCount;bone++)
+        Track c=clips[name];float k;int i,j,last=c.frames-1;
+        if(name=="walk"||name=="run"){k=Mathf.Repeat(time/c.duration*last,c.frames);i=Mathf.Min((int)k,last);j=(i+1)%c.frames;} // their last pose is one step before the first
+        else
         {
-            int index=(i*PoseCount+bone)*4,other=(j*PoseCount+bone)*4;
-            dest[bone]=Quaternion.Lerp(Q(c.rotations,index),Q(c.rotations,other),f);
+            float t=loops.Contains(name)?Mathf.Repeat(time/c.duration,1):Mathf.Clamp01(time/c.duration);
+            if(name=="fall"&&time>c.duration)t=.75f+.25f*Mathf.Cos((time-c.duration)*1.6f); // a long fall sways instead of jumping back to its start
+            k=t*last;i=(int)k;j=Mathf.Min(last,i+1);
         }
+        float f=k-i;
+        for(int bone=0;bone<PoseCount;bone++)dest[bone]=Quaternion.Slerp(Q(c.rotations,(i*PoseCount+bone)*4),Q(c.rotations,(j*PoseCount+bone)*4),f);
     }
     void Target(Quaternion[] dest)
     {
@@ -152,13 +155,16 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         lastYaw=player.Yaw;turn=Mathf.Lerp(turn,Mathf.Clamp01(delta/Mathf.Max(.01f,dt*135)),1-Mathf.Exp(-7*dt));
         if(!player.Flying)
         {
-            if(wasFlying)return "fall";
-            if(!controller.isGrounded)return "fall";
-            if(state=="fall")return "land";
+            airTime=controller.isGrounded?0:airTime+dt;
+            if(!controller.isGrounded)fallSpeed=Mathf.Max(0,-player.Velocity.y);
+            if(airTime>.16f||(wasFlying&&!controller.isGrounded)||(state=="fall"&&!controller.isGrounded))return "fall"; // a kerb is not a fall
+            if(state=="fall"&&fallSpeed>4){hard=fallSpeed>9;return "land";}
             if(player.AttackTime>Time.time)return "punch";
-            if(state=="land"&&clock<.7f)return "land";
-            return speed>3.8f?"run":speed>.45f?"walk":"idle";
+            if(state=="land"&&clock<(speed>.6f?(hard?.45f:1.35f):clips["land"].duration-.25f))return "land";
+            running=speed>(running?2.7f:3.3f);
+            return running?"run":speed>.45f?"walk":"idle";
         }
+        airTime=0;
         if(!wasFlying)return "boost";
         if(state=="boost"&&clock<.65f)return "boost";
         if(player.Turbo&&moving)return "turbo";
@@ -175,11 +181,15 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     void LateUpdate()
     {
         if(!ready||Time.deltaTime<=0)return;
-        float dt=Mathf.Min(Time.deltaTime,.08f);clock+=dt;
+        float dt=Mathf.Min(Time.deltaTime,.08f);
+        float pace=new Vector2(player.Velocity.x,player.Velocity.z).magnitude; // steps match the ground he covers
+        clock+=dt*(state=="walk"?Mathf.Clamp(pace/1.85f,.7f,1.8f):state=="run"?Mathf.Clamp(pace/6.2f,.7f,2):state=="land"?1.2f:1);
         string next=Select(dt);wasFlying=player.Flying;
         if(next!=state)
         {
-            Array.Copy(displayed,from,PoseCount);state=next;clock=0;blend=0;
+            Array.Copy(displayed,from,PoseCount);
+            blendRate=next=="land"?10:state=="land"?3.2f:5.6f;
+            clock=next=="land"&&!hard?1.15f:0;state=next;blend=0;
         }
         Target(to);
         if(player.Flying&&player.AttackTime>Time.time)
@@ -190,52 +200,91 @@ public sealed class RecoveredFlightHero : MonoBehaviour
             // Preserve the flight root/legs, overlay the recovered punch on the upper body.
             for(int i=1;i<55;i++)to[i]=Quaternion.Lerp(to[i],a[i],weight);
         }
-        blend=Mathf.Clamp01(blend+dt*5.6f);float w=blend*blend*(3-2*blend);
-        for(int i=0;i<PoseCount;i++)displayed[i]=blend>=1?to[i]:Quaternion.Lerp(from[i],to[i],w);
-        ApplyPose();UpdateCape(dt);
+        blend=Mathf.Clamp01(blend+dt*blendRate);float w=blend*blend*(3-2*blend);
+        for(int i=0;i<PoseCount;i++)displayed[i]=blend>=1?to[i]:Quaternion.Slerp(from[i],to[i],w);
+        ApplyPose(dt);MoveCape(dt);
     }
     float Air(Quaternion root)
     {
         Vector3 up=root*Vector3.up;
         return Mathf.Clamp01((Mathf.Asin(Mathf.Clamp(up.z,-1,1))-.15f)/.95f);
     }
-    void ApplyPose()
+    void ApplyPose(float dt)
     {
         for(int i=0;i<BoneCount;i++)joints[i].localRotation=displayed[i];
         var root=displayed[BoneCount];float air=Air(root);
         if(player.Flying&&air>.05f)
             root=Quaternion.Euler(player.Pitch*.75f*air,0,0)*root;
         visual.localRotation=root;Vector3 pivot=Vector3.up*Hip;visual.localPosition=pivot-root*pivot;
+
+        bool down=!player.Flying&&state!="fall";float ease=1-Mathf.Exp(-14*dt);
+        standing=Mathf.Lerp(standing,down?1:0,ease);firm=Mathf.Lerp(firm,down&&(state=="idle"||state=="land")?1:0,ease);
+        floor=Physics.Raycast(player.transform.position+Vector3.up*.7f,Vector3.down,out var hit,4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)?hit.point.y:float.NegativeInfinity;
+        if(float.IsNegativeInfinity(floor))return;
+        if(firm>.01f)foreach(var leg in legs)Flatten(leg);
+        float left=Lowest(legs[0]),right=Lowest(legs[1]),low=Mathf.Min(left,right),shift=floor-low;
+        visual.position+=Vector3.up*(shift>0?shift:shift*standing); // never into the ground, and never above it while he stands on it
+        if(firm>.01f){Reach(legs[0],(left-low)*firm);Reach(legs[1],(right-low)*firm);}
     }
-    void UpdateCape(float dt)
+
+    // Where the soles touch the ground, in the space of the ankle and toe joints.
+    void Soles(Vector3[] verts,BoneWeight[] weights,Matrix4x4[] bind)
     {
-        // Same original cape geometry and trailing deformation as the R5/R6 browser, in player-local space.
-        // Bake only the small cape (1,639 vertices); other skinned parts remain GPU-skinned.
-        capeSkin.BakeMesh(capeMesh);capeMesh.GetVertices(capeVertices);
-        if(capeVertices.Count!=capeRest.Length)return;
-        var toPlayer=player.transform.worldToLocalMatrix*capeSkin.transform.localToWorldMatrix;
-        Vector3 anchor=Vector3.zero;int count=0;
-        for(int i=0;i<capeVertices.Count;i++)
+        for(int side=0;side<2;side++)
         {
-            var v=toPlayer.MultiplyPoint3x4(capeVertices[i]);capeVertices[i]=v;
-            if(capeRest[i].y>1.53f){anchor+=v;count++;}
+            int hip=side==0?55:60;var l=legs[side]=new Leg{hip=hip,knee=hip+1,ankle=hip+2,toe=hip+3};
+            Vector3 heel=Vector3.forward*9,tip=Vector3.back*9,ball=Vector3.zero;float near=9,toeZ=bind[l.toe].inverse.m23;
+            for(int i=0;i<verts.Length;i++)
+            {
+                var w=weights[i];int bone=w.boneIndex0;float most=w.weight0;
+                if(w.weight1>most){most=w.weight1;bone=w.boneIndex1;}if(w.weight2>most){most=w.weight2;bone=w.boneIndex2;}if(w.weight3>most)bone=w.boneIndex3;
+                var v=verts[i];if(v.y>.03f||(bone!=l.ankle&&bone!=l.toe))continue;
+                if(v.z<heel.z)heel=v;if(v.z>tip.z&&bone==l.toe)tip=v;if(Mathf.Abs(v.z-toeZ)<near){near=Mathf.Abs(v.z-toeZ);ball=v;}
+            }
+            l.heel=bind[l.ankle].MultiplyPoint3x4(heel);l.ball=bind[l.ankle].MultiplyPoint3x4(ball);l.tip=bind[l.toe].MultiplyPoint3x4(tip);l.toeBall=bind[l.toe].MultiplyPoint3x4(ball);
+            l.ankleRest=Quaternion.Inverse(joints[l.ankle].rotation);l.toeRest=Quaternion.Inverse(joints[l.toe].rotation);
         }
-        if(count==0)return;anchor/=count;
-        capePhase+=dt*(player.Turbo?15:8);
-        float air=Air(displayed[BoneCount]);
-        for(int i=0;i<capeVertices.Count;i++)
-        {
-            var p=capeRest[i];float k=Mathf.Clamp01((1.55f-p.y)/1.05f),u=Mathf.Clamp01((k-.03f)/.2f);
-            u=u*u*(3-2*u)*(.55f+.45f*air);
-            var wave=new Vector3(Mathf.Sin(capePhase+k*7),Mathf.Sin(capePhase+k*8),Mathf.Sin(capePhase+k*6));
-            var target=anchor+new Vector3(p.x*(.93f+.12f*k)+wave.x*.19f*k,-(1-air)*1.13f*k+wave.y*.18f*k,-(.48f+.95f*air)*k+wave.z*.22f*k);
-            capeVertices[i]=Vector3.Lerp(capeVertices[i]+new Vector3(wave.x*.07f,wave.y*.08f,wave.y*.11f)*k,target,u);
-        }
-        capeMesh.SetVertices(capeVertices);capeMesh.RecalculateNormals();capeMesh.RecalculateBounds();
     }
+    float Lowest(Leg l)=>Mathf.Min(Mathf.Min(joints[l.ankle].TransformPoint(l.heel).y,joints[l.ankle].TransformPoint(l.ball).y),Mathf.Min(joints[l.toe].TransformPoint(l.tip).y,joints[l.toe].TransformPoint(l.toeBall).y));
+    void Flatten(Leg l)
+    {
+        // The foot behind him may stand on its toes; the one in front lies flat.
+        float behind=player.transform.InverseTransformPoint(joints[0].position).z-player.transform.InverseTransformPoint(joints[l.ankle].position).z;
+        Level(joints[l.ankle],l.ankleRest,Mathf.Clamp(behind*130,0,50));Level(joints[l.toe],l.toeRest,0);
+    }
+    void Level(Transform joint,Quaternion rest,float allowed)
+    {
+        Vector3 sole=joint.rotation*rest*Vector3.up;float angle=Vector3.Angle(sole,Vector3.up);if(angle<=allowed+.01f)return;
+        joint.rotation=Quaternion.AngleAxis((angle-allowed)*firm,Vector3.Cross(sole,Vector3.up).normalized)*joint.rotation;
+    }
+    // Bends hip and knee so the higher foot comes down to the ground too.
+    void Reach(Leg l,float drop)
+    {
+        if(drop<.005f)return;drop=Mathf.Min(drop,.45f);
+        Transform h=joints[l.hip],k=joints[l.knee],a=joints[l.ankle];Quaternion foot=a.rotation;
+        Vector3 target=a.position+Vector3.down*drop,upper=h.position-k.position,lower=a.position-k.position;float u=upper.magnitude,d=lower.magnitude;
+        float want=Mathf.Min(Vector3.Distance(target,h.position),(u+d)*.995f),bend=Mathf.Acos(Mathf.Clamp((u*u+d*d-want*want)/(2*u*d),-1,1))*Mathf.Rad2Deg;
+        Vector3 axis=Vector3.Cross(upper,lower);if(axis.sqrMagnitude<1e-8f)return;
+        k.rotation=Quaternion.AngleAxis(bend-Vector3.Angle(upper,lower),axis.normalized)*k.rotation;
+        h.rotation=Quaternion.FromToRotation(a.position-h.position,target-h.position)*h.rotation;a.rotation=foot;
+    }
+
+    void CapeBones()
+    {
+        var origin=player.transform.position;
+        for(int i=0;i<BoneCount;i++){var m=joints[i].localToWorldMatrix;m.m03-=origin.x;m.m13-=origin.y;m.m23-=origin.z;capeBones[i]=m;}
+        lastPlace=origin;capeOutput.position=origin;
+    }
+    void MoveCape(float dt)
+    {
+        Vector3 moved=player.transform.position-lastPlace;CapeBones();
+        if(moved.sqrMagnitude>15*15)cape.Reset(capeBones);else cape.Step(dt,capeBones,moved,player.Velocity,floor-player.transform.position.y);
+        ShowCape();
+    }
+    void ShowCape(){capeMesh.SetVertices(cape.Positions);capeMesh.SetNormals(cape.Normals);}
     void OnDestroy()
     {
         if(visual)Destroy(visual.gameObject);if(capeOutput)Destroy(capeOutput.gameObject);
-        foreach(var m in ownedMeshes)Destroy(m);foreach(var m in ownedMaterials)Destroy(m);
+        HeroLook.Release();foreach(var m in ownedMeshes)Destroy(m);foreach(var m in ownedMaterials)Destroy(m);
     }
 }

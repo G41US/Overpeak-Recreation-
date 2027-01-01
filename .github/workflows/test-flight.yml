@@ -2,7 +2,7 @@ name: Test flight
 on:
   workflow_dispatch:
   push:
-    branches: [development/new-york, dot/new-york-recovered-hero]
+    branches: [development/new-york, dot/new-york-recovered-hero, development/hero-polish]
     paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','.github/workflows/test-flight.yml']
 concurrency:
   group: test-flight-${{ github.ref }}

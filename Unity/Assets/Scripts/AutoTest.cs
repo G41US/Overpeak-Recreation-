@@ -55,7 +55,28 @@ public sealed class AutoTest : MonoBehaviour
             if(recovered.CurrentState!=expected){Log("FAILED expected "+expected);yield return Shot(name+"_failed");Application.Quit(1);yield break;}
             yield return Shot(name);Show(ui,false);hero.TestSide=true;yield return null;yield return Shot(name+"_side");hero.TestSide=false;Show(ui,true);
         }
-        game.Travel(new Vector3(0,1,0));hero.TestPose(25,4,false,Vector2.up,false);for(int i=0;i<18;i++)yield return null;hero.TestSide=true;yield return null;yield return Shot("19_run");hero.TestSide=false;hero.TestPose(25,4,true,Vector2.zero,false);
+        // On the ground, in a sunny street: standing from all sides, close up, walking, running, a hard landing and a camera turn.
+        Show(ui,false);Vector3 road=hero.transform.position;{float best=1e9f;foreach(var l in game.Life.lanes){var m=(l.a+l.b)*.5f;if(m.sqrMagnitude<best&&m.y<.5f&&!Physics.CheckSphere(m+Vector3.up*1.5f,.6f)&&!Physics.Raycast(m+Vector3.up*2,-RenderSettings.sun.transform.forward,400)){best=m.sqrMagnitude;road=m;}}}
+        IEnumerator Look(string name,float angle,float range,float aim){hero.TestSide=true;hero.TestAngle=angle;hero.TestRange=range;hero.TestAim=aim;yield return Shot(name);}
+        game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,Vector2.zero,false);for(int i=0;i<60;i++)yield return null;
+        Log("standing state="+recovered.CurrentState+" gap="+recovered.SoleGap);
+        foreach(float angle in new[]{0f,60f,120f,180f,240f,300f})yield return Look("21_stand_"+angle,angle,3.4f,1);
+        yield return Look("22_face",20,1.1f,1.68f);yield return Look("22_face_side",80,1.1f,1.68f);yield return Look("22_back_of_head",165,1.3f,1.7f);yield return Look("22_chest",-25,1.7f,1.35f);
+        foreach(var (name,stick) in new[]{("23_walk",new Vector2(0,.45f)),("24_run",Vector2.up)})
+        {
+            game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,stick,false);for(int i=0;i<35;i++)yield return null;
+            for(int i=0;i<4;i++){yield return Look(name+"_"+i,i<3?100:160,3.6f,1);Log(name+" state="+recovered.CurrentState+" speed="+hero.Speed+" gap="+recovered.SoleGap);yield return null;yield return null;}
+        }
+        game.Travel(road+Vector3.up*45);hero.TestPose(25,4,false,Vector2.zero,false);int wait=0;while(recovered.CurrentState!="land"&&wait++<200){if(wait==40)yield return Look("25_fall",100,3.8f,1);yield return null;}
+        for(int i=0;i<9;i++){yield return Look("25_land_"+i,i%3==0?100:i%3==1?25:170,3.6f,.8f);Log("land "+i+" state="+recovered.CurrentState+" gap="+recovered.SoleGap);yield return null;yield return null;yield return null;}
+        if(wait>=200){Log("FAILED no landing");Application.Quit(1);yield break;}
+        hero.TestSide=false;game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,Vector2.zero,false);for(int i=0;i<40;i++)yield return null;
+        foreach(float turn in new[]{25f,115f,205f,295f}){hero.TestOrbit(turn,8);for(int i=0;i<12;i++)yield return null;yield return Shot("26_orbit_"+turn);}
+        Log("orbit hero="+hero.Yaw+" camera="+hero.LookYaw);if(Mathf.Abs(Mathf.DeltaAngle(hero.Yaw,25))>1){Log("FAILED the hero turned with the camera");Application.Quit(1);yield break;}
+        game.Travel(new Vector3(-1900,150,-5200));hero.TestPose(28,4,true,Vector2.zero,false);for(int i=0;i<40;i++)yield return null;hero.TestOrbit(190,2);for(int i=0;i<12;i++)yield return null;yield return Shot("27_hover_orbit");
+        foreach(var (name,stick,turbo) in new[]{("28_cruise",Vector2.up,false),("28_turbo",Vector2.up,true)}){game.Travel(new Vector3(-1900,190,-5200));hero.TestPose(28,0,true,stick,turbo);for(int i=0;i<40;i++)yield return null;yield return Look(name+"_back",150,3.6f,1);yield return Look(name+"_top",200,3.6f,1.9f);yield return Look(name+"_front",40,3.6f,1);hero.TestSide=false;}
+        hero.TestAngle=115;game.SetNight(true);game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,Vector2.zero,false);for(int i=0;i<50;i++)yield return null;yield return Look("29_night_front",25,3.2f,1);yield return Look("29_night_back",200,3.2f,1);hero.TestSide=false;game.SetNight(false);
+        Show(ui,true);hero.TestPose(25,4,true,Vector2.zero,false);
         ui.OpenPause();yield return Shot("30_pause");ui.OpenSettings();yield return Shot("31_settings");game.Waypoint=new Vector3(-4700,0,-7700);ui.OpenMap();yield return Shot("32_map");ui.Close();game.Waypoint=null;
         // Full speed down Manhattan, then a sudden turn back.
         game.Travel(new Vector3(-2300,170,-7000));int soft=0,shot=0;
