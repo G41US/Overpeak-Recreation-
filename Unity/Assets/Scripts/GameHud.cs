@@ -288,15 +288,15 @@ public sealed class GameHud : MonoBehaviour
         var portrait=skylinePortrait.Capture(game.Player);
         if(portrait)
         {
-            var frame=Fill("Hero portrait frame",page);frame.anchorMin=new Vector2(.55f,.20f);frame.anchorMax=new Vector2(.99f,.98f);frame.offsetMin=frame.offsetMax=Vector2.zero;
+            var frame=Fill("Hero portrait frame",page);frame.anchorMin=new Vector2(.62f,.19f);frame.anchorMax=new Vector2(1.06f,.97f);frame.offsetMin=frame.offsetMax=Vector2.zero;
             var hero=DrawTexture(Fill("Recovered hero portrait",frame),portrait);
             var fit=hero.gameObject.AddComponent<AspectRatioFitter>();fit.aspectMode=AspectRatioFitter.AspectMode.FitInParent;fit.aspectRatio=portrait.width/(float)portrait.height;
         }
         DrawTexture(Fill("Cinematic navy gradient",page),SkylineShade());
         var menuSafe=skylineSafe=Fill("Skyline safe area",page);
         var rail=skylineRail=Box("Menu navigation rail",menuSafe,new Vector2(0,.5f),new Vector2(0,.5f),Vector2.zero,new Vector2(464,670));LayoutSkyline();
-        var title=Write(Box("PEAK wordmark",rail,new Vector2(0,1),new Vector2(0,1),new Vector2(12,-12),new Vector2(430,128)),"PEAK",116,Color.white,TextAnchor.MiddleLeft,true);
-        title.fontStyle=FontStyle.BoldAndItalic;title.horizontalOverflow=HorizontalWrapMode.Overflow;
+        var title=Write(Box("PEAK wordmark",rail,new Vector2(0,1),new Vector2(0,1),new Vector2(12,-12),new Vector2(440,128)),"PEAK",100,Color.white,TextAnchor.MiddleLeft,true);
+        title.fontStyle=FontStyle.Normal;title.horizontalOverflow=HorizontalWrapMode.Overflow;title.verticalOverflow=VerticalWrapMode.Overflow;
         Paint(Box("Crimson wordmark rule",rail,new Vector2(0,1),new Vector2(0,1),new Vector2(14,-137),new Vector2(224,3)),MenuAccent);
         Write(Box("Paused subtitle",rail,new Vector2(0,1),new Vector2(0,1),new Vector2(14,-149),new Vector2(400,34)),"P A U S E D",23,new Color(.94f,.96f,1),TextAnchor.MiddleLeft,true);
         RectTransform Option(int index,string label,Action action,bool selected=false)

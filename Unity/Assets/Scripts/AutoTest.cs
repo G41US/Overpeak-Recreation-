@@ -178,7 +178,7 @@ public sealed class AutoTest : MonoBehaviour
         int booms=fx.SonicBoomCount;hero.TestPose(20,0,true,Vector2.up,true);
         for(int i=0;i<60&&fx.SonicBoomCount==booms;i++)yield return null;
         yield return new WaitForEndOfFrame();
-        if(fx.SonicBoomCount!=booms+1||!fx.SonicRingActive||fx.SonicCloudParticles<=0||fx.SonicCloudParticles>SonicBoom.CloudCap){Log("FAILED turbo sonic crossing speed="+hero.Speed+" booms="+fx.SonicBoomCount+" particles="+fx.SonicCloudParticles);Application.Quit(1);yield break;}
+        if(fx.SonicBoomCount!=booms+1||!fx.SonicRingActive||fx.SonicCloudParticles<=0||fx.TestSonicCloudNearHero()<=0||fx.SonicCloudParticles>SonicBoom.CloudCap){Log("FAILED turbo sonic crossing speed="+hero.Speed+" booms="+fx.SonicBoomCount+" particles="+fx.SonicCloudParticles);Application.Quit(1);yield break;}
         yield return Shot("69_sonic_boom");for(int i=0;i<35;i++)yield return null;
         if(fx.SonicBoomCount!=booms+1||fx.SonicCloudParticles>SonicBoom.CloudCap){Log("FAILED sonic repeated while turbo held");Application.Quit(1);yield break;}
         hero.TestPose(20,0,true,Vector2.zero,false);for(int i=0;i<75;i++)yield return null;
@@ -193,6 +193,8 @@ public sealed class AutoTest : MonoBehaviour
         Button MenuButton(string label){foreach(var b in ui.GetComponentsInChildren<Button>())if(b.name.StartsWith(label,System.StringComparison.Ordinal))return b;return null;}
         if(!ui.SkylinePauseVisible||Time.timeScale!=0||!ui.SkylinePortraitAvailable||!ui.TestSkylinePortraitPixels()||!Resources.Load<Texture2D>("UI/SkylineBackdrop")||Vector3.Distance(at,hero.transform.position)>.01f||Quaternion.Angle(rotation,hero.transform.rotation)>.01f||Vector3.Distance(cameraAt,hero.View.transform.position)>.01f){Log("FAILED Skyline art/portrait or pause mutated player/camera");Application.Quit(1);yield break;}
         foreach(string label in new[]{"RESUME GAME","WORLD MAP","HERO & SKILLS","BOSS CHALLENGE","SETTINGS","CHECK FOR UPDATES","Back to Times Square"})if(!MenuButton(label)){Log("FAILED Skyline menu option "+label);Application.Quit(1);yield break;}
+        bool wordmark=false;foreach(var t in ui.GetComponentsInChildren<Text>())if(t.text=="PEAK"&&t.cachedTextGenerator.vertexCount>=16)wordmark=true;
+        if(!wordmark){Log("FAILED visible PEAK wordmark");Application.Quit(1);yield break;}
         yield return Shot("70_skyline_pause");
         MenuButton("WORLD MAP").onClick.Invoke();yield return null;
         if(ui.SkylinePauseVisible||!ui.GetComponentInChildren<PeakMapViewport>()||Time.timeScale!=0){Log("FAILED Skyline world map button");Application.Quit(1);yield break;}

@@ -87,7 +87,7 @@ public sealed class CityLife : MonoBehaviour
             var model=Instantiate(all[i%all.Length],root,false);var renderers=model.GetComponentsInChildren<Renderer>();if(renderers.Length==0){Destroy(root.gameObject);continue;}
             var b=renderers[0].bounds;foreach(var r in renderers)b.Encapsulate(r.bounds);
             float desired=all[i%all.Length].name.StartsWith("Original_")?Mathf.Clamp(b.size.z,4.1f,8.8f):4.5f;float k=Mathf.Min(desired/Mathf.Max(.1f,Mathf.Max(b.size.x,b.size.z)),2.55f/Mathf.Max(.1f,b.size.x));model.transform.localScale*=k;model.transform.localPosition-=new Vector3(b.center.x,b.min.y,b.center.z)*k;
-            foreach(var c in model.GetComponentsInChildren<Collider>(true))c.enabled=false;
+            foreach(var childCollider in model.GetComponentsInChildren<Collider>(true))childCollider.enabled=false;
             var collider=root.gameObject.AddComponent<BoxCollider>();collider.center=new Vector3(0,b.size.y*k*.5f,0);collider.size=new Vector3(Mathf.Max(.7f,b.size.x*k),Mathf.Max(.7f,b.size.y*k),Mathf.Max(1.5f,b.size.z*k))*.94f;
             var actor=CityInteractable.Attach(root.gameObject,CityInteractable.Kind.Vehicle,collider,all[i%all.Length].name);
             var c=new Car{t=root,lane=-1,speed=8+i%5,parked=i>=40,actor=actor,model=all[i%all.Length].name,length=collider.size.z,rear=collider.size.z*.5f};

@@ -129,7 +129,7 @@ public sealed class LivingCityTransport : MonoBehaviour
             if(c.t.gameObject.activeSelf!=on)c.t.gameObject.SetActive(on);if(!on)continue;
             c.t.SetPositionAndRotation(pos,Quaternion.LookRotation(dir.sqrMagnitude>.01f?dir:Vector3.forward));
             if(c.rotor)c.rotor.Rotate(c.kind=="Biplane"?Vector3.forward:Vector3.up,Time.deltaTime*1300,Space.Self);
-            if(c.passenger){bool near=(pos-p).sqrMagnitude<(quality==0?55*55:quality==1?90*90:130*130);if(c.passenger.gameObject.activeSelf!=near)c.passenger.gameObject.SetActive(near);if(near&&c.rider&&c.rider.PassengerPose!=c.passengerPose&&!c.rider.SetPassengerPose(c.passengerPose))c.passenger.gameObject.SetActive(false);}
+            if(c.passenger){bool near=(pos-p).sqrMagnitude<(quality==0?55*55:quality==1?90*90:130*130);if(c.passenger.gameObject.activeSelf!=near)c.passenger.gameObject.SetActive(near);if(near&&c.rider&&(!c.rider.PassengerPose||c.rider.CurrentAction!=c.passengerPose)&&!c.rider.SetPassengerPose(c.passengerPose))c.passenger.gameObject.SetActive(false);}
         }
         if(Time.time<wantedUntil&&Time.time>=nextPolice&&p.y<100&&(quality>0||ActivePolice==0)){nextPolice=Time.time+5;var u=units.Find(x=>x.police&&!x.t.gameObject.activeSelf);if(u!=null)Activate(u,p);}
         if(lastResponse>0&&Time.time-lastResponse<20&&Time.time>=nextEmergency)
