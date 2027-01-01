@@ -3,6 +3,8 @@ using System.Collections;
 using System.Diagnostics;
 using System.IO;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 // Compiled only into the CI test player: visits viewpoints, opens the menus, saves pictures and measures the city loader.
 public sealed class AutoTest : MonoBehaviour
@@ -51,6 +53,64 @@ public sealed class AutoTest : MonoBehaviour
         foreach(bool charged in new[]{false,true}){hero.TestMelee(charged);for(int i=0;i<4;i++){for(int k=0;k<5;k++)yield return null;yield return Look("51_punch_"+(charged?"charged_":"")+i,100,3.6f,1);}for(int i=0;i<30;i++)yield return null;}
         hero.TestSide=false;
     }
+    // Runs separately from city/hero rendering tests; actual in-game camera and peaceful patrol behavior.
+    IEnumerator QualityScenes(GameHud ui)
+    {
+        int prior=hero.CameraDistancePreset;var patrol=game.Patrol;
+        float ground=PeakCameraFraming.Target(false,false,0,1).Distance,hover=PeakCameraFraming.Target(true,false,0,1).Distance;
+        float cruise=PeakCameraFraming.Target(true,false,40,1).Distance,turbo=PeakCameraFraming.Target(true,true,100,1).Distance;
+        if(!(ground<hover&&hover<cruise&&cruise<turbo)){Log("FAILED camera speed profiles");Application.Quit(1);yield break;}
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(0,0,true,Vector2.zero,false);hero.TestSide=false;
+        float last=0;
+        for(int preset=0;preset<3;preset++)
+        {
+            hero.SetCameraDistancePreset(preset);for(int i=0;i<40;i++)yield return null;
+            float actual=hero.CameraActualDistance;
+            var viewport=hero.View.WorldToViewportPoint(hero.transform.position+Vector3.up*1.0f);
+            if(hero.CameraDistancePreset!=preset||PlayerPrefs.GetInt(PeakCameraFraming.PreferenceKey,-1)!=preset||hero.CameraObstructed||Mathf.Abs(actual-hero.CameraDesiredDistance)>.25f||actual<=last+.5f||Mathf.Abs(hero.View.fieldOfView-hero.CameraTargetFov)>1f||viewport.z<=0||viewport.x<.2f||viewport.x>.8f||viewport.y<.1f||viewport.y>.9f){Log("FAILED camera preset "+preset+" actual="+actual+" desired="+hero.CameraDesiredDistance+" viewport="+viewport);Application.Quit(1);yield break;}
+            last=actual;yield return Shot("60_camera_"+hero.CameraDistanceLabel.ToLowerInvariant());
+        }
+        // A real blocking wall exercises the inherited collision resolver.
+        var wall=GameObject.CreatePrimitive(PrimitiveType.Cube);wall.name="Camera test wall";wall.transform.position=hero.transform.position+Vector3.up*1.65f-Vector3.forward*2;wall.transform.localScale=new Vector3(9,8,.5f);Physics.SyncTransforms();
+        for(int i=0;i<5;i++)yield return null;
+        if(!hero.CameraObstructed||hero.CameraActualDistance>3){Log("FAILED camera collision tuck");Application.Quit(1);yield break;}
+        yield return Shot("61_camera_obstruction");Destroy(wall);
+        hero.SetCameraDistancePreset(prior);for(int i=0;i<50;i++)yield return null;
+        if(hero.CameraObstructed||Mathf.Abs(hero.CameraActualDistance-hero.CameraDesiredDistance)>.25f){Log("FAILED camera collision recovery");Application.Quit(1);yield break;}
+        Log("camera framing presets OK");
+        // More than five virtual seconds have already elapsed, including the old Patrol spawn threshold.
+        if(!patrol.FreeRoamQuiet||patrol.HostileShotCount!=0||patrol.Shield!=patrol.MaxShield){Log("FAILED ambient enemy or shot in free roam");Application.Quit(1);yield break;}
+        if(!patrol.StartBossEncounter()){Log("FAILED opt-in boss");Application.Quit(1);yield break;}
+        for(int i=0;i<90&&!patrol.Drone;i++)yield return null;
+        if(!patrol.BossActive||!patrol.Drone||!patrol.Drone.IsBoss){Log("FAILED opt-in boss spawn");Application.Quit(1);yield break;}
+        patrol.CancelBossEncounter();int shots=patrol.HostileShotCount;
+        for(int i=0;i<100;i++)yield return null;
+        if(!patrol.FreeRoamQuiet||patrol.HostileShotCount!=shots||patrol.Shield!=patrol.MaxShield){Log("FAILED enemy returned after challenge cancel");Application.Quit(1);yield break;}
+        Log("peaceful free roam OK");
+        // Exercise actual settings and expanded-map UI click/pan/zoom, not only math helpers.
+        ui.OpenSettings();yield return null;
+        Button distanceButton=null;foreach(var b in ui.GetComponentsInChildren<Button>())if(b.name=="Camera distance")distanceButton=b;
+        int before=hero.CameraDistancePreset;if(!distanceButton){Log("FAILED camera settings control");Application.Quit(1);yield break;}
+        distanceButton.onClick.Invoke();if(hero.CameraDistancePreset!=(before+1)%3){Log("FAILED camera settings button");Application.Quit(1);yield break;}
+        hero.SetCameraDistancePreset(prior);ui.Close();yield return null;
+        game.Travel(new Vector3(0,20,0));hero.TestPose(25,4,true,Vector2.zero,false);for(int i=0;i<12;i++)yield return null;
+        var area=game.MapArea;var uv=PeakMapProjection.ToUV(area,hero.transform.position);var world=PeakMapProjection.ToWorld(area,uv);
+        if(Vector2.Distance(new Vector2(world.x,world.z),new Vector2(hero.transform.position.x,hero.transform.position.z))>.05f||PeakMapProjection.MetresAcross(500,100)<=PeakMapProjection.MetresAcross(1,0)){Log("FAILED map projection/scale");Application.Quit(1);yield break;}
+        game.Waypoint=null;ui.OpenMap();yield return null;Canvas.ForceUpdateCanvases();
+        var input=ui.GetComponentInChildren<PeakMapViewport>();if(!input){Log("FAILED expanded map input");Application.Quit(1);yield break;}
+        var rect=(RectTransform)input.transform;var raw=rect.GetComponent<RawImage>();if(!raw||!raw.texture||raw.uvRect.width<=0){Log("FAILED real expanded map raster");Application.Quit(1);yield break;}
+        Vector2 ScreenAt(Vector2 n)=>RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.xMin+n.x*rect.rect.width,rect.rect.yMin+n.y*rect.rect.height,0)));
+        var pointer=new PointerEventData(EventSystem.current);var chosen=new Vector2(.72f,.36f);pointer.position=ScreenAt(chosen);
+        var expected=PeakMapProjection.ToWorld(area,raw.uvRect.position+chosen*raw.uvRect.width);input.OnPointerClick(pointer);
+        if(!game.Waypoint.HasValue||Vector3.Distance(expected,game.Waypoint.Value)>1){Log("FAILED map tap waypoint");Application.Quit(1);yield break;}
+        var pin=game.Waypoint.Value;var oldView=raw.uvRect;pointer.position=ScreenAt(new Vector2(.5f,.5f));input.OnBeginDrag(pointer);pointer.position=ScreenAt(new Vector2(.64f,.58f));input.OnDrag(pointer);input.OnEndDrag(pointer);input.OnPointerClick(pointer);
+        if(!game.Waypoint.HasValue||Vector3.Distance(pin,game.Waypoint.Value)>.01f||Vector2.Distance(raw.uvRect.position,oldView.position)<.001f){Log("FAILED map drag/waypoint separation");Application.Quit(1);yield break;}
+        float span=raw.uvRect.width;pointer.scrollDelta=new Vector2(0,1);input.OnScroll(pointer);
+        if(raw.uvRect.width>=span||raw.uvRect.xMin<0||raw.uvRect.yMin<0||raw.uvRect.xMax>1.0001f||raw.uvRect.yMax>1.0001f){Log("FAILED map zoom/edge bounds");Application.Quit(1);yield break;}
+        yield return Shot("62_expanded_map");ui.Close();yield return null;
+        if(!game.Waypoint.HasValue||Vector3.Distance(pin,game.Waypoint.Value)>.01f){Log("FAILED minimap waypoint retained");Application.Quit(1);yield break;}
+        yield return Shot("63_minimap_waypoint");game.Waypoint=null;Log("minimap navigation OK");
+    }
     IEnumerator Start()
     {
         dir=System.Environment.GetEnvironmentVariable("PEAK_SHOTS")??"shots";Directory.CreateDirectory(dir);UnityEngine.Debug.developerConsoleVisible=false;
@@ -78,6 +138,7 @@ public sealed class AutoTest : MonoBehaviour
         Log("wardrobe preview and progression OK");
         if(!game.Life.Transport||game.Life.Transport.CarrierCount!=15){Log("FAILED recovered transport models/routes");Application.Quit(1);yield break;}
         Log("recovered transport routes OK: "+game.Life.Transport.CarrierCount+" carriers");
+        if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="quality"){yield return QualityScenes(ui);Log("DONE quality");Application.Quit();yield break;}
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="hero"){yield return HeroScenes(ui,recovered);Log("DONE hero");Application.Quit();yield break;}
         foreach(var v in Views)
         {

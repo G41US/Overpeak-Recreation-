@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// Three drones at a time appear over the streets near the hero; every cleared patrol is followed by a harder one.
+// Peaceful free roam. Sentinel Prime exists only during a player-started challenge; no ambient enemies or hostile shots.
 public sealed class Patrol : MonoBehaviour
 {
     public PeakPlayer player;
@@ -15,18 +15,25 @@ public sealed class Patrol : MonoBehaviour
     public int MaxShield => Mathf.RoundToInt(PeakProgression.MaxShield);
     public int BossPhase => !BossActive?0:!Drone?1:BossHealth>.66f?1:BossHealth>.33f?2:3;
     public string BossName => BossActive?"Sentinel Prime":"";
-    public bool IncomingAttack => Drone&&Time.time>=nextShot-.65f&&Time.time<nextShot;
+    public bool IncomingAttack => BossActive&&Drone&&Time.time>=nextShot-.65f&&Time.time<nextShot;
+    public int HostileShotCount {get;private set;}
+    // A status contract for HUD and deterministic free-roam tests.
+    public bool FreeRoamQuiet => !BossActive&&!Drone&&!IncomingAttack&&(!bolt||!bolt.enabled);
     public int BossVictories {get;private set;}
     public bool StartBossEncounter()
     {
-        if(!player||BossActive||Drone&&Drone.IsHeld)return false;
-        if(Drone){Destroy(Drone.gameObject);Drone=null;}
-        BossActive=true;nextWave=Time.time;Said?.Invoke("Sentinel Prime challenge");return true;
+        if(!player||BossActive)return false;
+        ClearEncounter();Shield=MaxShield;BossActive=true;nextWave=Time.time;Said?.Invoke("Sentinel Prime challenge");return true;
     }
     public void CancelBossEncounter()
     {
         if(!BossActive)return;
-        if(Drone){Destroy(Drone.gameObject);Drone=null;}BossActive=false;nextWave=Time.time+2;
+        ClearEncounter();Shield=MaxShield;Said?.Invoke("Challenge cancelled");
+    }
+    void ClearEncounter()
+    {
+        if(Drone){Drone.gameObject.SetActive(false);Destroy(Drone.gameObject);Drone=null;}
+        BossActive=false;nextWave=nextShot=float.PositiveInfinity;Flash=0;if(bolt)bolt.enabled=false;
     }
     public float Flash { get; private set; }
     public event System.Action<string> Said;
@@ -40,8 +47,8 @@ public sealed class Patrol : MonoBehaviour
         metal=new Material(Shader.Find("Standard")){color=new Color(.13f,.16f,.22f)};metal.SetFloat("_Metallic",.7f);metal.SetFloat("_Glossiness",.6f);
         red=new Material(Shader.Find("Standard")){color=new Color(1,.13f,.04f)};red.EnableKeyword("_EMISSION");red.SetColor("_EmissionColor",new Color(3,.25f,.05f));
         shot=new Material(Shader.Find("Sprites/Default"));
-        bolt=new GameObject("Drone shot").AddComponent<LineRenderer>();bolt.sharedMaterial=shot;bolt.widthMultiplier=.16f;bolt.positionCount=2;bolt.startColor=bolt.endColor=new Color(1,.25f,.1f);bolt.enabled=false;
-        Shield=lastMaxShield=MaxShield;nextWave=Time.time+4;
+        bolt=new GameObject("Optional challenge shot").AddComponent<LineRenderer>();bolt.transform.SetParent(transform,false);bolt.sharedMaterial=shot;bolt.widthMultiplier=.16f;bolt.positionCount=2;bolt.startColor=bolt.endColor=new Color(1,.25f,.1f);bolt.enabled=false;
+        Shield=lastMaxShield=MaxShield;nextWave=BossActive?Time.time:float.PositiveInfinity;nextShot=float.PositiveInfinity;
     }
     public void Reward(int amount){Reputation+=Mathf.Max(0,amount);Save();}
     public void Save(){PlayerPrefs.SetInt("peak.reputation",Reputation);PlayerPrefs.SetInt("peak.patrol",Level);PlayerPrefs.SetInt("peak.boss.wins",BossVictories);}
@@ -60,8 +67,10 @@ public sealed class Patrol : MonoBehaviour
     }
     void Spawn()
     {
+        // Defensive guard: neither startup nor the free-roam update may spawn an enemy.
+        if(!BossActive||Drone)return;
         if(!FindPost(out post)){nextWave=Time.time+1;return;}
-        var go=GameObject.CreatePrimitive(PrimitiveType.Sphere);go.name=BossActive?"Sentinel Prime":"Patrol drone";go.transform.position=post;go.transform.localScale=Vector3.one*(BossActive?7:4);
+        var go=GameObject.CreatePrimitive(PrimitiveType.Sphere);go.name="Sentinel Prime";go.transform.position=post;go.transform.localScale=Vector3.one*7;
         go.GetComponent<Renderer>().sharedMaterial=metal;
         void Part(PrimitiveType shape,Vector3 at,Vector3 size,Material m)
         {
@@ -69,47 +78,52 @@ public sealed class Patrol : MonoBehaviour
         }
         Part(PrimitiveType.Cube,Vector3.zero,new Vector3(2,.12f,.34f),metal);Part(PrimitiveType.Sphere,Vector3.forward*.4f,new Vector3(.4f,.26f,.26f),red);
         for(int i=-1;i<=1;i+=2){Part(PrimitiveType.Cylinder,Vector3.right*i,new Vector3(.62f,.06f,.62f),metal);Part(PrimitiveType.Cylinder,new Vector3(i,-.07f,0),new Vector3(.4f,.03f,.4f),red);}
-        Drone=go.AddComponent<PatrolDrone>();Drone.IsBoss=BossActive;Drone.health=strength=BossActive?600+Mathf.Min(Level,12)*20:70+20*Cleared+15*Level;
-        if(BossActive){Part(PrimitiveType.Cube,new Vector3(0,.18f,-.3f),new Vector3(.75f,.12f,.9f),metal);Part(PrimitiveType.Sphere,new Vector3(0,.25f,.2f),new Vector3(.42f,.16f,.42f),red);}
+        Drone=go.AddComponent<PatrolDrone>();Drone.IsBoss=true;Drone.health=strength=600+Mathf.Min(Level,12)*20;
+        Part(PrimitiveType.Cube,new Vector3(0,.18f,-.3f),new Vector3(.75f,.12f,.9f),metal);Part(PrimitiveType.Sphere,new Vector3(0,.25f,.2f),new Vector3(.42f,.16f,.42f),red);
         nextShot=Time.time+3;
     }
     void Update()
     {
         if(!player||Time.deltaTime<=0)return;
         if(MaxShield>lastMaxShield)Shield+=MaxShield-lastMaxShield;lastMaxShield=MaxShield;Shield=Mathf.Min(Shield,MaxShield);
-        bolt.enabled=Time.time<Flash;
+        // The entire hostile update is unreachable unless the player intentionally started the challenge.
+        if(!BossActive)
+        {
+            if(Drone)ClearEncounter();else if(bolt)bolt.enabled=false;
+            Flash=0;Shield=MaxShield;return;
+        }
+        if(bolt)bolt.enabled=Time.time<Flash;
         if(!Drone){if(Time.time>=nextWave)Spawn();return;}
         if(Drone.health<=0)
         {
-            Burst(Drone.transform.position);Destroy(Drone.gameObject);Drone=null;
-            if(BossActive){BossActive=false;BossVictories++;Reputation+=100;Shield=Mathf.RoundToInt(PeakProgression.MaxShield);nextWave=Time.time+5;Said?.Invoke("Sentinel Prime defeated");Save();return;}
-            Cleared++;Reputation+=10;Shield=Mathf.Min(Mathf.RoundToInt(PeakProgression.MaxShield),Shield+20);nextWave=Time.time+2.5f;
-            if(Cleared==3){Cleared=0;Level++;Reputation+=25;nextWave=Time.time+15;Said?.Invoke("Patrol complete");Save();}
-            return;
+            Burst(Drone.transform.position);ClearEncounter();
+            BossVictories++;Reputation+=100;Shield=MaxShield;Said?.Invoke("Sentinel Prime defeated");Save();return;
         }
         if(Drone.IsHeld){post=Drone.transform.position;return;}
         var t=Drone.transform;
-        // Left behind: a new one comes up near the hero once he slows down.
-        if((t.position-player.transform.position).sqrMagnitude>450*450){if(BossActive){CancelBossEncounter();Said?.Invoke("Challenge abandoned");}else if(player.Speed<50){Destroy(Drone.gameObject);Drone=null;nextWave=Time.time+1;}return;}
+        // Leaving the challenge area is a safe exit, never a new enemy spawn.
+        if((t.position-player.transform.position).sqrMagnitude>450*450){ClearEncounter();Shield=MaxShield;Said?.Invoke("Challenge ended");return;}
         if(Time.time>=Drone.StaggerUntil){
-            Vector3 desired=post+new Vector3(7*Mathf.Sin(Time.time*.6f),2*Mathf.Sin(Time.time),0);
-            if(BossActive){
-                Vector3 away=(t.position-player.transform.position).normalized;
-                desired=player.transform.position+away*(BossPhase==1?65:BossPhase==2?38:16)+Vector3.Cross(Vector3.up,away)*Mathf.Sin(Time.time*.8f)*16;
-            }
-            Vector3 step=Vector3.MoveTowards(t.position,desired,(BossActive?12+BossPhase*5:20)*Time.deltaTime)-t.position;
-            if(step.sqrMagnitude>.0001f&&!Physics.SphereCast(t.position+step.normalized*(BossActive?3.8f:2.2f),.4f,step.normalized,out _,step.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))t.position+=step;
+            Vector3 away=(t.position-player.transform.position).normalized;
+            Vector3 desired=player.transform.position+away*(BossPhase==1?65:BossPhase==2?38:16)+Vector3.Cross(Vector3.up,away)*Mathf.Sin(Time.time*.8f)*16;
+            Vector3 step=Vector3.MoveTowards(t.position,desired,(12+BossPhase*5)*Time.deltaTime)-t.position;
+            if(step.sqrMagnitude>.0001f&&!Physics.SphereCast(t.position+step.normalized*3.8f,.4f,step.normalized,out _,step.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))t.position+=step;
         }
         Vector3 recoil=Drone.ConsumeImpulse(Time.deltaTime);
-        if(recoil.sqrMagnitude>.0001f&&!Physics.SphereCast(t.position+recoil.normalized*(BossActive?3.8f:2.2f),.4f,recoil.normalized,out _,recoil.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))t.position+=recoil;
+        if(recoil.sqrMagnitude>.0001f&&!Physics.SphereCast(t.position+recoil.normalized*3.8f,.4f,recoil.normalized,out _,recoil.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))t.position+=recoil;
         var target=player.transform.position+Vector3.up;var delta=target-t.position;
         if(delta.sqrMagnitude>.01f)t.rotation=Quaternion.Slerp(t.rotation,Quaternion.LookRotation(delta),5*Time.deltaTime);
-        var muzzle=t.position+delta.normalized*(BossActive?4.0f:2.4f);
-        if(Time.time>=nextShot&&Time.time>=Drone.StaggerUntil&&delta.magnitude<110&&!Physics.Linecast(muzzle,target,out _,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+        var muzzle=t.position+delta.normalized*4.0f;
+        if(BossActive&&Time.time>=nextShot&&Time.time>=Drone.StaggerUntil&&delta.magnitude<110&&!Physics.Linecast(muzzle,target,out _,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
         {
-            Shield-=Mathf.Max(1,Mathf.RoundToInt((BossActive?5+BossPhase*4:5+Cleared*2+Mathf.Min(Level,5))*PeakProgression.DamageTakenMultiplier));nextShot=Time.time+(BossActive?3.1f-BossPhase*.5f:2.5f);Flash=Time.time+.2f;bolt.SetPosition(0,muzzle);bolt.SetPosition(1,target);
-            if(Shield<=0){Shield=Mathf.RoundToInt(PeakProgression.MaxShield);BossActive=false;Reputation=Mathf.Max(0,Reputation-15);Said?.Invoke("Shield down. Back to Times Square");Destroy(Drone.gameObject);Drone=null;nextWave=Time.time+5;CityGame.Instance.Travel(player.spawn);}
+            Shield-=Mathf.Max(1,Mathf.RoundToInt((5+BossPhase*4)*PeakProgression.DamageTakenMultiplier));HostileShotCount++;nextShot=Time.time+3.1f-BossPhase*.5f;Flash=Time.time+.2f;bolt.SetPosition(0,muzzle);bolt.SetPosition(1,target);
+            // Optional challenge loss returns to peaceful roaming right here: no forced teleport or reputation penalty.
+            if(Shield<=0){ClearEncounter();Shield=MaxShield;Said?.Invoke("Challenge ended");}
         }
+    }
+    void OnDestroy()
+    {
+        ClearEncounter();if(metal)Destroy(metal);if(red)Destroy(red);if(shot)Destroy(shot);if(puff)Destroy(puff);
     }
     void Burst(Vector3 at)
     {

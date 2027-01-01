@@ -12,10 +12,10 @@ public sealed class GameHud : MonoBehaviour
     static readonly Color Blue=new Color(.04f,.52f,1),Green=new Color(.19f,.82f,.35f),Orange=new Color(1,.62f,.04f),Red=new Color(1,.27f,.23f),Purple=new Color(.75f,.35f,.95f),Gray=new Color(.55f,.55f,.58f);
 
     CityGame game; UpdateCheck updates; Font medium,bold; Sprite round,disc;
-    RectTransform screen,safe,play,page,loading,bar; Text loadingText,status,speed,street,toast,incidentText,combatText,wantedText; Image shield,beamMeter; CanvasGroup controls; RoadMap radar; RectTransform radarRoot,heroArrow,radarDrone,radarPin,radarIncident;
+    RectTransform screen,safe,play,page,loading,bar; Text loadingText,status,speed,street,toast,incidentText,combatText,wantedText; Image shield,beamMeter; CanvasGroup controls; RoadMap radar; RawImage radarLand; Text radarScale; RectTransform radarRoot,heroArrow,radarDrone,radarPin,radarIncident,radarBearing; float radarMetres=380,radarUnits;
     RectTransform droneMark,pinMark,incidentMark; Text droneText,pinText,incidentDistance; Image droneHealth; RectTransform stickBase,stick; Image reticle; Texture2D stickRing;
     readonly Dictionary<Pad,(RectTransform root,Image back,RawImage icon)> pads=new Dictionary<Pad,(RectTransform,Image,RawImage)>();
-    readonly Dictionary<string,Texture2D> icons=new Dictionary<string,Texture2D>(); string current=""; float toastUntil,nextText; float mapZoom=6; Rect safeArea; RectTransform dot;
+    readonly Dictionary<string,Texture2D> icons=new Dictionary<string,Texture2D>(); string current=""; float toastUntil,nextText; float mapZoom=8; Vector2 mapCenter; Rect safeArea; RectTransform dot;
     int suitPreview,skillPage;bool previewCamera;
     Vector3 oldViewPosition;Quaternion oldViewRotation;float oldViewFov;
 
@@ -90,20 +90,25 @@ public sealed class GameHud : MonoBehaviour
     public void Loading(string text,float done){loadingText.text=text;bar.sizeDelta=new Vector2(360*Mathf.Clamp01(done),8);}
     public void Play()
     {
-        Destroy(loading.gameObject);play.gameObject.SetActive(true);controls.alpha=1;radar.game=game;game.Patrol.Said+=Say;if(game.Missions)game.Missions.Said+=Say;StartCoroutine(updates.Check());
+        Destroy(loading.gameObject);play.gameObject.SetActive(true);controls.alpha=1;radar.game=game;radarLand.texture=Resources.Load<Texture2D>("NYC/map");if(radarLand.texture)radarLand.texture.wrapMode=TextureWrapMode.Clamp;game.Patrol.Said+=Say;if(game.Missions)game.Missions.Said+=Say;StartCoroutine(updates.Check());
     }
     public void Say(string text){toast.text=text;toastUntil=Time.unscaledTime+4;}
 
     void BuildStatus()
     {
         // top left: minimap with the street below it
-        radarRoot=Box("Minimap",play,new Vector2(0,1),new Vector2(0,1),new Vector2(20,-18),new Vector2(148,148));Paint(radarRoot,new Color(.10f,.14f,.19f,.92f),disc,true);radarRoot.gameObject.AddComponent<Mask>();Tap(radarRoot,OpenMap);
-        radar=Fill("Roads",radarRoot).gameObject.AddComponent<RoadMap>();radar.color=new Color(.62f,.70f,.78f);radar.raycastTarget=false;
-        radarPin=Box("Waypoint",radarRoot,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*14);Paint(radarPin,Green,disc);
-        radarDrone=Box("Drone",radarRoot,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*12);Paint(radarDrone,Red,disc);
-        radarIncident=Box("Incident",radarRoot,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*13);Paint(radarIncident,Orange,disc);
-        heroArrow=Icon(radarRoot,"arrow",24,Color.white).rectTransform;
-        var sign=Box("Street",play,new Vector2(0,1),new Vector2(0,1),new Vector2(20,-174),new Vector2(190,32));Paint(sign,new Color(.03f,.42f,.24f,.95f),round);street=Write(sign,"",17,Color.white,TextAnchor.MiddleCenter,true);street.resizeTextForBestFit=true;street.resizeTextMinSize=11;street.resizeTextMaxSize=17;
+        var rim=Box("Map frame",play,new Vector2(0,1),new Vector2(0,1),new Vector2(16,-14),new Vector2(180,180));Paint(rim,new Color(.63f,.74f,.86f,.84f),disc);
+        radarRoot=Box("Minimap",rim,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,new Vector2(172,172));Paint(radarRoot,new Color(.038f,.08f,.15f,1),disc,true);radarRoot.gameObject.AddComponent<Mask>();Tap(radarRoot,OpenMap);
+        radarLand=Fill("NYC land, parks and water",radarRoot).gameObject.AddComponent<RawImage>();radarLand.raycastTarget=false;radarLand.color=Color.white;
+        radar=Fill("Live roads",radarRoot).gameObject.AddComponent<RoadMap>();radar.color=new Color(.58f,.68f,.80f);radar.raycastTarget=false;
+        radarBearing=Box("Waypoint direction (straight line)",radarRoot,Vector2.one*.5f,new Vector2(.5f,0),Vector2.zero,new Vector2(2,10));Paint(radarBearing,new Color(.35f,1,.60f,.70f),round);
+        radarPin=Box("Waypoint",radarRoot,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*16);Paint(radarPin,Green,disc);Icon(radarPin,"pin",12,Color.white);
+        radarDrone=Box("Active challenge",radarRoot,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*12);Paint(radarDrone,Red,disc);
+        radarIncident=Box("Incident",radarRoot,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*14);Paint(radarIncident,Orange,disc);
+        heroArrow=Box("Hero heading",radarRoot,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*26);var arrow=heroArrow.gameObject.AddComponent<PeakMapArrow>();arrow.color=Color.white;arrow.raycastTarget=false;
+        var north=Write(Box("North",radarRoot,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-3),new Vector2(28,20)),"N",16,Color.white,TextAnchor.MiddleCenter,true);Shade(north);
+        radarScale=Write(Box("Map scale",radarRoot,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,4),new Vector2(88,18)),"",12,Color.white,TextAnchor.MiddleCenter,true);Shade(radarScale);
+        var sign=Box("Street",play,new Vector2(0,1),new Vector2(0,1),new Vector2(16,-200),new Vector2(180,30));Paint(sign,new Color(.03f,.42f,.24f,.95f),round);street=Write(sign,"",17,Color.white,TextAnchor.MiddleCenter,true);street.resizeTextForBestFit=true;street.resizeTextMinSize=11;street.resizeTextMaxSize=17;
         // top middle: patrol and shield
         var pill=Box("Patrol",play,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-18),new Vector2(430,58));Paint(pill,Glass,round);
         status=Write(pill,"",19,Color.white,TextAnchor.UpperCenter,true);status.rectTransform.offsetMax=new Vector2(0,-9);
@@ -137,24 +142,33 @@ public sealed class GameHud : MonoBehaviour
         bool playing=!page;if(reticle.gameObject.activeSelf!=playing){reticle.gameObject.SetActive(playing);controls.alpha=playing?1:0;play.gameObject.SetActive(playing);}
         if(!playing){droneMark.gameObject.SetActive(false);pinMark.gameObject.SetActive(false);incidentMark.gameObject.SetActive(false);return;}
         var p=game.Player;reticle.color=Time.time<p.HitFlash?Orange:new Color(1,1,1,.8f);DrawControls(p);
-        var drone=game.Patrol.Drone;Mark(droneMark,droneText,drone?drone.transform.position:(Vector3?)null);if(drone)droneHealth.rectTransform.sizeDelta=new Vector2(84*Mathf.Clamp01(game.Patrol.DroneHealth),5);
+        var drone=game.Patrol.BossActive?game.Patrol.Drone:null;Mark(droneMark,droneText,drone?drone.transform.position:(Vector3?)null);if(drone)droneHealth.rectTransform.sizeDelta=new Vector2(84*Mathf.Clamp01(game.Patrol.DroneHealth),5);
         Mark(pinMark,pinText,game.Waypoint.HasValue?game.Waypoint.Value+Vector3.up*12:(Vector3?)null);
-        heroArrow.localRotation=Quaternion.Euler(0,0,45-p.Yaw); // the drawing points to the north-west
+        heroArrow.localRotation=Quaternion.Euler(0,0,-p.Yaw);
+        radarMetres=Mathf.MoveTowards(radarMetres,PeakMapProjection.MetresAcross(p.transform.position.y,p.Speed),Time.unscaledDeltaTime*1000);
+        var viewArea=game.MapArea;var uv=PeakMapProjection.ToUV(viewArea,p.transform.position);
+        var view=PeakMapProjection.View(uv,radarMetres/viewArea.width,false);radarLand.uvRect=view;
+        radarUnits=172/radarMetres;
+        // Keep cached local road mesh geographically aligned between its 5 Hz rebuilds.
+        if(radar.UnitsPerMetre>0){var offset=radar.WorldCentre-p.transform.position;radar.rectTransform.anchoredPosition=new Vector2(offset.x,offset.z)*radarUnits;float ratio=radarUnits/radar.UnitsPerMetre;radar.rectTransform.localScale=new Vector3(ratio,ratio,1);}
+        radarBearing.gameObject.SetActive(game.Waypoint.HasValue);
+        if(game.Waypoint.HasValue){var delta=game.Waypoint.Value-p.transform.position;var bearing=new Vector2(delta.x,delta.z)*radarUnits;radarBearing.localRotation=Quaternion.Euler(0,0,-Mathf.Atan2(bearing.x,bearing.y)*Mathf.Rad2Deg);radarBearing.sizeDelta=new Vector2(2,Mathf.Min(70,bearing.magnitude));}
         Radar(radarDrone,drone?drone.transform.position:(Vector3?)null);Radar(radarPin,game.Waypoint);
         var mission=game.Missions;Mark(incidentMark,incidentDistance,mission?mission.Marker:null);Radar(radarIncident,mission?mission.Marker:null);
         incidentText.text=mission&&mission.Active?mission.Instruction:(p.Holding?"Lift again to release":"");
         toast.color=new Color(1,1,1,Mathf.Clamp01((toastUntil-Time.unscaledTime)*2));
         if(Time.unscaledTime<nextText)return;nextText=Time.unscaledTime+.2f;
         var patrol=game.Patrol;
-        status.text=patrol.BossActive?patrol.BossName+"  •  Phase "+patrol.BossPhase+"   "+Mathf.RoundToInt(patrol.BossHealth*100)+"%":"Patrol "+patrol.Level+"   Drone "+Mathf.Min(3,patrol.Cleared+1)+" of 3   Rep "+patrol.Reputation;
-        combatText.text=patrol.IncomingAttack?"INCOMING ATTACK":p.BeamCooling?"LASER COOLING":p.ChargeProgress>.01f?"CHARGING "+Mathf.RoundToInt(p.ChargeProgress*100)+"%":p.ComboCount>0?"COMBO x"+p.ComboCount:"LASER ENERGY";
+        status.text=patrol.BossActive?patrol.BossName+"  •  Phase "+patrol.BossPhase+"   "+Mathf.RoundToInt(patrol.BossHealth*100)+"%":"Free roam   •   Rep "+patrol.Reputation;
+        combatText.text=patrol.BossActive&&patrol.IncomingAttack?"INCOMING ATTACK":p.BeamCooling?"LASER COOLING":p.ChargeProgress>.01f?"CHARGING "+Mathf.RoundToInt(p.ChargeProgress*100)+"%":p.ComboCount>0?"COMBO x"+p.ComboCount:"LASER ENERGY";
         beamMeter.rectTransform.sizeDelta=new Vector2(166*Mathf.Clamp01(p.BeamEnergy),5);beamMeter.color=p.BeamCooling?Red:Orange;
         PeakProgression.SyncReputation(patrol.Reputation);
         wantedText.text=game.Life.Transport?game.Life.Transport.Status:"";
-        shield.rectTransform.sizeDelta=new Vector2(390*Mathf.Clamp01(patrol.Shield/(float)Mathf.Max(1,patrol.MaxShield)),7);shield.color=Time.time<patrol.Flash+.2f?Red:patrol.Shield>35?Green:Orange;
+        shield.rectTransform.parent.gameObject.SetActive(patrol.BossActive);shield.rectTransform.sizeDelta=new Vector2(390*Mathf.Clamp01(patrol.Shield/(float)Mathf.Max(1,patrol.MaxShield)),7);shield.color=Time.time<patrol.Flash+.2f?Red:patrol.Shield>35?Green:Orange;
         speed.text=Mathf.RoundToInt(p.Speed*3.6f)+" km/h    "+Mathf.RoundToInt(p.transform.position.y)+" m";
         string name=p.transform.position.y<160?game.City.StreetName(p.transform.position):"";street.text=name;street.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(name));
-        dot.gameObject.SetActive(updates.Available!=null);radar.SetVerticesDirty();
+        dot.gameObject.SetActive(updates.Available!=null);radarScale.text=Mathf.RoundToInt(radarMetres)+" m";
+        radar.WorldCentre=p.transform.position;radar.UnitsPerMetre=radarUnits;radar.rectTransform.anchoredPosition=Vector2.zero;radar.rectTransform.localScale=Vector3.one;radar.SetVerticesDirty();
     }
     void DrawControls(PeakPlayer p)
     {
@@ -195,7 +209,7 @@ public sealed class GameHud : MonoBehaviour
     void Radar(RectTransform mark,Vector3? target)
     {
         if(mark.gameObject.activeSelf!=target.HasValue)mark.gameObject.SetActive(target.HasValue);if(!target.HasValue)return;
-        var d=target.Value-game.Player.transform.position;mark.anchoredPosition=Vector2.ClampMagnitude(new Vector2(d.x,d.z)*RoadMap.Scale,64);
+        var d=target.Value-game.Player.transform.position;mark.anchoredPosition=Vector2.ClampMagnitude(new Vector2(d.x,d.z)*radarUnits,72);
     }
 
     // ---- menu pages
@@ -223,13 +237,13 @@ public sealed class GameHud : MonoBehaviour
         var c=Page("pause","Paused",640,550);
         Row(c,0,"play",Green,"Resume",null,Close);Row(c,1,"map",Orange,"Map",null,OpenMap);
         Row(c,2,"hero",Purple,"Hero wardrobe and skills",null,OpenHero);
-        Row(c,3,"boss",Red,"Boss challenge",game.Patrol.BossActive?"Cancel":"Start",()=>{Close();if(game.Patrol.BossActive)game.Patrol.CancelBossEncounter();else if(!game.Patrol.StartBossEncounter())Say("Let go of the drone first");});
+        Row(c,3,"boss",Red,"Boss challenge",game.Patrol.BossActive?"Cancel":"Start",()=>{Close();if(game.Patrol.BossActive)game.Patrol.CancelBossEncounter();else if(!game.Patrol.StartBossEncounter())Say("Challenge unavailable");});
         Row(c,4,"settings",Gray,"Settings",updates.Available!=null?"Update ready":null,OpenSettings);Row(c,5,"home",Blue,"Back to Times Square",null,()=>{Close();game.Travel(game.Player.spawn);});
         Write(Box("Version",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,10),new Vector2(400,24)),"Peak "+Application.version+"",15,new Color(1,1,1,.4f),TextAnchor.MiddleCenter);
     }
     public void OpenSettings()
     {
-        var c=Page("settings","Settings",700,635);
+        var c=Page("settings","Settings",700,690);
         string[] qualityNames={"Low","Medium","High"};
         Row(c,0,"quality",Blue,"Graphics ceiling",qualityNames[game.Quality],()=>{game.SetQuality((game.Quality+1)%3);OpenSettings();});
         Row(c,1,"adaptive",Green,"Adaptive performance",game.Performance&&game.Performance.Adaptive?"On":"Off",()=>{if(game.Performance)game.Performance.SetAdaptive(!game.Performance.Adaptive);OpenSettings();});
@@ -237,7 +251,8 @@ public sealed class GameHud : MonoBehaviour
         Row(c,3,"weather",Blue,"Weather",game.Look.WeatherLabel,()=>{game.Look.CycleWeather();OpenSettings();});
         float look=game.Player.lookSpeed;Row(c,4,"look",Green,"Camera speed",look<.9f?"Slow":look>1.1f?"Fast":"Normal",()=>{game.Player.lookSpeed=look<.9f?1:look>1.1f?.65f:1.45f;PlayerPrefs.SetFloat("peak.look",game.Player.lookSpeed);OpenSettings();});
         var fx=game.Player.GetComponent<FlightEffects>();Row(c,5,"shake",Orange,"Camera shake",fx&&fx.MotionEffectsStrength>.01f?"On":"Off",()=>{if(fx){fx.MotionEffectsStrength=fx.MotionEffectsStrength>.01f?0:1;PlayerPrefs.SetFloat("peak.cameraShake",fx.MotionEffectsStrength);}OpenSettings();});
-        Row(c,6,"download",Red,"Check for updates",updates.Available!=null?"New version":Application.version,()=>{OpenUpdates();StartCoroutine(updates.Check());});
+        Row(c,6,"look",Blue,"Camera distance",game.Player.CameraDistanceLabel,()=>{game.Player.SetCameraDistancePreset((game.Player.CameraDistancePreset+1)%3);OpenSettings();});
+        Row(c,7,"download",Red,"Check for updates",updates.Available!=null?"New version":Application.version,()=>{OpenUpdates();StartCoroutine(updates.Check());});
         if(game.Performance)Write(Box("Performance",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,7),new Vector2(660,24)),game.Performance.Status,15,Dim,TextAnchor.MiddleCenter);
     }
     public void OpenHero()
@@ -309,46 +324,88 @@ public sealed class GameHud : MonoBehaviour
     }
     public void OpenMap()
     {
-        var c=Page("map","Tap the map to set a waypoint",1000,690);const float size=560;
-        var r=Box("Map",c,new Vector2(0,0),new Vector2(0,0),new Vector2(30,30),Vector2.one*size);var image=r.gameObject.AddComponent<RawImage>();image.texture=Resources.Load<Texture2D>("NYC/map");
-        var a=game.MapArea;Vector2 UV(Vector3 w)=>new Vector2((w.x-a.xMin)/a.width,(w.z-a.yMin)/a.height);float span=1/mapZoom;var me=UV(game.Player.transform.position);
-        var view=new Rect(Mathf.Clamp(me.x-span/2,0,1-span),Mathf.Clamp(me.y-span/2,0,1-span),span,span);image.uvRect=view;
-        void Dot(Vector3 w,Color color,float s){var uv=(UV(w)-view.position)/span;if(uv.x<0||uv.y<0||uv.x>1||uv.y>1)return;var ring=Box("Mark",r,uv,Vector2.one*.5f,Vector2.zero,Vector2.one*(s+6));Paint(ring,Color.white,disc);Paint(Box("Dot",ring,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*s),color,disc);}
-        if(game.Patrol.Drone)Dot(game.Patrol.Drone.transform.position,Red,12);if(game.Missions&&game.Missions.Marker.HasValue)Dot(game.Missions.Marker.Value,Orange,14);if(game.Waypoint.HasValue)Dot(game.Waypoint.Value,Green,16);Dot(game.Player.transform.position,Blue,16);
-        var click=r.gameObject.AddComponent<EventTrigger>();var entry=new EventTrigger.Entry{eventID=EventTriggerType.PointerClick};
-        entry.callback.AddListener(e=>
+        bool wasMap=current=="map";
+        if(!wasMap)mapCenter=PeakMapProjection.ToUV(game.MapArea,game.Player.transform.position);
+        var c=Page("map","NEW YORK  •  MAP",1000,650);const float size=530;
+        Write(Box("Map instructions",c,new Vector2(0,1),new Vector2(0,1),new Vector2(26,-62),new Vector2(size,28)),"Drag to pan  •  Tap to place a waypoint",17,Dim,TextAnchor.MiddleCenter);
+        var r=Box("Map",c,new Vector2(0,0),new Vector2(0,0),new Vector2(26,24),Vector2.one*size);
+        var image=r.gameObject.AddComponent<RawImage>();image.texture=Resources.Load<Texture2D>("NYC/map");image.raycastTarget=true;
+        r.gameObject.AddComponent<RectMask2D>();
+        var roads=Fill("Local roads",r).gameObject.AddComponent<RoadMap>();roads.game=game;roads.color=new Color(.58f,.68f,.80f);roads.raycastTarget=false;
+        Rect view=default;var a=game.MapArea;
+        var markerList=new List<(RectTransform root,Func<Vector3?> world)>();
+        RectTransform Marker(string name,Color color,float radius,Func<Vector3?> position,bool heading=false)
         {
-            var d=(PointerEventData)e;if(!RectTransformUtility.ScreenPointToLocalPointInRectangle(r,d.position,d.pressEventCamera,out var at))return;
-            var uv=view.position+at/size*span;game.Waypoint=new Vector3(a.xMin+uv.x*a.width,0,a.yMin+uv.y*a.height);OpenMap();
-        });click.triggers.Add(entry);
+            var root=Box(name,r,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*radius);
+            if(heading){var arrow=root.gameObject.AddComponent<PeakMapArrow>();arrow.color=color;arrow.raycastTarget=false;root.localRotation=Quaternion.Euler(0,0,-game.Player.Yaw);}
+            else{Paint(root,Color.white,disc);Paint(Box("Marker",root,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*(radius-4)),color,disc);}
+            markerList.Add((root,position));return root;
+        }
+        Marker("Hero heading",Color.white,30,()=>game.Player.transform.position,true);
+        Marker("Waypoint",Green,22,()=>game.Waypoint);
+        Marker("Incident",Orange,18,()=>game.Missions?game.Missions.Marker:null);
+        Marker("Challenge",Red,16,()=>game.Patrol.BossActive&&game.Patrol.Drone?game.Patrol.Drone.transform.position:(Vector3?)null);
+        var scale=Write(Box("Zoom scale",c,new Vector2(1,1),Vector2.one,new Vector2(-26,-72),new Vector2(360,35)),"",20,Color.white,TextAnchor.MiddleCenter,true);
+        var wp=Write(Box("Waypoint distance",c,new Vector2(1,0),new Vector2(1,0),new Vector2(-26,102),new Vector2(360,40)),"",17,Green,TextAnchor.MiddleCenter,true);
         RectTransform Side(int i,string icon,Color tint,string title,Action tap)
         {
-            var b=Box(title,c,Vector2.one,Vector2.one,new Vector2(-30,-90-i*76),new Vector2(350,64));Paint(b,RowTint,round,true);var tile=Box("Icon",b,new Vector2(0,.5f),new Vector2(0,.5f),new Vector2(13,0),new Vector2(38,38));Paint(tile,tint,round).pixelsPerUnitMultiplier=2.2f;Icon(tile,icon,24,Color.white);
-            var t=Write(b,title,20,Color.white,TextAnchor.MiddleLeft);t.rectTransform.offsetMin=new Vector2(66,0);Tap(b,tap);return b;
+            var b=Box(title,c,Vector2.one,Vector2.one,new Vector2(-26,-120-i*62),new Vector2(360,54));Paint(b,RowTint,round,true);var tile=Box("Icon",b,new Vector2(0,.5f),new Vector2(0,.5f),new Vector2(13,0),new Vector2(36,36));Paint(tile,tint,round);Icon(tile,icon,22,Color.white);
+            var t=Write(b,title,18,Color.white,TextAnchor.MiddleLeft);t.rectTransform.offsetMin=new Vector2(60,0);Tap(b,tap);return b;
         }
-        Side(0,"map",Blue,mapZoom>1?"Show the whole city":"Show nearby",()=>{mapZoom=mapZoom>1?1:6;OpenMap();});
-        if(game.Waypoint.HasValue)
+        void Refresh()
         {
-            var w=game.Waypoint.Value-game.Player.transform.position;w.y=0;Side(1,"pin",Green,"Go: "+(w.magnitude/1000).ToString("0.0")+" km away",Close);Side(2,"close",Gray,"Remove waypoint",()=>{game.Waypoint=null;OpenMap();});
+            view=PeakMapProjection.View(mapCenter,1/mapZoom,true);mapCenter=view.center;image.uvRect=view;
+            float metres=a.width*view.width;scale.text=metres>=1000?(metres/1000).ToString("0.0")+" km across":Mathf.RoundToInt(metres)+" m across";
+            roads.WorldCentre=PeakMapProjection.ToWorld(a,mapCenter);roads.UnitsPerMetre=size/metres;roads.gameObject.SetActive(mapZoom>=8);
+            if(mapZoom>=8)roads.SetVerticesDirty();
+            foreach(var m in markerList)
+            {
+                var w=m.world();
+                if(!w.HasValue){m.root.gameObject.SetActive(false);continue;}
+                var u=PeakMapProjection.InView(PeakMapProjection.ToUV(a,w.Value),view);
+                m.root.gameObject.SetActive(u.x>=0&&u.x<=1&&u.y>=0&&u.y<=1);m.root.anchorMin=m.root.anchorMax=u;
+            }
+            if(game.Waypoint.HasValue){var d=game.Waypoint.Value-game.Player.transform.position;d.y=0;wp.text=(d.magnitude>=1000?(d.magnitude/1000).ToString("0.0")+" km":Mathf.RoundToInt(d.magnitude)+" m")+" to waypoint";}
+            else wp.text="No waypoint set";
         }
+        void Zoom(float direction){mapZoom=Mathf.Clamp(mapZoom*(direction>0?2:.5f),1,64);Refresh();}
+        Side(0,"next",Blue,"Zoom in  +",()=>Zoom(1));
+        Side(1,"previous",Blue,"Zoom out  −",()=>Zoom(-1));
+        Side(2,"target",Blue,"Centre on hero",()=>{mapCenter=PeakMapProjection.ToUV(a,game.Player.transform.position);Refresh();});
+        Side(3,"map",Blue,"Show all New York",()=>{mapZoom=1;mapCenter=Vector2.one*.5f;Refresh();});
+        Side(4,"close",Gray,"Clear waypoint",()=>{game.Waypoint=null;Refresh();});
+        Side(5,"play",Green,"Return to game",Close);
+        Write(Box("Map legend",c,new Vector2(1,0),new Vector2(1,0),new Vector2(-26,24),new Vector2(360,67)),"▲ White: hero     ● Green: waypoint\n● Amber: incident    ● Red: active challenge\nNorth ↑   •   Water blue   •   Parks green",14,Dim,TextAnchor.MiddleCenter);
+        var input=r.gameObject.AddComponent<PeakMapViewport>();
+        input.Panned+=d=>{mapCenter-=d*view.width;Refresh();};
+        input.Selected+=u=>{game.Waypoint=PeakMapProjection.ToWorld(a,view.position+u*view.width);Refresh();};
+        input.Zoomed+=Zoom;
+        Refresh();
     }
 }
 
-// The streets around the hero, north up, drawn from the same lanes the traffic uses.
+// Local road geometry north-up, projected into either the running minimap or expanded map.
+// Rendered in two passes to make street junctions legible while keeping the mesh bounded.
 public sealed class RoadMap : MaskableGraphic
 {
-    public const float Scale=.22f; // interface units per metre
     public CityGame game;
+    public Vector3 WorldCentre;
+    public float UnitsPerMetre=.45f;
     protected override void OnPopulateMesh(VertexHelper h)
     {
-        h.Clear();if(!game||!game.Player)return;
-        var p=game.Player.transform.position;const float reach=84;
+        h.Clear();if(!game||!game.Life||UnitsPerMetre<=0)return;
+        var rect=rectTransform.rect;float reach=rect.width*.5f+8;
+        for(int pass=0;pass<2;pass++)
         foreach(var l in game.Life.lanes)
         {
-            var a=new Vector2(l.a.x-p.x,l.a.z-p.z)*Scale;var b=new Vector2(l.b.x-p.x,l.b.z-p.z)*Scale;
+            var a=new Vector2(l.a.x-WorldCentre.x,l.a.z-WorldCentre.z)*UnitsPerMetre;var b=new Vector2(l.b.x-WorldCentre.x,l.b.z-WorldCentre.z)*UnitsPerMetre;
             if(Mathf.Min(a.x,b.x)>reach||Mathf.Max(a.x,b.x)<-reach||Mathf.Min(a.y,b.y)>reach||Mathf.Max(a.y,b.y)<-reach)continue;
-            var d=(b-a).normalized;var n=new Vector2(-d.y,d.x)*Mathf.Max(1.2f,l.width*Scale*.5f);int i=h.currentVertCount;if(i>60000)break;
-            h.AddVert(a-n,color,Vector2.zero);h.AddVert(a+n,color,Vector2.zero);h.AddVert(b+n,color,Vector2.zero);h.AddVert(b-n,color,Vector2.zero);h.AddTriangle(i,i+1,i+2);h.AddTriangle(i,i+2,i+3);
+            if((b-a).sqrMagnitude<.01f)continue;
+            var d=(b-a).normalized;float width=Mathf.Max(.65f,l.width*UnitsPerMetre*.39f);
+            var n=new Vector2(-d.y,d.x)*(width+(pass==0?.9f:0));int i=h.currentVertCount;
+            if(i>60000)return;
+            var col=pass==0?new Color(.07f,.12f,.20f,1):l.width>=16?new Color(.86f,.74f,.51f,1):color;
+            h.AddVert(a-n,col,Vector2.zero);h.AddVert(a+n,col,Vector2.zero);h.AddVert(b+n,col,Vector2.zero);h.AddVert(b-n,col,Vector2.zero);h.AddTriangle(i,i+1,i+2);h.AddTriangle(i,i+2,i+3);
         }
     }
 }

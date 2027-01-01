@@ -27,7 +27,25 @@ public sealed class PeakPlayer : MonoBehaviour
     float yaw, pitch, heading, flightPitch, turnSide; Vector2 glide; // yaw and pitch are the camera's, heading is the hero's
     float tuck, slideTuck, slipTuck;
     float vertical, nextHit, nextPunch, nextPulse, unit;
-    float chaseDistance=5.4f;
+    float chaseDistance=4.25f, cameraHeight=.65f, cameraShoulder=.2f, cameraFocusHeight=1.23f;
+    public int CameraDistancePreset {get;private set;}=PeakCameraFraming.DefaultPreset;
+    public string CameraDistanceLabel=>PeakCameraFraming.Label(CameraDistancePreset);
+    public float CameraDesiredDistance {get;private set;}
+    public float CameraActualDistance {get;private set;}
+    public float CameraTargetFov {get;private set;}
+    public bool CameraObstructed {get;private set;}
+    public void SetCameraDistancePreset(int preset)
+    {
+        CameraDistancePreset=PeakCameraFraming.NormalizePreset(preset);
+        PlayerPrefs.SetInt(PeakCameraFraming.PreferenceKey,CameraDistancePreset);
+    }
+    void ResetCameraFraming()
+    {
+        var frame=PeakCameraFraming.Target(Flying, false,0,CameraDistancePreset);
+        chaseDistance=frame.Distance;cameraHeight=frame.Height;cameraShoulder=frame.Shoulder;cameraFocusHeight=frame.FocusHeight;
+        tuck=slideTuck=slipTuck=0;CameraDesiredDistance=frame.Distance;CameraActualDistance=0;CameraTargetFov=frame.Fov;
+        CameraObstructed=false;if(View)View.fieldOfView=frame.Fov;
+    }
     public Vector3 Velocity => velocity;
     public float Yaw => heading;          // where his body faces
     public float Pitch => flightPitch;    // how steeply he really flies, positive down, 0 in a hover
@@ -91,6 +109,7 @@ public sealed class PeakPlayer : MonoBehaviour
             View.tag = "MainCamera";
             if (!FindAnyObjectByType<AudioListener>()) View.gameObject.AddComponent<AudioListener>();
         }
+        CameraDistancePreset=PeakCameraFraming.NormalizePreset(PlayerPrefs.GetInt(PeakCameraFraming.PreferenceKey,PeakCameraFraming.DefaultPreset));
         View.nearClipPlane = .1f;
         View.farClipPlane = 8000;
         Shader shader = Shader.Find("Sprites/Default");
@@ -143,6 +162,7 @@ public sealed class PeakPlayer : MonoBehaviour
         velocity = Vector3.zero;
         Speed = vertical = yaw = heading = flightPitch = tuck = slideTuck = slipTuck = AttackTime = nextPunch = nextPulse = nextHit = 0;
         pitch = 11;
+        ResetCameraFraming();
         if (ring) ring.enabled = false;
         if (ray) ray.enabled = false;if(rayRight)rayRight.enabled=false;
         ReleaseInput(); heldDrone=null;PowerPose="";wasBeam=false;
@@ -329,22 +349,32 @@ public sealed class PeakPlayer : MonoBehaviour
         if (!View || Time.deltaTime<=0) return;
         Quaternion aim=Quaternion.Euler(pitch,yaw,0);
         Vector3 focus=transform.position+Vector3.up*(Flying?1.4f:1.6f);
-        float fast=Flying?Mathf.Clamp01((Speed-2)/23):0;float want=4.6f+2.4f*fast+(Flying&&Turbo?1.8f:0);
-        chaseDistance=Mathf.Lerp(chaseDistance,want,1-Mathf.Exp(-3.8f*Time.deltaTime));
-        Vector3 offset=aim*new Vector3(.3f,.9f+1.5f*fast,-chaseDistance);
+        var framing=PeakCameraFraming.Target(Flying,Turbo,Speed,CameraDistancePreset);
+        float dt=Time.deltaTime;
+        chaseDistance=PeakCameraFraming.Smooth(chaseDistance,framing.Distance,dt);
+        cameraHeight=PeakCameraFraming.Smooth(cameraHeight,framing.Height,dt);
+        cameraShoulder=PeakCameraFraming.Smooth(cameraShoulder,framing.Shoulder,dt);
+        cameraFocusHeight=PeakCameraFraming.Smooth(cameraFocusHeight,framing.FocusHeight,dt);
+        // Keep the powers' existing focus unchanged; camera framing has its own pivot.
+        Vector3 cameraFocus=transform.position+Vector3.up*cameraFocusHeight;
+        Vector3 offset=aim*new Vector3(cameraShoulder,cameraHeight,-chaseDistance);
+        CameraDesiredDistance=framing.Distance;
         // In at once when something is in the way, back out gently. The second move keeps him from filling the view when
         // the ground stops the camera under him, the third looks past his shoulder when a wall leaves no room at all.
-        Vector3 at=Reach(focus,offset,.22f,ref tuck),flat=new Vector3(offset.x,0,offset.z);
-        float back=Mathf.Min(flat.magnitude,1.8f)-new Vector2(at.x-focus.x,at.z-focus.z).magnitude;
+        Vector3 at=Reach(cameraFocus,offset,.22f,ref tuck),flat=new Vector3(offset.x,0,offset.z);
+        float back=Mathf.Min(flat.magnitude,1.8f)-new Vector2(at.x-cameraFocus.x,at.z-cameraFocus.z).magnitude;
         at=Reach(at,flat.normalized*Mathf.Max(0,back),.2f,ref slideTuck);
-        float close=1-Mathf.Clamp01((at-focus).magnitude/1.8f);
+        float close=1-Mathf.Clamp01((at-cameraFocus).magnitude/1.8f);
         at=Reach(at,aim*new Vector3(.55f,.3f,0)*close,.18f,ref slipTuck);
+        CameraActualDistance=(at-cameraFocus).magnitude;
+        CameraObstructed=tuck>.03f||slideTuck>.03f||slipTuck>.03f;
+        CameraTargetFov=CameraObstructed?PeakCameraFraming.TuckedFov(framing.Fov,CameraActualDistance/Mathf.Max(.01f,offset.magnitude)):framing.Fov;
         View.transform.SetPositionAndRotation(at,aim);
-        View.nearClipPlane=Mathf.Clamp((at-focus).magnitude*.1f,.08f,.6f); // a far plane of 8 km needs the near plane as deep as possible
+        View.nearClipPlane=Mathf.Clamp(CameraActualDistance*.1f,.08f,.6f); // a far plane of 8 km needs the near plane as deep as possible
 #if PEAK_AUTOTEST
         if(TestSide){var middle=transform.position+Vector3.up*TestAim;View.transform.position=middle+Quaternion.Euler(0,heading+TestAngle,0)*Vector3.forward*TestRange+Vector3.up*TestRange*.17f;View.transform.LookAt(middle);View.fieldOfView=50;return;}
 #endif
-        View.fieldOfView=Mathf.Lerp(View.fieldOfView,(Flying?78:65)+fast*8+(Flying&&Turbo?9:0),1-Mathf.Exp(-6*Time.deltaTime));
+        View.fieldOfView=PeakCameraFraming.Smooth(View.fieldOfView,CameraTargetFov,dt,CameraObstructed?12:6);
         if(beam&&!wasBeam)PosePower("laserstart",2f);else if(!beam&&wasBeam&&PowerPose=="laserstart")PowerPose=Holding?"carlift":"";wasBeam=beam;
         if (ray) ray.enabled=beam;if(rayRight)rayRight.enabled=beam;if(beamGlow)beamGlow.enabled=beam;if(beamGlowRight)beamGlowRight.enabled=beam;
         if (beam) {
