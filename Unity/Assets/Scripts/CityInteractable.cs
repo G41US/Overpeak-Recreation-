@@ -1,4 +1,5 @@
 using UnityEngine;
+using OverPeak.World;
 
 // Nearby traffic, people and props use pooled kinematic bodies until physically affected.
 // A detached body is never teleported by the road follower and can be carried or thrown.
@@ -11,17 +12,19 @@ public sealed class CityInteractable : MonoBehaviour
     public bool Detached { get; private set; }
     public bool Reserved { get; set; }
     public bool IsDamaged => health <= 0;
+    public bool VisualDestroyed {get; private set;}
     public float Speed => body && !body.isKinematic ? body.linearVelocity.magnitude : 0;
     public float FearUntil { get; private set; }
     public string DisplayName { get; private set; }
     public bool CanRecycle => Detached && !IsHeld && !Reserved && Time.time >= recycleAt;
     Rigidbody body; Collider shape; Animator animator; RecoveredPedestrian recovered;
     float health, maximum, recycleAt, lastImpact;
-    Vector3 originalScale;
+    Vector3 originalScale;Renderer[] originalRenderers;bool[] originalVisibility;
     public static CityInteractable Attach(GameObject go,Kind kind,Collider collider,string title,Animator anim=null)
     {
         var it=go.AddComponent<CityInteractable>();it.Type=kind;it.DisplayName=title;it.shape=collider;it.animator=anim;it.recovered=go.GetComponentInChildren<RecoveredPedestrian>();it.originalScale=go.transform.localScale;
         it.maximum=kind==Kind.Vehicle?160:kind==Kind.Prop?40:100;
+        if(kind!=Kind.Person){it.originalRenderers=go.GetComponentsInChildren<Renderer>(true);it.originalVisibility=new bool[it.originalRenderers.Length];for(int i=0;i<it.originalRenderers.Length;i++)it.originalVisibility[i]=it.originalRenderers[i].enabled;}
         it.body=go.AddComponent<Rigidbody>();
         it.body.mass=kind==Kind.Vehicle?1200:kind==Kind.Person?75:18;
         it.body.interpolation=RigidbodyInterpolation.Interpolate;
@@ -34,11 +37,11 @@ public sealed class CityInteractable : MonoBehaviour
         if(!body.isKinematic){body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
         body.collisionDetectionMode=CollisionDetectionMode.Discrete;
         body.isKinematic=true;body.useGravity=false;IsHeld=false;Detached=false;Reserved=false;health=maximum;FearUntil=0;recycleAt=0;lastImpact=0;
-        transform.localScale=originalScale;if(shape)shape.enabled=true;if(animator)animator.enabled=true;if(recovered){recovered.SetSuspended(false);recovered.SetMotion(0);}if(Type==Kind.Prop)foreach(var r in GetComponentsInChildren<Renderer>(true))r.enabled=true;
+        transform.localScale=originalScale;if(shape)shape.enabled=true;if(animator)animator.enabled=true;if(recovered){recovered.SetSuspended(false);recovered.SetMotion(0);}VisualDestroyed=false;if(originalRenderers!=null)for(int i=0;i<originalRenderers.Length;i++)if(originalRenderers[i])originalRenderers[i].enabled=originalVisibility[i];
     }
     public bool TryHold()
     {
-        if(!isActiveAndEnabled||!body||IsHeld||(Type==Kind.Prop&&IsDamaged))return false;
+        if(!isActiveAndEnabled||!body||IsHeld||(Type!=Kind.Person&&IsDamaged))return false;
         if(!body.isKinematic){body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
         body.collisionDetectionMode=CollisionDetectionMode.Discrete;
         body.isKinematic=true;body.useGravity=false;
@@ -79,7 +82,7 @@ public sealed class CityInteractable : MonoBehaviour
     public void Hit(float damage)=>Impact(damage,Vector3.up+transform.forward);
     public void Impact(float damage,Vector3 direction)
     {
-        if(damage<=0||!isActiveAndEnabled||IsHeld||(Type==Kind.Prop&&IsDamaged)||Time.time<lastImpact+.09f)return;
+        if(damage<=0||!isActiveAndEnabled||IsHeld||(Type!=Kind.Person&&IsDamaged)||Time.time<lastImpact+.09f)return;
         lastImpact=Time.time;health=Mathf.Max(0,health-damage);
         if(Type==Kind.Person&&damage<12){Scare(4);return;}
         var dir=direction.sqrMagnitude>.01f?direction.normalized:Vector3.up;
@@ -87,22 +90,38 @@ public sealed class CityInteractable : MonoBehaviour
         var velocity=dir*force+Vector3.up*Mathf.Min(5,force*.22f);
         if(Detached&&!body.isKinematic){body.AddForce(velocity,ForceMode.VelocityChange);recycleAt=Time.time+10;}
         else Detach(velocity,Vector3.Cross(dir,Vector3.up)*1.8f);
+        if(Type==Kind.Vehicle&&IsDamaged){BreakVehicle(transform.position+Vector3.up*.7f,dir);return;}
         if(Type==Kind.Prop&&IsDamaged)
         {
             if(!body.isKinematic){body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
             body.collisionDetectionMode=CollisionDetectionMode.Discrete;body.isKinematic=true;body.useGravity=false;shape.enabled=false;recycleAt=Time.time+8;
-            foreach(var r in GetComponentsInChildren<Renderer>(true))r.enabled=false;
+            VisualDestroyed=true;if(originalRenderers!=null)foreach(var r in originalRenderers)if(r)r.enabled=false;
             CityGame.Instance?.IncidentFx?.Shatter(transform.position+Vector3.up*.35f);return;
         }
-        if(Type==Kind.Vehicle&&IsDamaged)CityGame.Instance?.IncidentFx?.Burst(transform.position+Vector3.up*.7f,true);
-        else CityGame.Instance?.IncidentFx?.Burst(transform.position+Vector3.up*.4f,false);
+        CityGame.Instance?.IncidentFx?.Burst(transform.position+Vector3.up*.4f,false);
+    }
+    void BreakVehicle(Vector3 point,Vector3 direction)
+    {
+        if(VisualDestroyed)return;
+        VisualDestroyed=true;Detached=true;IsHeld=false;health=0;recycleAt=Time.time+8;
+        if(!body.isKinematic){body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
+        body.collisionDetectionMode=CollisionDetectionMode.Discrete;body.isKinematic=true;body.useGravity=false;if(shape)shape.enabled=false;
+        if(originalRenderers!=null)foreach(var r in originalRenderers)if(r)r.enabled=false;
+        CityGame.Instance?.IncidentFx?.ShatterVehicle(point,direction);
     }
     void OnCollisionEnter(Collision collision)
     {
-        if(!Detached||IsHeld||collision.contactCount==0||collision.relativeVelocity.sqrMagnitude<25||Time.time<lastImpact+.16f)return;
+        if(!Detached||IsHeld||VisualDestroyed||collision.contactCount==0||collision.relativeVelocity.sqrMagnitude<25||Time.time<lastImpact+.16f)return;
         lastImpact=Time.time;
         CityGame.Instance?.IncidentFx?.Burst(collision.GetContact(0).point,false);
         var other=collision.collider.GetComponentInParent<CityInteractable>();
         if(other&&other!=this&&!other.Detached)other.Impact(Mathf.Min(80,collision.relativeVelocity.magnitude*5),body.linearVelocity);
+        var section=collision.collider.GetComponentInParent<CityBreakableSection>();
+        if(section)section.Impact(Mathf.Min(160,collision.relativeVelocity.magnitude*3.5f),collision.GetContact(0).point,body.linearVelocity);
+        if(Type==Kind.Vehicle&&collision.relativeVelocity.sqrMagnitude>225)
+        {
+            health=Mathf.Max(0,health-Mathf.Min(160,collision.relativeVelocity.magnitude*3));
+            if(health<=0)BreakVehicle(collision.GetContact(0).point,body.linearVelocity);
+        }
     }
 }

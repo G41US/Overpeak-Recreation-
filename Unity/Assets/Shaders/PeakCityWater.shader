@@ -14,7 +14,7 @@ Shader "Peak/CityWater" {
  CGPROGRAM
  #pragma surface surf StandardSpecular vertex:vert finalcolor:Limit noforwardadd exclude_path:deferred exclude_path:prepass nolightmap nodynlightmap nometa
  #pragma target 3.5
- sampler2D _BumpMap; fixed4 _Deep,_Shallow; half _Wave;
+ sampler2D _BumpMap; fixed4 _Deep,_Shallow; half _Wave; float _CityRain,_CityLookQuality,_CityNight;
  struct Input { float3 worldPos; };
  void vert(inout appdata_full v, out Input o) { UNITY_INITIALIZE_OUTPUT(Input,o); v.tangent=float4(1,0,0,-1); }
  void Limit(Input IN, SurfaceOutputStandardSpecular o, inout fixed4 c) { c.rgb=min(max(c.rgb,0),4); }
@@ -22,10 +22,15 @@ Shader "Peak/CityWater" {
  {
   float2 p=IN.worldPos.xz; float t=_Time.y; float3 eye=_WorldSpaceCameraPos-IN.worldPos; float d=length(eye);
   float2 a=UnpackNormal(tex2D(_BumpMap,p/17+t*float2(.021,.013))).xy,b=UnpackNormal(tex2D(_BumpMap,p.yx/43+t*float2(-.009,.012))).yx;
-  float2 n=(a+b)*_Wave*lerp(1,.35,saturate(d/900));
+  float rain=saturate(_CityRain);
+  float2 n=(a+b)*_Wave*lerp(1,.28,saturate(d/900))*(1+rain*.65);
+  if(_CityLookQuality>.5 && d<380) n+=UnpackNormal(tex2D(_BumpMap,p/3.8+t*float2(.06,-.035))).xy*(.08+.14*rain)*(1-saturate(d/380));
   o.Normal=normalize(float3(n,1));
   float down=saturate(eye.y/max(d,.01)); o.Albedo=lerp(_Deep.rgb,_Shallow.rgb,down*down);
-  o.Specular=.022; o.Smoothness=lerp(.93,.80,saturate(d/1500)); o.Occlusion=1; o.Alpha=1;
+  // Small wave crest foam: sparse at calm, thicker in storm; not fake shoreline depth.
+  float crest=smoothstep(.56,.9,length(a+b))*(.035+rain*.14)*(1-saturate(d/700));
+  o.Albedo=lerp(o.Albedo*lerp(1,.74,rain),float3(.46,.57,.57),crest);
+  o.Specular=.022; o.Smoothness=lerp(lerp(.95,.81,rain),.80,saturate(d/1500)); o.Occlusion=1; o.Alpha=1;
  }
  ENDCG
  }

@@ -11,6 +11,7 @@ public sealed class CityLife : MonoBehaviour
     sealed class Walker { public Transform t; public Animator animator; public int lane; public float along,speed,sign,side; public CityInteractable actor; public RecoveredPedestrian recovered; }
 
     public PeakPlayer player;
+    public LivingCityTransport Transport {get; private set;}
     public readonly List<Lane> lanes=new List<Lane>();
     readonly Dictionary<Vector2Int,CityRoad[]> roads=new Dictionary<Vector2Int,CityRoad[]>();
     readonly Dictionary<Vector2Int,List<int>> starts=new Dictionary<Vector2Int,List<int>>(); // lanes by the 4 m cell they start in
@@ -60,7 +61,7 @@ public sealed class CityLife : MonoBehaviour
     {
         city.RoadsLoaded+=(id,r)=>{roads[id]=r;changed=true;};city.RoadsUnloaded+=id=>{roads.Remove(id);changed=true;};
     }
-    public void SetQuality(int q){quality=q;}
+    public void SetQuality(int q){quality=q;Transport?.SetQuality(q);}
 
     public void Populate()
     {
@@ -90,6 +91,78 @@ public sealed class CityLife : MonoBehaviour
             var actor=CityInteractable.Attach(root.gameObject,CityInteractable.Kind.Person,collider,"Civilian",animator);
             root.gameObject.SetActive(false);walkers.Add(new Walker{t=root,animator=animator,lane=-1,speed=1.15f+i%4*.17f,sign=i%2*2-1,side=i/2%2*2-1,actor=actor,recovered=recovered});
         }
+        Transport=gameObject.AddComponent<LivingCityTransport>();Transport.Begin(this,player);
+    }
+
+    public void ReportCrime(Vector3 at,float severity)=>Transport?.ReportCrime(at,severity);
+    public void ReportEmergency(Vector3 at,bool fire=false)=>Transport?.ReportEmergency(at,fire);
+
+    // Directed road graph routing. Search real loaded street segments; never teleport directly to a target.
+    public bool TryResponderPath(Vector3 target,Vector3? source,out Vector3[] points)
+    {
+        points=System.Array.Empty<Vector3>();if(lanes.Count==0)return false;
+        Vector3 Flat(Vector3 a)=>new Vector3(a.x,0,a.z);
+        float Progress(Lane l,Vector3 p){var d=Flat(l.b-l.a);return Mathf.Clamp01(Vector3.Dot(Flat(p-l.a),d)/Mathf.Max(.01f,d.sqrMagnitude));}
+        Vector3 OnLane(Lane l,float t)
+        {var dir=(l.b-l.a).normalized;return Vector3.Lerp(l.a,l.b,t)+Vector3.Cross(Vector3.up,dir)*l.width*.16f+Vector3.up*.04f;}
+        int goal=-1;float best=120*120;
+        for(int i=0;i<lanes.Count;i++)
+        {
+            var l=lanes[i];if(Mathf.Abs(l.a.y-l.b.y)>15)continue;
+            float d=(Flat(OnLane(l,Progress(l,target))-target)).sqrMagnitude+Mathf.Abs(l.a.y-Mathf.Min(target.y,8))*4;
+            if(d<best){goal=i;best=d;}
+        }
+        if(goal<0)return false;
+        // Multi-source BFS permits responders to pick a nearby connected off-screen entry lane.
+        var previous=new Dictionary<int,int>();var q=new Queue<int>();
+        if(source.HasValue)
+        {
+            // Snap only a few metres to the closest *directed* loaded lane; longer jumps are forbidden.
+            int start=-1;float distance=10*10;
+            for(int i=0;i<lanes.Count;i++){
+                var l=lanes[i];float d=(OnLane(l,Progress(l,source.Value))-source.Value).sqrMagnitude;
+                if(d<distance){distance=d;start=i;}
+            }
+            if(start<0)return false;q.Enqueue(start);previous[start]=-1;
+        }
+        else
+        {
+            var startsNear=new List<(float score,int id)>();
+            for(int i=0;i<lanes.Count;i++)
+            {
+                var l=lanes[i];var v=Flat((l.a+l.b)*.5f-target);float d=v.magnitude;
+                if(d<65||d>145||l.a.y>20||i==goal)continue;
+                float visible=player&&player.View?Mathf.Max(0,Vector3.Dot(v.normalized,Flat(player.View.transform.forward).normalized)):0;
+                startsNear.Add((Mathf.Abs(d-90)+visible*50,i));
+            }
+            foreach(var c in startsNear.OrderBy(x=>x.score).Take(24)){q.Enqueue(c.id);previous[c.id]=-1;}
+        }
+        while(q.Count>0&&previous.Count<2200&&!previous.ContainsKey(goal))
+        {
+            int i=q.Dequeue();var l=lanes[i];var c=Cell(l.b);
+            for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)
+            {
+                if(!starts.TryGetValue(new Vector2Int(c.x+x,c.y+z),out var list))continue;
+                foreach(int k in list)
+                {
+                    if(previous.ContainsKey(k)||(lanes[k].a-l.b).sqrMagnitude>4)continue;
+                    previous[k]=i;q.Enqueue(k);
+                }
+            }
+        }
+        if(!previous.ContainsKey(goal))return false;
+        var path=new List<int>();for(int i=goal;i>=0;i=previous[i])path.Add(i);path.Reverse();
+        var result=new List<Vector3>();if(source.HasValue)result.Add(source.Value);
+        for(int j=0;j<path.Count;j++)
+        {
+            var l=lanes[path[j]];float from=j==0?(source.HasValue?Progress(l,source.Value):.15f):0;
+            float to=j==path.Count-1?Progress(l,target):1;
+            if(to<from)return false;
+            var a=OnLane(l,from);var b=OnLane(l,to);
+            if(result.Count==0||Vector3.Distance(result[result.Count-1],a)>.05f)result.Add(a);
+            if(Vector3.Distance(result[result.Count-1],b)>.05f)result.Add(b);
+        }
+        if(result.Count<2)return false;points=result.ToArray();return true;
     }
 
     static Vector2Int Cell(Vector3 p)=>new Vector2Int(Mathf.RoundToInt(p.x/4),Mathf.RoundToInt(p.z/4));

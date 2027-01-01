@@ -91,12 +91,13 @@ public sealed class RecoveredPedestrian : MonoBehaviour
         if(idle!=null&&walk!=null&&run!=null)Debug.Log("PeakPed: sampled original gait source 1782/1834/1829 "+a.data.name);
         Debug.Log("PeakPed: original skinned model "+a.data.name+" bones=25 lods="+rigs.Length);
     }
-    public void SetSuspended(bool value){suspended=value;}
+    float pendingPoseTime;bool forcePose=true,wasVisible;
+    public void SetSuspended(bool value){suspended=value;pendingPoseTime=0;if(!value)forcePose=true;}
     public void SetMotion(float metresPerSecond,bool frightened=false){speed=Mathf.Max(0,metresPerSecond);fright=frightened?1:0;}
     public void SetLOD(float distance)
     {
         if(suspended||rigs==null||rigs.Length<2)return;int next=distance>32?1:distance<27?0:visible;
-        if(next==visible)return;rigs[visible].skin.gameObject.SetActive(false);visible=next;rigs[visible].skin.gameObject.SetActive(true);
+        if(next==visible)return;rigs[visible].skin.gameObject.SetActive(false);visible=next;rigs[visible].skin.gameObject.SetActive(true);forcePose=true;
     }
     void Bend(Rig r,string name,Vector3 axis,float angle)
     {
@@ -108,21 +109,36 @@ public sealed class RecoveredPedestrian : MonoBehaviour
         int a=(i*25+bone)*4,b=(j*25+bone)*4;var q=m.rotations;
         return Quaternion.Slerp(new Quaternion(q[a],q[a+1],q[a+2],q[a+3]).normalized,new Quaternion(q[b],q[b+1],q[b+2],q[b+3]).normalized,f-i);
     }
-    bool OriginalPose(Rig r)
+    bool OriginalPose(Rig r,float dt)
     {
         if(idle==null||walk==null||run==null)return false;
         float moving=Mathf.Clamp01(speed/.85f),running=Mathf.InverseLerp(2f,4f,speed);
-        motionWeight=Mathf.MoveTowards(motionWeight,moving,Time.deltaTime*5);
+        motionWeight=Mathf.MoveTowards(motionWeight,moving,dt*5);
         float period=Mathf.Lerp(idle.duration,Mathf.Lerp(walk.duration,run.duration,running),motionWeight);
-        motionPhase=Mathf.Repeat(motionPhase+Time.deltaTime/Mathf.Max(.1f,period)*Mathf.Lerp(1,Mathf.Clamp(speed/1.4f,.65f,1.4f),motionWeight),1);
-        for(int i=0;i<r.joints.Length;i++)r.joints[i].localRotation=Quaternion.Slerp(Sample(idle,i,motionPhase),Quaternion.Slerp(Sample(walk,i,motionPhase),Sample(run,i,motionPhase),running),motionWeight);
+        motionPhase=Mathf.Repeat(motionPhase+dt/Mathf.Max(.1f,period)*Mathf.Lerp(1,Mathf.Clamp(speed/1.4f,.65f,1.4f),motionWeight),1);
+        // Avoid sampling clips whose blend weight is effectively zero.
+        for(int i=0;i<r.joints.Length;i++)
+        {
+            if(motionWeight<=.001f){r.joints[i].localRotation=Sample(idle,i,motionPhase);continue;}
+            var gait=running<=.001f?Sample(walk,i,motionPhase):running>=.999f?Sample(run,i,motionPhase):
+                Quaternion.Slerp(Sample(walk,i,motionPhase),Sample(run,i,motionPhase),running);
+            r.joints[i].localRotation=motionWeight>=.999f?gait:Quaternion.Slerp(Sample(idle,i,motionPhase),gait,motionWeight);
+        }
         return true;
     }
     void LateUpdate()
     {
-        if(!Ready||suspended)return;var r=rigs[visible];if(OriginalPose(r))return;for(int i=0;i<r.joints.Length;i++)r.joints[i].localRotation=r.rest[i];
+        if(!Ready||suspended||Time.deltaTime<=0)return;
+        var r=rigs[visible];bool seen=r.skin.isVisible;
+        // Full-rate near-camera skinning. Distant silhouettes 15 Hz, offscreen poses 8 Hz.
+        // Accumulated scaled time preserves gait phase; newly visible/LOD-swapped rig poses immediately.
+        pendingPoseTime+=Time.deltaTime;
+        float interval=!seen?.125f:visible>0?1f/15f:0;
+        if(!forcePose&&!(seen&&!wasVisible)&&pendingPoseTime<interval){wasVisible=seen;return;}
+        float dt=Mathf.Min(pendingPoseTime,.25f);pendingPoseTime=0;forcePose=false;wasVisible=seen;
+        if(OriginalPose(r,dt))return;for(int i=0;i<r.joints.Length;i++)r.joints[i].localRotation=r.rest[i];
         float amount=Mathf.Clamp01(speed/.9f),run=Mathf.InverseLerp(2,5,speed);
-        phase+=Time.deltaTime*Mathf.Lerp(7,12,run)*amount;float swing=Mathf.Sin(phase),stride=Mathf.Lerp(25,50,run)*amount;
+        phase+=dt*Mathf.Lerp(7,12,run)*amount;float swing=Mathf.Sin(phase),stride=Mathf.Lerp(25,50,run)*amount;
         Bend(r,"LeftArm",Vector3.forward,70);Bend(r,"RightArm",Vector3.forward,-70);
         Bend(r,"LeftArm",Vector3.right,-swing*stride*.7f);Bend(r,"RightArm",Vector3.right,swing*stride*.7f);
         Bend(r,"LeftForeArm",Vector3.right,-Mathf.Lerp(8,60,run)*amount);Bend(r,"RightForeArm",Vector3.right,-Mathf.Lerp(8,60,run)*amount);

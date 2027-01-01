@@ -242,7 +242,7 @@ public sealed class RecoveredFlightHero : MonoBehaviour
             if(laser&&elapsed>=clips[action].duration){elapsed=Mathf.Repeat(elapsed-clips[action].duration,clips["laserloop"].duration);action="laserloop";}
             else if(!laser)elapsed=Mathf.Clamp01(elapsed/duration)*clips[action].duration;
             Sample(action,elapsed,a);float wAction=Mathf.Clamp01((Time.time-player.PowerPoseStarted)*12);
-            if(!laser&&!player.Holding)wAction*=Mathf.Clamp01((player.PowerPoseStarted+duration-Time.time)*8);
+            if(!laser&&!player.Holding&&action!="chargewindup")wAction*=Mathf.Clamp01((player.PowerPoseStarted+duration-Time.time)*8);
             for(int i=1;i<BoneCount;i++)if(upperBody[i])to[i]=Quaternion.Slerp(to[i],a[i],wAction);
         }
         else if(player.Flying&&player.AttackTime>Time.time)

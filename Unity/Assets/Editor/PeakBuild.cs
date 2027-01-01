@@ -23,7 +23,7 @@ namespace OverPeak.EditorTools
             foreach(string n in new[]{"Suit_Alt","Eye"})if(!Resources.Load<Texture2D>("RecoveredFlight/"+n))throw new Exception("Recovered texture missing: "+n);
             foreach(string n in new[]{"Button_Hover","Button_Attack","Button_Boost","Button_Laser","Button_Force","Tutorial_Button_FlightLock","Knob"})if(!Resources.Load<Texture2D>("RecoveredFlight/Controls/"+n))throw new Exception("Recovered control missing: "+n);
             if(!Resources.Load<TextAsset>("RecoveredPedestrians/index"))throw new Exception("Run python Tools/restore_recovered_pedestrians.py first");
-            Keep();GeneratedHumanoidSetup.Prepare();Vehicles();RecoveredTrafficAssets.Prepare();CitySetup.Prepare();
+            Keep();CityGraphicsAssets.Prepare();GeneratedHumanoidSetup.Prepare();Vehicles();RecoveredTrafficAssets.Prepare();RecoveredTransportAssets.Prepare();CitySetup.Prepare();
             if(Resources.Load<GameObject>("RealWorld/Hero0")||Resources.Load<GameObject>("RealWorld/LicensedHero"))throw new Exception("Previous player hero prefab present. Clean generated hero assets before building.");
             Directory.CreateDirectory("Assets/Scenes");
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
@@ -40,6 +40,7 @@ namespace OverPeak.EditorTools
         {
             const string folder="Assets/Resources/Kept";Directory.CreateDirectory(folder);AssetDatabase.Refresh();
             foreach(var n in new[]{"Standard","Sprites/Default","Skybox/Procedural","Peak/RecoveredCape"})Save(new Material(Shader.Find(n)),folder+"/"+n.Replace("/","")+".mat");
+            var palette=Shader.Find("Peak/SuitPalette");if(palette)Save(new Material(palette),folder+"/SuitPalette.mat");
             var particles=Shader.Find("Particles/Standard Unlit");if(particles)Save(new Material(particles),folder+"/FlightParticles.mat");
             var glow=new Material(Shader.Find("Standard"));glow.EnableKeyword("_EMISSION");glow.SetColor("_EmissionColor",Color.white);Save(glow,folder+"/Glow.mat");
             const string post="Assets/Resources/PeakPostProcessResources.asset";
@@ -92,7 +93,7 @@ namespace OverPeak.EditorTools
         {
             Prepare();
             PlayerSettings.productName="Peak";PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,"com.g41us.peaksandbox");
-            PlayerSettings.bundleVersion="1.0.2";PlayerSettings.Android.bundleVersionCode=18;
+            PlayerSettings.bundleVersion="1.0.3";PlayerSettings.Android.bundleVersionCode=19;
             PlayerSettings.defaultInterfaceOrientation=UIOrientation.AutoRotation;PlayerSettings.allowedAutorotateToLandscapeLeft=PlayerSettings.allowedAutorotateToLandscapeRight=true;PlayerSettings.allowedAutorotateToPortrait=PlayerSettings.allowedAutorotateToPortraitUpsideDown=false;
             PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;PlayerSettings.Android.targetSdkVersion=AndroidSdkVersions.AndroidApiLevelAuto;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
@@ -104,7 +105,7 @@ namespace OverPeak.EditorTools
         public static void TestPlayer()
         {
             Prepare();
-            PlayerSettings.productName="Peak";PlayerSettings.bundleVersion="1.0.2";PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone,ScriptingImplementation.Mono2x);PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64,false);PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64,new[]{GraphicsDeviceType.OpenGLCore});
+            PlayerSettings.productName="Peak";PlayerSettings.bundleVersion="1.0.3";PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone,ScriptingImplementation.Mono2x);PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64,false);PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64,new[]{GraphicsDeviceType.OpenGLCore});
             PlayerSettings.fullScreenMode=FullScreenMode.Windowed;PlayerSettings.runInBackground=true;
             Build(new BuildPlayerOptions{locationPathName="Build/Test/PeakTest",target=BuildTarget.StandaloneLinux64,options=BuildOptions.Development,extraScriptingDefines=new[]{"PEAK_AUTOTEST"}});
         }

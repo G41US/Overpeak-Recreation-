@@ -2,7 +2,7 @@ name: Test flight
 on:
   workflow_dispatch:
   push:
-    branches: [development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2]
+    branches: [development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2, dot/overpeak-gameplay-1.0.3]
     paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','Tools/restore_recovered_pedestrians.py','AssetPacks/Pedestrians/**','AssetPacks/PedestrianMotions/**','AssetPacks/RecoveredTraffic.json.gz','.github/workflows/test-flight.yml']
 concurrency:
   group: test-flight-${{ github.ref }}
@@ -84,7 +84,7 @@ jobs:
           path: shots
       - name: The flight must finish
         run: |
-          grep -q "PeakHero: RECOVERED READY bones=65 tracks=48" shots/player.log
+          grep -q "PeakHero: RECOVERED READY bones=65 tracks=53" shots/player.log
           grep -q "PeakTest: recovered touch controls OK" shots/player.log
           grep -q "PeakTest: recovered 15_hover state=hover clip=1907" shots/player.log
           grep -q "PeakTest: recovered 16_cruise state=flight clip=1891" shots/player.log
@@ -92,4 +92,11 @@ jobs:
           grep -q "PeakTest: recovered actors OK" shots/player.log
           grep -q "PeakTest: directional flight and effects OK" shots/player.log
           grep -q "PeakTest: interactive lift, prop break and rescue/pursuit/debris mission tests OK" shots/player.log
+          grep -q "PeakTest: mobile quality policy OK" shots/player.log
+          grep -q "PeakTest: wardrobe preview and progression OK" shots/player.log
+          grep -q "PeakTest: recovered transport routes OK" shots/player.log
+          grep -q "PeakTest: facade bridge vehicle and bounded recovered debris OK" shots/player.log
+          grep -q "PeakTest: police and emergency responder routing OK" shots/player.log
+          grep -q "PeakTest: combo charge laser and three-phase boss OK" shots/player.log
+          grep -q "PeakTest: weather and bounded rain effects OK" shots/player.log
           grep -q "PeakTest. DONE" shots/player.log

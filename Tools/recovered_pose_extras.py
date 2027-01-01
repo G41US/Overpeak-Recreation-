@@ -71,7 +71,7 @@ def add_extra_tracks(z,model,tracks):
         "hoverlean_center":1898,"hoverlean_left":1899,"hoverlean_right":1900,
         "hoverlean_down":1901,"hoverlean_up":1902,
         "glide":1873,"hardland":1726,"backbrake":1868,
-        "airpunch":1717,"chargepunch":1725,"carlift":1753,"carthrow":1756,"laserloop":1882,"laserstart":1883,"wallhit":1914}
+        "airpunch":1717,"airpunch2":1718,"airpunch3":1720,"groundpunch2":1919,"groundpunch3":1920,"chargewindup":1869,"chargepunch":1725,"carlift":1753,"carthrow":1756,"laserloop":1882,"laserstart":1883,"wallhit":1914}
     for name,id in additional.items():
         d=data(id);frames=d["frames"];rate=d["rate"];n=frames if frames<=8 else max(2,round(frames/rate*12))
         samples=[]
