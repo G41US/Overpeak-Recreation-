@@ -10,7 +10,7 @@ VERSION = "0.9.0"
 def models():
     # Clothed fictional adult presets; no external portraits or proprietary game art.
     for role, preset, age in [
-        ("Hero0","The Soldier",30), ("Civilian0","The Adventurer",26), ("Civilian1","The Adventurer",43), ("Civilian2","The Soldier",31)
+        ("Civilian0","The Adventurer",26), ("Civilian1","The Adventurer",43), ("Civilian2","The Soldier",31)
     ]:
         out=ROOT/"Generated"/role
         out.mkdir(parents=True,exist_ok=True)
@@ -35,7 +35,6 @@ def models():
                 "facialHair":"none","outfit":"none","top":"none","bottom":"none","shoes":"combat_boots",
                 "accessories":[],"carry":"none","garmentStyles":{}})
         if role=="Civilian2":
-            # the soldier's body in plain street clothes
             custom.update({"top":"fatigue_shirt","bottom":"fatigue_pants","shoes":"combat_boots","garmentStyles":{"fatigue_shirt":{"pattern":"solid","color":"#70808c"},"fatigue_pants":{"pattern":"solid","color":"#2b3038"}}})
         if role.startswith("Civilian"):
             custom.update({"gender":0 if role=="Civilian1" else 1,"muscle":.3 if role=="Civilian1" else .48,"weight":.42 if role=="Civilian0" else .6,"accessories":[],"carry":"none"})

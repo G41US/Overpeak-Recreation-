@@ -1,12 +1,10 @@
-# Peak
+# New York + recovered OverPeak hero
+This branch combines Claude’s streamed NYC world with the recovered hero, original motion samples, and the same touch controls as the R6 browser. See [RECOVERED_HERO_NYC.md](RECOVERED_HERO_NYC.md).
 
-A flying superhero over the whole of New York, for Android. Unity 6000.3.20f1, built-in render pipeline.
+1. From the repo root run `python Tools/restore_recovered_hero.py`. This verifies the existing asset checkpoint and restores only the recovered hero and controls into Unity.
+2. Open the `Unity` project in Unity 6000.3.20f1, prepare city assets and select OverPeak → Prepare New York scene. The included CI workflows prepare NPC/vehicle assets and build/test the native project. Use OverPeak → Build Android APK for a local build after the NPC/vehicle preparation.
+3. `python hydrate.py` restores the hero and rebuilds the *unchanged R6 district browser preview* in `Browser/dist` (serve it with `python -m http.server 4173 --directory Browser/dist`).
+4. `python hydrate.py --r5` restores the exact R5 checkpoint in a separate folder.
+5. See [NEW_YORK.md](NEW_YORK.md) for the city data format and streaming notes. See [the recovered hero guide](RECOVERED_HERO_NYC.md) for the animation source IDs and test limitations.
 
-- `Unity/` the game. Open it in Unity and choose **OverPeak > 1 Prepare New York scene**, or let GitHub build it.
-- `.github/workflows/android.yml` builds the signed APK from `main` and publishes it for the in-app update. Raise `bundleVersion` in `Unity/Assets/Editor/PeakBuild.cs` for every release.
-- `.github/workflows/test-flight.yml` flies through the city in a real player and keeps the pictures as the `shots` artifact.
-- `NEW_YORK.md` describes the city file and how it is streamed; `Tools/nyc/` rebuilds it from open data.
-
-## Recovered OverPeak 0.72 reference
-
-`AssetPacks/`, `Browser/` and `hydrate.py` hold the earlier reconstruction and are not part of the game. `python hydrate.py --r5` restores it into a separate `Checkpoint-R5` folder; do not run it without `--r5`, because files it puts into `Unity/Assets/Resources` stop the build on purpose.
+Android installation and physical-device play require verification. No original APK, music, video or game native library is bundled.

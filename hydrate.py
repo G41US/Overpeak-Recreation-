@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Restore the exact R5 asset packs into the R6 source. No network needed."""
 from pathlib import Path
-import hashlib, zipfile, tarfile, tempfile, shutil, re, sys
+import hashlib, zipfile, tarfile, tempfile, shutil, re, sys, subprocess
 ROOT=Path(__file__).resolve().parent
 def assemble(name, temp):
     dst=temp/name
@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as d:
         shutil.copytree(src,target/'Unity');shutil.copytree(site,target/'Browser')
         print('Exact R5 checkpoint restored in Checkpoint-R5.')
     else:
-        copy_missing(src,ROOT/'Unity')
+        subprocess.run([sys.executable,str(ROOT/'Tools/restore_recovered_hero.py')],check=True)
         dist=ROOT/'Browser'/'dist';copy_missing(site,dist)
         lines=[l for l in (site/'index.html').read_text().splitlines(keepends=True) if len(l)>100000]
         template=(ROOT/'Browser'/'index.template.html').read_text()
@@ -45,4 +45,4 @@ with tempfile.TemporaryDirectory() as d:
         result=re.sub(r'/\*__ASSET_LINE_(\d+)__\*/\n',lambda m:lines[int(m.group(1))],template)
         if '__ASSET_LINE_' in result: raise RuntimeError('Failed to resolve all browser data')
         (dist/'index.html').write_text(result)
-        print('Unity R6 ready in Unity; browser R6 ready in Browser/dist. All R5 assets preserved.')
+        print('Recovered hero ready for New York in Unity; original R6 browser preview ready in Browser/dist. R5 checkpoint unchanged.')

@@ -21,12 +21,15 @@ public sealed class PeakPlayer : MonoBehaviour
     readonly HashSet<GameObject> struck = new HashSet<GameObject>();
     CharacterController body;
     Vector3 velocity, mouse;
-    Vector2 movement, drag;
+    Vector2 movement, drag, touchMovement, stickVisual;
+    Pad mousePad; bool mouseDown;
     float yaw, pitch, vertical, nextHit, nextPunch, nextPulse, unit;
     float chaseDistance=5.4f;
     public Vector3 Velocity => velocity;
     public float Yaw => yaw;
+    public float Pitch => pitch;
     public Vector2 Stick => movement;
+    public Vector2 StickVisual => stickVisual;
     public float Unit => unit;
     public bool Locked => locked;
     public bool Holding => heldDrone;
@@ -100,10 +103,11 @@ public sealed class PeakPlayer : MonoBehaviour
         if (ring) ring.enabled = false;
         if (ray) ray.enabled = false;
         ReleaseInput(); heldDrone=null;
+        GetComponent<RecoveredFlightHero>()?.ResetPose();
     }
 
     // Called when a menu opens: fingers that are still down must not keep steering afterwards.
-    public void ReleaseInput() { fingers.Clear(); locked=false; movement=Vector2.zero; beam=false; }
+    public void ReleaseInput() { fingers.Clear(); locked=false; movement=touchMovement=stickVisual=Vector2.zero; mouseDown=false; beam=false; }
 
     void Layout() {
         Rect safe=Screen.safeArea;
@@ -112,7 +116,7 @@ public sealed class PeakPlayer : MonoBehaviour
         float left=safe.xMin,right=safe.xMax,bottom=Screen.height-safe.yMin,middle=(Screen.height-safe.yMax+Screen.height-safe.yMin)*.5f;
         void Place(Pad p,float x,float y,float w,float h) => pads[(int)p]=new Rect(x-w*u/2,y-h*u/2,w*u,h*u);
         Place(Pad.Walk,left+125*u,bottom-121.5f*u,250,243);
-        Place(Pad.Fly,left+48*u,middle-46.92f*u,62,62);
+        Place(Pad.Fly,left+33*u,middle-47*u,62,62);
         Place(Pad.Boost,left+125*u,bottom-271*u,Flying?40:0,Flying?40:0);
         Place(Pad.Punch,right-60*u,bottom-60*u,100,100);
         Place(Pad.Beam,right-37.5f*u,bottom-159.8f*u,55,55);
@@ -120,69 +124,91 @@ public sealed class PeakPlayer : MonoBehaviour
         pads[(int)Pad.Look]=pads[(int)Pad.Lift]=pads[(int)Pad.Drop]=pads[(int)Pad.Reset]=new Rect();
     }
 
+    Pad Pick(Vector2 point)
+    {
+        for(int i=0;i<pads.Length;i++)if(pads[i].width>0&&pads[i].Contains(point))return (Pad)i;
+        return Pad.Look;
+    }
+    void ReadStick(Vector2 point)
+    {
+        float radius=65*(unit/60);
+        var v=(point-pads[(int)Pad.Walk].center)/Mathf.Max(1,radius);v.y=-v.y;
+        stickVisual=Vector2.ClampMagnitude(v,1);
+        float amount=Mathf.Clamp01((v.magnitude-.09f)/.91f);
+        touchMovement=v.normalized*amount;
+        if(locked&&touchMovement.sqrMagnitude>.01f)lockVector=touchMovement;
+    }
+    void Pointer(Pad p,Vector2 point,Vector2 delta,bool begin,ref bool lockToggle)
+    {
+        switch(p)
+        {
+            case Pad.Walk:ReadStick(point);break;
+            case Pad.Look:drag+=delta;break;
+            case Pad.Boost:if(begin)lockToggle=true;break;
+            case Pad.Lift:lift=true;jump|=begin;break;
+            case Pad.Drop:drop=true;break;
+            case Pad.Fly:toggleFlight|=begin;break;
+            case Pad.Beam:beam=true;break;
+            case Pad.Pulse:pulse|=begin;break;
+            case Pad.Punch:if(Flying)turbo=true;else punch|=begin;break;
+            case Pad.Reset:reset|=begin;break;
+        }
+    }
     void ReadInput()
     {
-        Layout();
-        movement = Vector2.zero;
-        drag = Vector2.zero;
-        lift = drop = boost = beam = jump = pulse = toggleFlight = reset = punch = turbo = false;
-        for (int i=0; i<Input.touchCount; i++) {
-            Touch t = Input.GetTouch(i);
-            Vector2 point = new Vector2(t.position.x, Screen.height-t.position.y);
-            bool begin = t.phase == TouchPhase.Began;
-            if (begin) {
-                Pad selected = Pad.Look;
-                for (int j=0; j<pads.Length; j++) {
-                    if (pads[j].Contains(point)) { selected=(Pad)j; break; }
-                }
-                fingers[t.fingerId]=selected;
-            }
-            if (t.phase==TouchPhase.Ended || t.phase==TouchPhase.Canceled) {
-                fingers.Remove(t.fingerId);
-                continue;
-            }
-            if (!fingers.TryGetValue(t.fingerId,out Pad p)) continue;
-            switch(p) {
-                case Pad.Walk:
-                    movement = Vector2.ClampMagnitude((point-pads[0].center)/(1.05f*unit),1);
-                    movement.y = -movement.y;
-                    if (movement.sqrMagnitude < .012f) movement = Vector2.zero;
-                    break;
-                case Pad.Look: drag += t.deltaPosition * (160f/Screen.height); break;
-                case Pad.Boost: if(begin){locked=!locked;if(locked)lockVector=movement.sqrMagnitude>.01f?movement:Vector2.up;}break;
-                case Pad.Lift: lift=true; jump |= begin; break;
-                case Pad.Drop: drop=true; break;
-                case Pad.Fly: toggleFlight |= begin; break;
-                case Pad.Beam: beam=true; break;
-                case Pad.Pulse: pulse |= begin; break;
-                case Pad.Punch: if(Flying)turbo=true;else punch|=begin;break;
-                case Pad.Reset: reset |= begin; break;
-            }
+        Layout();movement=drag=Vector2.zero;
+        lift=drop=boost=beam=jump=pulse=toggleFlight=reset=punch=turbo=false;
+        bool lockToggle=false,usingStick=false;
+        for(int i=0;i<Input.touchCount;i++)
+        {
+            var t=Input.GetTouch(i);var point=new Vector2(t.position.x,Screen.height-t.position.y);
+            bool begin=t.phase==TouchPhase.Began;
+            if(begin)fingers[t.fingerId]=Pick(point);
+            if(t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled){fingers.Remove(t.fingerId);continue;}
+            if(!fingers.TryGetValue(t.fingerId,out Pad p))continue;
+            usingStick|=p==Pad.Walk;
+            Pointer(p,point,t.deltaPosition*(163.3f/Mathf.Max(330,Mathf.Min(Screen.width,Screen.height))),begin,ref lockToggle);
         }
-        if (Input.touchCount==0) {
-            fingers.Clear();
-            Vector3 pos=Input.mousePosition;
-            if (Input.GetMouseButton(1) && !Input.GetMouseButtonDown(1))
-                drag = (Vector2)(pos-mouse)*.22f;
+        if(Input.touchCount==0)
+        {
+            fingers.Clear();Vector3 pos=Input.mousePosition;
+            var point=new Vector2(pos.x,Screen.height-pos.y);
+            bool begin=Input.GetMouseButtonDown(0);
+            if(begin){mouseDown=true;mousePad=Pick(point);}
+            if(!Input.GetMouseButton(0))mouseDown=false;
+            if(mouseDown)
+            {
+                usingStick|=mousePad==Pad.Walk;
+                Pointer(mousePad,point,begin?Vector2.zero:(Vector2)(pos-mouse)*.229f,begin,ref lockToggle);
+            }
+            if(Input.GetMouseButton(1)&&!Input.GetMouseButtonDown(1))drag+=(Vector2)(pos-mouse)*.229f;
             mouse=pos;
-            beam=Input.GetMouseButton(0);
+        }else mouseDown=false;
+        if(!usingStick&&!locked){touchMovement=stickVisual=Vector2.zero;}
+        if(lockToggle&&Flying)
+        {
+            locked=!locked;
+            if(locked)
+            {
+                lockVector=touchMovement.sqrMagnitude>.01f?touchMovement:Vector2.up;
+                if(!usingStick){touchMovement=lockVector;stickVisual=lockVector;}
+            }
+            else if(!usingStick)touchMovement=stickVisual=Vector2.zero;
         }
-        int Held(KeyCode k) => Input.GetKey(k)?1:0;
-        movement += new Vector2(Held(KeyCode.D)+Held(KeyCode.RightArrow)-Held(KeyCode.A)-Held(KeyCode.LeftArrow),Held(KeyCode.W)+Held(KeyCode.UpArrow)-Held(KeyCode.S)-Held(KeyCode.DownArrow));
-        if(locked&&Flying&&movement.sqrMagnitude<.01f)movement=lockVector;
+        movement=locked&&touchMovement.sqrMagnitude<.01f?lockVector:touchMovement;
+        int Held(KeyCode k)=>Input.GetKey(k)?1:0;
+        movement+=new Vector2(Held(KeyCode.D)+Held(KeyCode.RightArrow)-Held(KeyCode.A)-Held(KeyCode.LeftArrow),Held(KeyCode.W)+Held(KeyCode.UpArrow)-Held(KeyCode.S)-Held(KeyCode.DownArrow));
         movement=Vector2.ClampMagnitude(movement,1);
-        boost |= Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
-        turbo |= Flying&&Input.GetKey(KeyCode.Space);
-        toggleFlight |= Input.GetKeyDown(KeyCode.T);
-        beam |= Input.GetKey(KeyCode.E);
-        punch |= Input.GetKeyDown(KeyCode.Q);
-        pulse |= Input.GetKeyDown(KeyCode.R);
-        reset |= Input.GetKeyDown(KeyCode.F9);
+        boost|=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
+        turbo|=Flying&&Input.GetKey(KeyCode.Space);
+        toggleFlight|=Input.GetKeyDown(KeyCode.T);beam|=Input.GetKey(KeyCode.E);punch|=Input.GetKeyDown(KeyCode.Q);pulse|=Input.GetKeyDown(KeyCode.R);reset|=Input.GetKeyDown(KeyCode.F9);
 #if PEAK_AUTOTEST
-        if(testing){movement=testStick;turbo=testTurbo;beam=lift=drop=pulse=punch=reset=toggleFlight=false;}
+        if(testing){movement=testStick;stickVisual=testStick;turbo=testTurbo;beam=lift=drop=pulse=punch=reset=toggleFlight=false;}
 #endif
         Turbo=turbo;Strafe=movement.x;
     }
+
+    void OnApplicationFocus(bool hasFocus){if(!hasFocus)ReleaseInput();}
 
     void Update()
     {
@@ -197,7 +223,7 @@ public sealed class PeakPlayer : MonoBehaviour
         transform.rotation=heading;
         if (toggleFlight) {
             Flying=!Flying;
-            if(!Flying)locked=false;
+            if(!Flying){locked=false;touchMovement=stickVisual=Vector2.zero;}
             vertical=0;
             if (Flying && body.isGrounded) velocity.y=12;
         }
@@ -228,7 +254,7 @@ public sealed class PeakPlayer : MonoBehaviour
         Vector3 focus=transform.position+Vector3.up*(Flying?1.4f:1.6f);
         float fast=Flying?Mathf.Clamp01((Speed-2)/23):0;float want=4.6f+2.4f*fast+(Flying&&Turbo?1.8f:0);
         chaseDistance=Mathf.Lerp(chaseDistance,want,1-Mathf.Exp(-3.8f*Time.deltaTime));
-        Vector3 offset=aim*new Vector3(.3f,.9f+1.5f*fast,-chaseDistance) /* higher at speed: a body lying flat cannot be seen from straight behind */;
+        Vector3 offset=aim*new Vector3(.3f,.9f+1.5f*fast,-chaseDistance);
         if (Physics.SphereCast(focus,.22f,offset.normalized,out RaycastHit wall,offset.magnitude,Mask,QueryTriggerInteraction.Ignore))
             offset=offset.normalized*Mathf.Max(.05f,wall.distance-.06f);
         View.transform.SetPositionAndRotation(focus+offset,aim);
