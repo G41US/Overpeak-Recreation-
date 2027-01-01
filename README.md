@@ -1,14 +1,10 @@
-# OverPeak 0.72 Reconstruction — Dot handoff
-It includes both exact checkpoint packages used for the R5 browser preview and R6 editable source changes. No original APK, native library, audio, or video is bundled.
+# New York + recovered OverPeak hero
+This branch combines Claude’s streamed NYC world with the recovered hero, original motion samples, and the same touch controls as the R6 browser. See [RECOVERED_HERO_NYC.md](RECOVERED_HERO_NYC.md).
 
-## Start here
-1. Clone this repository, then run `python hydrate.py` (or `python3`). This verifies SHA-256 checksums, assembles the complete asset packs, and installs recovered assets, preserving any existing editable Unity source. No additional download is needed.
-2. Browser: run `python -m http.server 4173 --directory Browser/dist`, then open http://localhost:4173. Edit `Browser/index.template.html` and rerun hydrate to build.
-3. Android: open `Unity` in Unity Hub with 6000.3.20f1, then choose OverPeak → 1 Create patrol scene. Test Play Mode before choosing OverPeak → 2 Build Android APK. A Unity build or device test is still required.
-4. The exact R5 baseline is always available with `python hydrate.py --r5`. It restores a separate untouched checkpoint.
+1. From the repo root run `python Tools/restore_recovered_hero.py`. This verifies the existing asset checkpoint and restores only the recovered hero and controls into Unity.
+2. Open the `Unity` project in Unity 6000.3.20f1, prepare city assets and select OverPeak → Prepare New York scene. The included CI workflows prepare NPC/vehicle assets and build/test the native project. Use OverPeak → Build Android APK for a local build after the NPC/vehicle preparation.
+3. `python hydrate.py` restores the hero and rebuilds the *unchanged R6 district browser preview* in `Browser/dist` (serve it with `python -m http.server 4173 --directory Browser/dist`).
+4. `python hydrate.py --r5` restores the exact R5 checkpoint in a separate folder.
+5. See [NEW_YORK.md](NEW_YORK.md) for the city data format and streaming notes. See [the recovered hero guide](RECOVERED_HERO_NYC.md) for the animation source IDs and test limitations.
 
-## R6
-Retains all R5 geometry, textures, controls and animation samples. Adds continuous original yaw blend-tree thresholds (0/.7/1), synced flight phase, hover-speed hysteresis and eased transitions in the web browser; Lite mode also blends its animation frames. Native Unity uses original muscle samples through HumanPoseHandler and corresponding continuous yaw blend. This is a reconstruction, not the original game source or a finished clone.
-
-## Next work
-Compare physical-device gameplay to the original supplied reference: avatar retargeting, directional hover/turbo additive layers, cape simulation, launch/braking/landing transition timing, chase camera, and collision. Improve the city and traffic then verify Android on Galaxy S21. No paid tools or new assets required. The original package was user-supplied, not downloaded by this handoff. Do not add original recordings or music.
+Android installation and physical-device play require verification. No original APK, music, video or game native library is bundled.

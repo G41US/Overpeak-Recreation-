@@ -24,8 +24,17 @@ public sealed class AutoTest : MonoBehaviour
     {
         dir=System.Environment.GetEnvironmentVariable("PEAK_SHOTS")??"shots";Directory.CreateDirectory(dir);UnityEngine.Debug.developerConsoleVisible=false;
         float began=Time.realtimeSinceStartup;while(!(game=CityGame.Instance)||!game.Ready){if(Time.realtimeSinceStartup-began>300){Log("FAILED to start");yield return Shot("00_failed");Application.Quit(1);yield break;}yield return null;}
-        Log("started in "+(Time.realtimeSinceStartup-began)+"s");hero=game.Player;Time.captureDeltaTime=1/30f;game.SetQuality(2);
+        Log("started in "+(Time.realtimeSinceStartup-began)+"s");hero=game.Player;var recovered=hero.GetComponent<RecoveredFlightHero>();if(!recovered||!recovered.Ready||recovered.RigBoneCount!=65){Log("FAILED recovered hero rig");Application.Quit(1);yield break;}Time.captureDeltaTime=1/30f;game.SetQuality(2);
         var ui=game.GetComponentInChildren<GameHud>()??FindAnyObjectByType<GameHud>();
+        yield return null;
+        float u=hero.Unit/60f;
+        if(u<=0||Mathf.Abs(hero.PadRect(PeakPlayer.Pad.Walk).width/u-250)>.01f||
+           Mathf.Abs(hero.PadRect(PeakPlayer.Pad.Fly).width/u-62)>.01f||
+           Mathf.Abs(hero.PadRect(PeakPlayer.Pad.Punch).width/u-100)>.01f||
+           Mathf.Abs(hero.PadRect(PeakPlayer.Pad.Beam).width/u-55)>.01f||
+           !Resources.Load<Texture2D>("RecoveredFlight/Controls/Button_Boost"))
+        {Log("FAILED recovered touch controls");Application.Quit(1);yield break;}
+        Log("recovered touch controls OK");
         foreach(var v in Views)
         {
             if(game.Look.Night!=v.night)game.SetNight(v.night);
@@ -40,7 +49,11 @@ public sealed class AutoTest : MonoBehaviour
         // The hero himself, in every kind of movement.
         foreach(var (name,stick,turbo) in new[]{("15_hover",Vector2.zero,false),("16_cruise",Vector2.up,false),("17_turbo",Vector2.up,true),("18_strafe",new Vector2(1,.4f),false)})
         {
-            game.Travel(new Vector3(-1900,150,-5200));hero.TestPose(28,4,true,stick,turbo);for(int i=0;i<24;i++)yield return null;yield return Shot(name);Show(ui,false);hero.TestSide=true;yield return null;yield return Shot(name+"_side");hero.TestSide=false;Show(ui,true);
+            game.Travel(new Vector3(-1900,150,-5200));hero.TestPose(28,4,true,stick,turbo);for(int i=0;i<30;i++)yield return null;
+            Log("recovered "+name+" state="+recovered.CurrentState+" clip="+recovered.CurrentClip);
+            string expected=turbo?"turbo":stick.sqrMagnitude<.01f?"hover":"flight";
+            if(recovered.CurrentState!=expected){Log("FAILED expected "+expected);yield return Shot(name+"_failed");Application.Quit(1);yield break;}
+            yield return Shot(name);Show(ui,false);hero.TestSide=true;yield return null;yield return Shot(name+"_side");hero.TestSide=false;Show(ui,true);
         }
         game.Travel(new Vector3(0,1,0));hero.TestPose(25,4,false,Vector2.up,false);for(int i=0;i<18;i++)yield return null;hero.TestSide=true;yield return null;yield return Shot("19_run");hero.TestSide=false;hero.TestPose(25,4,true,Vector2.zero,false);
         ui.OpenPause();yield return Shot("30_pause");ui.OpenSettings();yield return Shot("31_settings");game.Waypoint=new Vector3(-4700,0,-7700);ui.OpenMap();yield return Shot("32_map");ui.Close();game.Waypoint=null;

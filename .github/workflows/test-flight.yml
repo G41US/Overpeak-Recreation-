@@ -2,8 +2,8 @@ name: Test flight
 on:
   workflow_dispatch:
   push:
-    branches: [development/new-york]
-    paths: ['Unity/**','.github/workflows/test-flight.yml']
+    branches: [development/new-york, dot/new-york-recovered-hero]
+    paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','.github/workflows/test-flight.yml']
 concurrency:
   group: test-flight-${{ github.ref }}
   cancel-in-progress: true
@@ -22,6 +22,8 @@ jobs:
           node-version: '22'
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Restore recovered hero and animations
+        run: python3 Tools/restore_recovered_hero.py
       - name: Cache people and vehicles
         id: art
         uses: actions/cache@v4
@@ -70,4 +72,10 @@ jobs:
           name: shots
           path: shots
       - name: The flight must finish
-        run: grep -q "PeakTest. DONE" shots/player.log
+        run: |
+          grep -q "PeakHero: RECOVERED READY bones=65 tracks=15" shots/player.log
+          grep -q "PeakTest: recovered touch controls OK" shots/player.log
+          grep -q "PeakTest: recovered 15_hover state=hover clip=1907" shots/player.log
+          grep -q "PeakTest: recovered 16_cruise state=flight clip=1891" shots/player.log
+          grep -q "PeakTest: recovered 17_turbo state=turbo clip=1875" shots/player.log
+          grep -q "PeakTest. DONE" shots/player.log

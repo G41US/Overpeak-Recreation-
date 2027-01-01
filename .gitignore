@@ -26,3 +26,6 @@
 /Unity/Assets/Scenes/
 /Unity/Assets/PreparedSources/
 /Unity/asset-export/
+
+/Unity/Assets/Resources/RecoveredFlight/
+/Tools/__pycache__/

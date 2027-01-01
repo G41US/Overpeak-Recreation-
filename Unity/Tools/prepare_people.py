@@ -10,7 +10,7 @@ VERSION = "0.9.0"
 def models():
     # Clothed fictional adult presets; no external portraits or proprietary game art.
     for role, preset, age in [
-        ("Hero0","The Soldier",30), ("Civilian0","The Adventurer",26), ("Civilian1","The Adventurer",43), ("Civilian2","The Soldier",31)
+        ("Civilian0","The Adventurer",26), ("Civilian1","The Adventurer",43), ("Civilian2","The Soldier",31)
     ]:
         out=ROOT/"Generated"/role
         out.mkdir(parents=True,exist_ok=True)

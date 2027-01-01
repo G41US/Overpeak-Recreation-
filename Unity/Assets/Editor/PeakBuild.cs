@@ -17,6 +17,11 @@ namespace OverPeak.EditorTools
         [MenuItem("OverPeak/1   Prepare New York scene")]
         public static void Prepare()
         {
+            string[] recovered={"Hero","Tracks"};
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            foreach(string n in recovered)if(!Resources.Load<TextAsset>("RecoveredFlight/"+n))throw new Exception("Run python Tools/restore_recovered_hero.py from the repository root first: "+n);
+            foreach(string n in new[]{"Suit_Alt","Eye"})if(!Resources.Load<Texture2D>("RecoveredFlight/"+n))throw new Exception("Recovered texture missing: "+n);
+            foreach(string n in new[]{"Button_Hover","Button_Attack","Button_Boost","Button_Laser","Button_Force","Tutorial_Button_FlightLock","Knob"})if(!Resources.Load<Texture2D>("RecoveredFlight/Controls/"+n))throw new Exception("Recovered control missing: "+n);
             Keep();GeneratedHumanoidSetup.Prepare();Vehicles();CitySetup.Prepare();
             Directory.CreateDirectory("Assets/Scenes");
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
@@ -32,7 +37,7 @@ namespace OverPeak.EditorTools
         static void Keep()
         {
             const string folder="Assets/Resources/Kept";Directory.CreateDirectory(folder);AssetDatabase.Refresh();
-            foreach(var n in new[]{"Standard","Sprites/Default","Skybox/Procedural"})Save(new Material(Shader.Find(n)),folder+"/"+n.Replace("/","")+".mat");
+            foreach(var n in new[]{"Standard","Sprites/Default","Skybox/Procedural","Peak/RecoveredCape"})Save(new Material(Shader.Find(n)),folder+"/"+n.Replace("/","")+".mat");
             var glow=new Material(Shader.Find("Standard"));glow.EnableKeyword("_EMISSION");glow.SetColor("_EmissionColor",Color.white);Save(glow,folder+"/Glow.mat");
             const string post="Assets/Resources/PeakPostProcessResources.asset";
             if(!AssetDatabase.LoadMainAssetAtPath(post))
@@ -73,7 +78,7 @@ namespace OverPeak.EditorTools
         }
         static void Build(BuildPlayerOptions o)
         {
-            // The recovered OverPeak files are a reference only and never belong in a player.
+            // The hero-only recovered assets live in RecoveredFlight; reject the legacy full checkpoint to avoid duplicate content.
             foreach(var n in new[]{"Motions","OriginalTextures","Controls","RecoveredHero.json","OriginalAvatarTpose.json"})if(Directory.Exists("Assets/Resources/"+n)||File.Exists("Assets/Resources/"+n))throw new Exception("Remove Assets/Resources/"+n+" before building");
             MoveSources();Directory.CreateDirectory(Path.GetDirectoryName(o.locationPathName));o.scenes=new[]{ScenePath};
             var report=BuildPipeline.BuildPlayer(o);if(report.summary.result!=BuildResult.Succeeded)throw new Exception("Build failed: "+report.summary.result);

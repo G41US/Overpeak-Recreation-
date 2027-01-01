@@ -13,7 +13,7 @@ public sealed class GameHud : MonoBehaviour
 
     CityGame game; UpdateCheck updates; Font medium,bold; Sprite round,disc;
     RectTransform screen,safe,play,page,loading,bar; Text loadingText,status,speed,street,toast; Image shield; CanvasGroup controls; RoadMap radar; RectTransform radarRoot,heroArrow,radarDrone,radarPin;
-    RectTransform droneMark,pinMark; Text droneText,pinText; Image droneHealth; RectTransform stickBase,stick; Image reticle;
+    RectTransform droneMark,pinMark; Text droneText,pinText; Image droneHealth; RectTransform stickBase,stick; Image reticle; Texture2D stickRing;
     readonly Dictionary<Pad,(RectTransform root,Image back,RawImage icon)> pads=new Dictionary<Pad,(RectTransform,Image,RawImage)>();
     readonly Dictionary<string,Texture2D> icons=new Dictionary<string,Texture2D>(); string current=""; float toastUntil,nextText; float mapZoom=6; Rect safeArea; RectTransform dot;
 
@@ -44,6 +44,30 @@ public sealed class GameHud : MonoBehaviour
     }
     static void Tap(RectTransform r,Action a){var b=r.gameObject.AddComponent<Button>();b.onClick.AddListener(()=>a());}
 
+    Texture2D OriginalControl(string name)
+    {
+        string key="original:"+name;
+        if(!icons.TryGetValue(key,out var texture))icons[key]=texture=Resources.Load<Texture2D>("RecoveredFlight/Controls/"+name);
+        if(!texture)throw new InvalidOperationException("Missing original control sprite "+name);
+        return texture;
+    }
+    static RawImage DrawTexture(RectTransform r,Texture texture)
+    {
+        var image=r.gameObject.AddComponent<RawImage>();image.texture=texture;image.raycastTarget=false;return image;
+    }
+    static Texture2D StickRing()
+    {
+        const int size=150;var texture=new Texture2D(size,size,TextureFormat.RGBA32,false);
+        var c=new Vector2((size-1)*.5f,(size-1)*.5f);var pixels=new Color32[size*size];
+        for(int y=0;y<size;y++)for(int x=0;x<size;x++)
+        {
+            float d=(new Vector2(x,y)-c).magnitude;
+            float outer=Mathf.Clamp01(1.35f-Mathf.Abs(d-73)),inner=Mathf.Clamp01(.85f-Mathf.Abs(d-54));
+            if(outer>0||inner>0)pixels[y*size+x]=new Color32(255,255,255,(byte)(Mathf.Max(outer*.325f,inner*.27f)*255));
+            else if(d<74)pixels[y*size+x]=new Color32(0,0,0,34);
+        }
+        texture.SetPixels32(pixels);texture.Apply(false,true);return texture;
+    }
     public void Begin(CityGame g)
     {
         game=g;medium=Resources.Load<Font>("UI/Medium");bold=Resources.Load<Font>("UI/Bold");round=Shape(64,22);disc=Shape(128,64);updates=gameObject.AddComponent<UpdateCheck>();updates.Changed+=()=>{if(current=="updates")OpenUpdates();};
@@ -51,8 +75,8 @@ public sealed class GameHud : MonoBehaviour
         // Touch pads use real pixels, because PeakPlayer reads the fingers in pixels.
         var pixels=new GameObject("Controls",typeof(Canvas),typeof(CanvasGroup)).GetComponent<Canvas>();pixels.transform.SetParent(transform);pixels.renderMode=RenderMode.ScreenSpaceOverlay;pixels.sortingOrder=1;controls=pixels.GetComponent<CanvasGroup>();controls.blocksRaycasts=false;controls.alpha=0;
         RectTransform Spot(string n){var r=Box(n,pixels.transform,Vector2.zero,Vector2.one*.5f,Vector2.zero,Vector2.one);return r;}
-        stickBase=Spot("Stick area");Paint(stickBase,new Color(1,1,1,.13f),disc);stick=Spot("Stick");Paint(stick,new Color(1,1,1,.8f),disc);
-        foreach(var p in new[]{Pad.Fly,Pad.Boost,Pad.Punch,Pad.Beam,Pad.Pulse}){var r=Spot(p.ToString());var back=Paint(r,Glass,disc);pads[p]=(r,back,Icon(r,"punch",10,Color.white));}
+        stickBase=Spot("Stick area");stickRing=StickRing();DrawTexture(stickBase,stickRing);stick=Spot("Stick");DrawTexture(stick,OriginalControl("Knob"));
+        foreach(var p in new[]{Pad.Fly,Pad.Boost,Pad.Punch,Pad.Beam,Pad.Pulse}){var r=Spot(p.ToString());var back=Paint(r,Color.clear,disc);var icon=DrawTexture(Box("Original icon",r,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*10),OriginalControl("Button_Attack"));pads[p]=(r,back,icon);}
         var canvas=new GameObject("Screen",typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster)).GetComponent<Canvas>();canvas.transform.SetParent(transform);canvas.renderMode=RenderMode.ScreenSpaceOverlay;canvas.sortingOrder=2;
         var scaler=canvas.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1280,720);scaler.matchWidthOrHeight=1;
         screen=(RectTransform)canvas.transform;
@@ -120,14 +144,26 @@ public sealed class GameHud : MonoBehaviour
     {
         float u=p.Unit/60;if(u<=0)return;
         Vector2 Px(Rect r)=>new Vector2(r.center.x,Screen.height-r.center.y);
-        var c=Px(p.PadRect(Pad.Walk));stickBase.anchoredPosition=c;stickBase.sizeDelta=Vector2.one*150*u;stick.anchoredPosition=c+p.Stick*48*u;stick.sizeDelta=Vector2.one*62*u;
+        var c=Px(p.PadRect(Pad.Walk));stickBase.anchoredPosition=c;stickBase.sizeDelta=Vector2.one*150*u;stick.anchoredPosition=c+p.StickVisual*65*u;stick.sizeDelta=Vector2.one*64*u;
         foreach(var pair in pads)
         {
             var r=p.PadRect(pair.Key);var (root,back,icon)=pair.Value;bool on=r.width>1;if(root.gameObject.activeSelf!=on)root.gameObject.SetActive(on);if(!on)continue;
-            root.anchoredPosition=Px(r);root.sizeDelta=Vector2.one*r.width;icon.rectTransform.sizeDelta=Vector2.one*r.width*.54f;
-            string name=pair.Key==Pad.Fly?(p.Flying?"walk":"fly"):pair.Key==Pad.Boost?"lock":pair.Key==Pad.Punch?(p.Flying?"turbo":"punch"):pair.Key==Pad.Beam?"laser":"lift";
-            if(!icons.TryGetValue(name,out var tex))icons[name]=tex=Resources.Load<Texture2D>("UI/"+name);icon.texture=tex;
-            bool down=p.Pressed(pair.Key);back.color=down?new Color(1,1,1,.9f):Glass;icon.color=down?new Color(.1f,.12f,.16f):Color.white;
+            root.anchoredPosition=Px(r);root.sizeDelta=new Vector2(r.width,r.height);
+            string name;Vector2 size,offset=Vector2.zero;
+            switch(pair.Key)
+            {
+                case Pad.Fly:name="Button_Hover";size=new Vector2(62,62);break;
+                case Pad.Boost:name="Tutorial_Button_FlightLock";size=new Vector2(40,40);break;
+                case Pad.Punch:
+                    name=p.Flying?"Button_Boost":"Button_Attack";
+                    size=p.Flying?new Vector2(140,132):new Vector2(121.42f,114.2f);
+                    offset=p.Flying?new Vector2(-17.3f,15.2f):new Vector2(-12.2f,12.76f);break;
+                case Pad.Beam:name="Button_Laser";size=new Vector2(79,79);offset=new Vector2(9.4f,1.1f);break;
+                default:name="Button_Force";size=new Vector2(80,80);offset=new Vector2(-.6f,11.5f);break;
+            }
+            icon.texture=OriginalControl(name);icon.rectTransform.sizeDelta=size*u;icon.rectTransform.anchoredPosition=offset*u;
+            bool down=p.Pressed(pair.Key);back.color=Color.clear;
+            icon.color=down?new Color(1,1,.85f,1):new Color(1,1,1,pair.Key==Pad.Boost?.75f:1);
         }
     }
     // Keeps a mark on the target, or on the edge of the screen when it is out of view.

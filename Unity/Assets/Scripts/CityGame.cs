@@ -51,7 +51,7 @@ public sealed class CityGame : MonoBehaviour
         }
         Physics.SyncTransforms();while(start.y<400&&Physics.CheckSphere(start+Vector3.up,3))start.y+=10;
         var hero=new GameObject("Hero",typeof(CharacterController));Player=hero.AddComponent<PeakPlayer>();Player.city=City;Player.spawn=start;Player.lookSpeed=PlayerPrefs.GetFloat("peak.look",1);yield return null;
-        HeroBody.Attach(Player);Look=new GameObject("Look").AddComponent<CityLook>();Look.Begin(Player,City);
+        RecoveredFlightHero.Attach(Player);Look=new GameObject("Look").AddComponent<CityLook>();Look.Begin(Player,City);
         Life.player=Player;Life.Populate();Patrol=new GameObject("Patrol").AddComponent<Patrol>();Patrol.player=Player;
         SetQuality(Quality);SetNight(PlayerPrefs.GetInt("peak.night",0)==1);
         hud.Loading("Ready",1);yield return null;hud.Play();Ready=true;Debug.Log("PeakStartup: READY "+City.Stats);
