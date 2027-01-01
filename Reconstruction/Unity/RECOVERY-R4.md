@@ -1,0 +1,18 @@
+# OverPeak 0.72 — reconstruction checkpoint R4 (private)
+
+This extends Astra's supplied Unity source. It is not the original Unity project or an exact finished recreation. The original XAPK was supplied by the owner. No game executable, audio, signing key or newly fetched third-party game files are bundled.
+
+## Verified source evidence
+- Gameplay CanvasScaler: 800×600 reference; Match Width Or Height = 0.1. Touch layout: joystick (125,121.5) from bottom-left, 250×243 interaction area, 150×150 base, 64×64 knob; hover icon left-middle at `(29.61, H/2+46.92)` and 61.82 square; Attack/Turbo share 100×100 bottom-right slot; Laser and Lift use 55×55 hit areas. The UI uses original extracted icon masks decoded from the original `OverPeak/UI/Button_01` GLES fragment shader: RGB = clamp(R+G+B), alpha = clamp(R+G+0.2B), standard straight alpha.
+- Original keyboard bindings: WASD/arrows, T Hover, Space Turbo, Shift Boost, Q Attack, E Laser, R Lift. Desktop-only preview reset F9. The source uses new flight physics with these controls; exact speed, acceleration, rotation and lock behavior are not proven identical.
+- Thirteen named recoverable motion tracks (IDs 1907 Hover, 2031 FrontFlight, 1867 Boost, 1891 max forward flight, 1868 BrakeToBack, 1924 FlightLeft, 1926 Flight_A, 2043 HoverTurn, 1903 HeroLand, 1881 LandingCrash, 1729 sprint, 2045 idle, 1918 punch) are loaded/available. Selection covers common states. Retarget and runtime transitions require a Unity editor and physical device check. No visual animation pass claimed.
+- Original level2 terrain, base, shore and bridge geometry: 16 groups, 55 original scene instances, 30,820 unique triangles. Alignment offset +63 m verified against an identical prior building transform to sub-millimeter precision in X/Z. Material approximation; original custom shaders not yet ported. The existing 927 building placement records are unchanged.
+- Six intact vehicle assemblies (Taxi, Ponziac, FluxLine GT, Panda, Van, Truck) contain matching original body and all-wheel geometry and stored body tint. Editor builder replaces 222 prior parking-position candidates with these models. Placements/types are an approximation; no original traffic AI or drivable car functionality is implemented by this checkpoint.
+- Six original pedestrian LOD0 meshes and corresponding 128×128 textures are reference assets outside `Assets/`. They are not yet rigged or spawned as gameplay NPCs.
+- Original alternative suit texture (`OP_Suit` ID 587) and eye texture (`eye_brown_Color` ID 621) are visually checked on the recovered hero in Blender. Cape palette map is retained, not incorrectly used as diffuse image. Materials remain approximations and original customizable shader logic is missing.
+
+## Build and verification
+Use Unity 6000.3.20f1 as in the prior source. Open Project, generate patrol scene via OverPeak → 1 Create patrol scene, then test desktop Play Mode before compiling Android. Original source and build scripts remain in the archive. C# syntax parsing and all JSON index/frame checks pass; Unity compilation, visual humanoid retargeting, 3D WebGL and Android device operation are not confirmed. The private browser build was tested in Lite mode (hover/flight mode switching, laser, telekinesis and restart); original 3D rendering requires WebGL2. No main branch edits were made.
+
+## Remaining implementation
+Recover/port original material and city shaders, precise avatar/animator state timing and motion values, full map collision and traffic spawn routes, pedestrians/AI and animation, original missions and UI, costumes and powers. Validate the first flight cycle against the supplied game on a phone before calling it exact.
