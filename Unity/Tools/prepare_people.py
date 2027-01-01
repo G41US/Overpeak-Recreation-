@@ -34,6 +34,9 @@ def models():
             custom.update({"gender":1,"muscle":.95,"weight":.48,"height":.68,"hair":"short02","hairTint":"#17151a",
                 "facialHair":"none","outfit":"none","top":"none","bottom":"none","shoes":"combat_boots",
                 "accessories":[],"carry":"none","garmentStyles":{}})
+        if role=="Civilian2":
+            # the soldier's body in plain street clothes
+            custom.update({"top":"fatigue_shirt","bottom":"fatigue_pants","shoes":"combat_boots","garmentStyles":{"fatigue_shirt":{"pattern":"solid","color":"#70808c"},"fatigue_pants":{"pattern":"solid","color":"#2b3038"}}})
         if role.startswith("Civilian"):
             custom.update({"gender":0 if role=="Civilian1" else 1,"muscle":.3 if role=="Civilian1" else .48,"weight":.42 if role=="Civilian0" else .6,"accessories":[],"carry":"none"})
         params.write_text(json.dumps({"kind":"ara-character","version":1,"preset":preset,"params":custom}),encoding="utf-8")

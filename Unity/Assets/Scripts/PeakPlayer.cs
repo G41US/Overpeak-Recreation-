@@ -226,9 +226,9 @@ public sealed class PeakPlayer : MonoBehaviour
         if (!View || Time.deltaTime<=0) return;
         Quaternion aim=Quaternion.Euler(pitch,yaw,0);
         Vector3 focus=transform.position+Vector3.up*(Flying?1.4f:1.6f);
-        float fast=Flying?Mathf.Clamp01((Speed-2)/23):0;float want=5.4f+15.5f*fast+(Flying&&Turbo?15:0);
+        float fast=Flying?Mathf.Clamp01((Speed-2)/23):0;float want=4.6f+3.6f*fast+(Flying&&Turbo?3:0);
         chaseDistance=Mathf.Lerp(chaseDistance,want,1-Mathf.Exp(-3.8f*Time.deltaTime));
-        Vector3 offset=aim*new Vector3(.3f,1.15f,-chaseDistance);
+        Vector3 offset=aim*new Vector3(.3f,.9f+1.5f*fast,-chaseDistance) /* higher at speed: a body lying flat cannot be seen from straight behind */;
         if (Physics.SphereCast(focus,.22f,offset.normalized,out RaycastHit wall,offset.magnitude,Mask,QueryTriggerInteraction.Ignore))
             offset=offset.normalized*Mathf.Max(.05f,wall.distance-.06f);
         View.transform.SetPositionAndRotation(focus+offset,aim);

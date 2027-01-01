@@ -135,7 +135,7 @@ public sealed class GameHud : MonoBehaviour
     {
         if(mark.gameObject.activeSelf!=target.HasValue)mark.gameObject.SetActive(target.HasValue);if(!target.HasValue)return;
         var v=game.Player.View.WorldToViewportPoint(target.Value);if(v.z<0){v.x=1-v.x;v.y=.18f;v.x=v.x<.5f?0:1;}
-        var size=screen.rect.size;mark.anchoredPosition=new Vector2(Mathf.Clamp(v.x*size.x,size.x*.20f,size.x*.80f),Mathf.Clamp(v.y*size.y+34,size.y*.16f,size.y*.74f));
+        var size=screen.rect.size;mark.anchoredPosition=new Vector2(Mathf.Clamp(v.x*size.x,size.x*.25f,size.x*.80f),Mathf.Clamp(v.y*size.y+34,size.y*.16f,size.y*.74f));
         float m=Vector3.Distance(target.Value,game.Player.transform.position);text.text=m>=1000?(m/1000).ToString("0.0")+" km":Mathf.RoundToInt(m)+" m";
     }
     void Radar(RectTransform mark,Vector3? target)
