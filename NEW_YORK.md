@@ -8,7 +8,7 @@ Unity metres, x = east, z = north, y = up. Origin is Times Square: lat0 40.7580,
 `x = (lon-lon0)*111320*cos(lat0)`, `z = (lat-lat0)*110540`. Terrain is flat: street level y = 0, pavement/blocks y = 0.12, water y = -1.5.
 Tiles are 512 m: `tx = floor(x/512)`, `tz = floor(z/512)`. Tile origin = `(tx*512, 0, tz*512)`.
 
-## Assets/Resources/NYC/city.bytes (TextAsset, little endian)
+## Unity/Assets/Resources/NYC/city.bytes (TextAsset, little endian)
 
 Header: `char[4] "NYC1"`, `int32 tileCount`. Then `tileCount` table entries of 24 bytes:
 `int16 tx, int16 tz, int32 detailOffset, int32 detailLength, int32 detailRawLength, int32 skylineOffset, int32 skylineLength` (offsets from file start).
@@ -32,7 +32,7 @@ DETAIL block:
 SKYLINE block (buildings at least 14 m tall, shown when the tile's detail is not loaded):
 `varint count`, each: `zz cx, zz cz (delta from previous), varint widthDm, varint depthDm, u8 angle (angle*pi/256 rad, counter-clockwise from +x), varint heightDm, varint baseDm, u8 style`.
 
-## Assets/Resources/NYC/ other files
+## Unity/Assets/Resources/NYC/ other files
 
 - `names.txt` street names, one per line, index = `nameIndex` (line 0 is empty).
 - `land.bytes` whole-city low detail ground: `varint meshCount`, each `u8 kind (0 land, 2 park), varint vertexCount`, `zz x, zz z` point list in METRES relative to the world origin, `varint triangleCount`, indices as above. Drawn at y -0.6 under everything.
@@ -51,7 +51,7 @@ SKYLINE block (buildings at least 14 m tall, shown when the tile's detail is not
 - color unorm8x4 = tint rgb, a = random seed per building.
 - Roofs: style = 32 in uv1.w, uv0 = world xz metres. Skyline boxes use the same layout.
 
-## Assets/Resources/NYC/landmarks.bytes
+## Unity/Assets/Resources/NYC/landmarks.bytes
 
 Little endian, `varint` = unsigned LEB128. Two materials per landmark and two levels of detail.
 

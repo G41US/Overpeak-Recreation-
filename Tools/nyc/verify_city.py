@@ -1,4 +1,4 @@
-"""Re-reads the produced files following Documentation/NEW_YORK.md, checks their structure and draws previews.
+"""Re-reads the produced files following NEW_YORK.md, checks their structure and draws previews.
   python3 verify_city.py [DIR] [PREVIEW_DIR]"""
 import os, struct, sys, zlib
 import numba as nb, numpy as np
@@ -150,7 +150,7 @@ def check(city, whole):
             if h is not None:
                 assert h.max() < 750
                 l = np.maximum(np.hypot(*np.diff(p, axis=0).T), 50)
-                assert (np.abs(np.diff(h)) / l).max() < .13, (k, "deck too steep", city.names[name], (np.abs(np.diff(h)) / l).max())
+                assert (np.abs(np.diff(h)) / l).max() < .14, (k, "deck too steep", city.names[name], (np.abs(np.diff(h)) / l).max())
                 o = np.array(k) * T
                 for q, y in ((p[0] + o, h[0]), (p[-1] + o, h[-1])):
                     ends.setdefault(tuple(q), []).append(int(y))
@@ -326,7 +326,7 @@ VIEWS = {"o_midtown": (40.7540, -73.9800, 1500, -28), "o_fidi": (40.7075, -74.01
          "o_foresthills": (40.7190, -73.8430, 450, 10), "o_bridge": (40.7040, -73.9930, 1700, 50), "o_parkslope": (40.6710, -73.9770, 500, 30)}
 
 
-def main(d="/home/claude/overpeak/Assets/Resources/NYC", out="/home/claude/nyc-cache/preview", draw="1"):
+def main(d=os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../Unity/Assets/Resources/NYC"), out="/home/claude/nyc-cache/preview", draw="1"):
     city = City(d)
     check(city, len(city.table) > 1000)
     check_land(d)

@@ -19,7 +19,7 @@ Shader "Peak/CityGround" {
  LOD 200
  Offset [_Offset],[_Offset]
  CGPROGRAM
- #pragma surface surf Standard vertex:vert fullforwardshadows exclude_path:deferred exclude_path:prepass nolightmap nodynlightmap nometa
+ #pragma surface surf Standard vertex:vert finalcolor:Limit fullforwardshadows exclude_path:deferred exclude_path:prepass nolightmap nodynlightmap nometa
  #pragma target 3.5
  #include "PeakCityCore.cginc"
  sampler2D _MainTex,_BumpMap,_Grime; fixed4 _Color; float _Tile,_Mix,_Patches,_UseUV,_Vertex,_Paint,_CityNight; half _Bump;
@@ -30,6 +30,7 @@ Shader "Peak/CityGround" {
   float3 n=v.normal; v.tangent=float4(abs(n.y)>.7?float3(1,0,0):normalize(float3(-n.z,0,n.x)+float3(.00001,0,0)),-1);
   o.metres=v.texcoord.xy; o.face=UnityObjectToWorldNormal(n);
  }
+ void Limit(Input IN, SurfaceOutputStandard o, inout fixed4 c) { c.rgb=CityLimit(c.rgb); }
  void surf(Input IN, inout SurfaceOutputStandard o)
  {
   float3 w=IN.worldPos; float2 p=abs(IN.face.y)>.5?w.xz:float2(dot(w.xz,float2(-IN.face.z,IN.face.x)),w.y);

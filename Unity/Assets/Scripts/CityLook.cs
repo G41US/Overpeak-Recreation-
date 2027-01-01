@@ -19,7 +19,7 @@ public sealed class CityLook : MonoBehaviour
         QualitySettings.realtimeReflectionProbes=true;
         probe=new GameObject("City reflections").AddComponent<ReflectionProbe>();probe.mode=ReflectionProbeMode.Realtime;probe.refreshMode=ReflectionProbeRefreshMode.ViaScripting;probe.timeSlicingMode=ReflectionProbeTimeSlicingMode.IndividualFaces;
         probe.hdr=true;probe.size=new Vector3(9000,3000,9000);probe.farClipPlane=600;probe.shadowDistance=0;probe.clearFlags=ReflectionProbeClearFlags.Skybox;
-        for(int i=0;i<lamps.Length;i++){var l=lamps[i]=new GameObject("Street light").AddComponent<Light>();l.transform.SetParent(transform);l.type=LightType.Point;l.range=17;l.intensity=2.2f;l.color=new Color(1,.78f,.52f);l.renderMode=LightRenderMode.ForcePixel;l.enabled=false;}
+        for(int i=0;i<lamps.Length;i++){var l=lamps[i]=new GameObject("Street light").AddComponent<Light>();l.transform.SetParent(transform);l.type=LightType.Point;l.range=17;l.intensity=3;l.color=new Color(1,.78f,.52f);l.renderMode=LightRenderMode.ForcePixel;l.enabled=false;}
         Grade(cam);
     }
     void Grade(Camera cam)
@@ -29,9 +29,9 @@ public sealed class CityLook : MonoBehaviour
         cam.gameObject.SetActive(false);layer=cam.gameObject.AddComponent<PostProcessLayer>();layer.Init(resources);layer.volumeTrigger=cam.transform;layer.volumeLayer=1;cam.gameObject.SetActive(true);
         grade=ScriptableObject.CreateInstance<ColorGrading>();grade.enabled.Override(true);
         grade.gradingMode.Override(SystemInfo.supports3DRenderTextures&&SystemInfo.supportsComputeShaders?GradingMode.HighDefinitionRange:GradingMode.LowDefinitionRange);
-        grade.tonemapper.Override(Tonemapper.ACES);grade.postExposure.Override(.35f);grade.temperature.Override(7);grade.saturation.Override(10);grade.contrast.Override(12);
+        grade.tonemapper.Override(Tonemapper.ACES);grade.postExposure.Override(.45f);grade.temperature.Override(7);grade.saturation.Override(10);grade.contrast.Override(5);
         grade.lift.Override(new Vector4(.97f,1,1.05f,-.01f));grade.gain.Override(new Vector4(1.04f,1,.95f,.01f));
-        bloom=ScriptableObject.CreateInstance<Bloom>();bloom.enabled.Override(true);bloom.intensity.Override(1);bloom.threshold.Override(1.35f);bloom.softKnee.Override(.5f);bloom.diffusion.Override(7);bloom.fastMode.Override(true);
+        bloom=ScriptableObject.CreateInstance<Bloom>();bloom.enabled.Override(true);bloom.intensity.Override(1);bloom.threshold.Override(1.35f);bloom.softKnee.Override(.5f);bloom.clamp.Override(10);bloom.diffusion.Override(7);bloom.fastMode.Override(true);
         occlusion=ScriptableObject.CreateInstance<AmbientOcclusion>();occlusion.enabled.Override(true);occlusion.mode.Override(AmbientOcclusionMode.ScalableAmbientObscurance);occlusion.intensity.Override(.7f);occlusion.radius.Override(.5f);occlusion.quality.Override(AmbientOcclusionQuality.Medium);
         PostProcessManager.instance.QuickVolume(0,100,grade,bloom,occlusion);
     }
@@ -47,8 +47,8 @@ public sealed class CityLook : MonoBehaviour
     public void SetNight(bool night)
     {
         Night=night;Shader.SetGlobalFloat("_CityNight",night?1:0);
-        sun.intensity=night?.5f:1.4f;sun.color=night?new Color(.55f,.65f,1):new Color(1,.88f,.72f);
-        RenderSettings.ambientSkyColor=night?new Color(.20f,.25f,.40f):new Color(.50f,.60f,.76f);RenderSettings.ambientEquatorColor=night?new Color(.15f,.17f,.25f):new Color(.58f,.57f,.55f);RenderSettings.ambientGroundColor=night?new Color(.08f,.08f,.11f):new Color(.30f,.27f,.24f);
+        sun.intensity=night?.7f:1.5f;sun.color=night?new Color(.55f,.65f,1):new Color(1,.88f,.72f);
+        RenderSettings.ambientSkyColor=night?new Color(.34f,.41f,.62f):new Color(.66f,.77f,.94f);RenderSettings.ambientEquatorColor=night?new Color(.29f,.31f,.42f):new Color(.80f,.79f,.77f);RenderSettings.ambientGroundColor=night?new Color(.16f,.15f,.18f):new Color(.46f,.42f,.38f);
         RenderSettings.fogColor=night?new Color(.07f,.09f,.16f):new Color(.66f,.73f,.80f);RenderSettings.fogDensity=night?.00018f:.00021f;
         sky.SetFloat("_Exposure",night?.32f:1.25f);sky.SetColor("_SkyTint",night?new Color(.11f,.15f,.28f):new Color(.50f,.52f,.56f));nextProbe=nextLamps=0;
         if(!night)foreach(var l in lamps)l.enabled=false;

@@ -3,7 +3,7 @@
 
 Each layer is a 2x2 sheet of bay variants. A bay is painted as a height field in metres plus colour, so
 ambient occlusion, overhang shadows and normals all come from the same relief.
-Output: Assets/Resources/NYC/facades/facade_albedo.png (rgb colour, a = takes the building's wall colour),
+Output: Unity/Assets/Resources/NYC/facades/facade_albedo.png (rgb colour, a = takes the building's wall colour),
 facade_detail.png (rg normal, b glass, a night light, half size) and the ground/leaf/water textures.
 Usage: make_facades.py [layer ...]   (only those layers, for previews; written to $NYC_ART_OUT if set)
 """
@@ -17,7 +17,7 @@ from scipy.ndimage import gaussian_filter, uniform_filter
 S = 1024          # painted bay, 2x supersampled
 CELL = S // 2     # stored bay
 COLS, ROWS = 4, 7
-OUT = os.environ.get("NYC_ART_OUT") or os.path.join(os.path.dirname(__file__), "../../Assets/Resources/NYC/facades")
+OUT = os.environ.get("NYC_ART_OUT") or os.path.join(os.path.dirname(__file__), "../../Unity/Assets/Resources/NYC/facades")
 FONTS = "/usr/share/fonts"
 
 

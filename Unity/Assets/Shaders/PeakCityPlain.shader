@@ -10,11 +10,12 @@ Shader "Peak/CityPlain" {
  Tags { "RenderType"="Opaque" }
  LOD 200
  CGPROGRAM
- #pragma surface surf Standard fullforwardshadows noforwardadd exclude_path:deferred exclude_path:prepass nolightmap nodynlightmap nometa
+ #pragma surface surf Standard finalcolor:Limit fullforwardshadows noforwardadd exclude_path:deferred exclude_path:prepass nolightmap nodynlightmap nometa
  #pragma target 3.5
  #include "PeakCityCore.cginc"
  struct Input { float4 tint : COLOR; float3 worldPos; };
  sampler2D _Grime; fixed4 _Color; half _Metallic; float4 _Glow; float _CityNight;
+ void Limit(Input IN, SurfaceOutputStandard o, inout fixed4 c) { c.rgb=CityLimit(c.rgb); }
  void surf(Input IN, inout SurfaceOutputStandard o)
  {
   float a=IN.tint.a*255,light=saturate((a-199.5)/55),lamp=step(199.5,a);

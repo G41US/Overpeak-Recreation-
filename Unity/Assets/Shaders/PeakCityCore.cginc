@@ -24,6 +24,9 @@ static const float4 kStyleB[18] = {
 float Hash2(float2 p) { float3 q = frac(float3(p.x, p.y, p.x) * 0.1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
 float3 ToLinear(float3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
 
+// Sun glints on glass overflow a half-float target, and one infinite pixel floods the bloom.
+float3 CityLimit(float3 c) { return min(max(c, 0.0), 10.0); }
+
 struct CityCell { float3 uvl; float2 dx, dy; float flip, kind, lit, fade, tintMul; float3 litColor; };
 // kind: 0 wall with windows, 1 street level, 2 blank wall, 3 roof edge, 4 roof, 5 screen
 
@@ -130,7 +133,7 @@ CitySurf CityShade(CityCell c, float4 tex, float4 det, float2 grime, float style
     if (style > 1.5 && style < 2.5 && w.y > 20.0 && y < max(w.z, 2.2) * 3.25 && c.kind < 2.5) tint = float3(0.60, 0.55, 0.44);  // limestone base of pre-war towers
     o.albedo = tex.rgb * lerp(float3(0.85, 0.85, 0.85), tint * 1.7, mask);
     o.nrm = float2((det.x * 2.0 - 1.0) * c.flip, det.y * 2.0 - 1.0);
-    o.smooth_ = lerp(B.x, 0.93, glass); o.f0 = lerp(0.04, B.y, glass); o.occ = 1.0;
+    o.smooth_ = lerp(B.x, 0.89, glass); o.f0 = lerp(0.04, B.y, glass); o.occ = 1.0;
     float g = grime.x * 0.6 + grime.y * 0.4;
     if (c.kind > 4.5)
     {   // LED screens: bright by day too
@@ -141,7 +144,7 @@ CitySurf CityShade(CityCell c, float4 tex, float4 det, float2 grime, float style
     o.albedo *= lerp(1.0, 0.74 + 0.50 * g, wallness);                                     // weathering
     float soot = smoothstep(5.0, 0.0, y) * 0.22 + smoothstep(w.y - 7.0, w.y, y) * 0.10 * grime.x;
     o.albedo *= 1.0 - soot * wallness;
-    o.occ = lerp(0.55, 1.0, saturate(y / 2.5)) * lerp(0.78, 1.0, saturate(y / 30.0));      // street canyon
+    o.occ = lerp(0.68, 1.0, saturate(y / 2.5)) * lerp(0.88, 1.0, saturate(y / 30.0));      // street canyon
     // panes never sit perfectly flat: each one catches another bit of sky
     float2 pane = floor(float2(uv.x / 1.5, uv.y / max(w.z, 2.2)));
     float2 tilt = float2(Hash2(pane + id), Hash2(pane.yx * 1.7 + id)) - 0.5;

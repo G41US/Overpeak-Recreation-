@@ -1,7 +1,7 @@
-"""Builds the New York data files described in Documentation/NEW_YORK.md.
+"""Builds the New York data files described in NEW_YORK.md.
 
   python3 fetch.py                                 once: downloads into the cache
-  python3 build_city.py                            whole city -> Assets/Resources/NYC
+  python3 build_city.py                            whole city -> Unity/Assets/Resources/NYC
   python3 build_city.py OUT_DIR tx0 tz0 tx1 tz1    a rectangle of tiles (inclusive)
 """
 import gc, multiprocessing as mp, os, struct, sys, time, zlib
@@ -235,7 +235,7 @@ Overture Maps Foundation, release 2026-12-16.0 (https://overturemaps.org): build
 """
 
 
-def main(out=f"{REPO}/Assets/Resources/NYC", *rect):
+def main(out=f"{REPO}/Unity/Assets/Resources/NYC", *rect):
     t0 = time.time()
     os.makedirs(out, exist_ok=True)
     B, rs = prepare(), load_roads()

@@ -7,7 +7,7 @@ using UnityEngine;
 public sealed class CityLife : MonoBehaviour
 {
     public struct Lane { public Vector3 a,b; public float width; }
-    sealed class Car { public Transform t; public int lane; public float along,speed,now; }
+    sealed class Car { public Transform t; public int lane; public float along,speed,now; public bool parked; }
     sealed class Walker { public Transform t; public Animator animator; public int lane; public float along,speed,sign,side; }
 
     public PeakPlayer player;
@@ -28,14 +28,14 @@ public sealed class CityLife : MonoBehaviour
     public void Populate()
     {
         var all=Resources.LoadAll<GameObject>("Environment/Vehicles");var real=all.Where(p=>p.name.StartsWith("HD")).ToArray();if(real.Length>0)all=real;
-        for(int i=0;i<40&&all.Length>0;i++)
+        for(int i=0;i<68&&all.Length>0;i++)
         {
             var root=new GameObject("Car").transform;root.SetParent(transform,false);
             var model=Instantiate(all[i%all.Length],root,false);var renderers=model.GetComponentsInChildren<Renderer>();
             var b=renderers[0].bounds;foreach(var r in renderers)b.Encapsulate(r.bounds);
             float k=4.5f/Mathf.Max(b.size.x,b.size.z);model.transform.localScale*=k;model.transform.localPosition-=new Vector3(b.center.x,b.min.y,b.center.z)*k;
             foreach(var c in model.GetComponentsInChildren<Collider>(true))c.enabled=false;
-            root.gameObject.SetActive(false);cars.Add(new Car{t=root,lane=-1,speed=8+i%5});
+            root.gameObject.SetActive(false);cars.Add(new Car{t=root,lane=-1,speed=8+i%5,parked=i>=40});
         }
         var people=Enumerable.Range(0,3).Select(i=>Resources.Load<GameObject>("RealWorld/Civilian"+i)).Where(p=>p).ToArray();
         for(int i=0;i<30&&people.Length>0;i++)
@@ -106,9 +106,18 @@ public sealed class CityLife : MonoBehaviour
             nextCheck=Time.time+.4f;int budget=quality==0?16:quality==1?28:40,i=0;
             foreach(var c in cars)
             {
+                if(c.parked)continue;
                 if(c.lane>=0&&(c.t.position-p).sqrMagnitude<240*240&&i++<budget)continue;
                 c.lane=p.y<180&&i<budget?Find(45,210,false):-1;c.along=Random.value*.8f;c.now=c.speed;
                 if(c.lane>=0){Place(c);i++;}c.t.gameObject.SetActive(c.lane>=0);
+            }
+            budget=quality==0?0:quality==1?14:28;i=0;
+            foreach(var c in cars)
+            {
+                if(!c.parked||c.lane>=0&&(c.t.position-p).sqrMagnitude<130*130&&i++<budget)continue;
+                c.lane=p.y<110&&i<budget?Find(12,115,true):-1;c.along=Random.Range(.2f,.8f);
+                if(c.lane>=0){Place(c);if(cars.Any(o=>o!=c&&o.parked&&o.lane>=0&&(o.t.position-c.t.position).sqrMagnitude<36))c.lane=-1;else i++;}
+                c.t.gameObject.SetActive(c.lane>=0);
             }
             budget=quality==0?10:quality==1?20:30;i=0;
             foreach(var w in walkers)
@@ -120,9 +129,9 @@ public sealed class CityLife : MonoBehaviour
         }
         foreach(var c in cars)
         {
-            if(c.lane<0)continue;
+            if(c.lane<0||c.parked)continue;
             var l=lanes[c.lane];float length=Vector3.Distance(l.a,l.b),want=c.speed*Mathf.Clamp(l.width/10,.8f,1.5f);
-            foreach(var o in cars){if(o==c||o.lane!=c.lane)continue;float gap=(o.along-c.along)*length;if(gap>0&&gap<14)want=Mathf.Min(want,Mathf.Max(0,(gap-6)*1.2f));}
+            foreach(var o in cars){if(o==c||o.lane!=c.lane||o.parked)continue;float gap=(o.along-c.along)*length;if(gap>0&&gap<14)want=Mathf.Min(want,Mathf.Max(0,(gap-6)*1.2f));}
             // Shared light phases: north-south and east-west streets take turns.
             if(c.along>.7f&&length>40&&l.a.y<.5f){var d=l.b-l.a;if((Mathf.FloorToInt(Time.time/11)%2==0)!=Mathf.Abs(d.z)>Mathf.Abs(d.x))want=Mathf.Min(want,Mathf.Max(0,(.9f-c.along)*length*.6f));}
             c.now=Mathf.MoveTowards(c.now,want,dt*(want<c.now?9:4));c.along+=dt*c.now/length;
@@ -140,7 +149,7 @@ public sealed class CityLife : MonoBehaviour
     void Place(Car c,float dt=0)
     {
         var l=lanes[c.lane];var d=(l.b-l.a).normalized;
-        var at=Vector3.Lerp(l.a,l.b,c.along)+Vector3.Cross(Vector3.up,d)*l.width*.2f+Vector3.up*.03f;var turn=Quaternion.LookRotation(d);
+        var at=Vector3.Lerp(l.a,l.b,c.along)+Vector3.Cross(Vector3.up,d)*(c.parked?l.width*.5f-1.15f:l.width*.16f)+Vector3.up*.03f;var turn=Quaternion.LookRotation(d);
         if(dt<=0)c.t.SetPositionAndRotation(at,turn);
         else c.t.SetPositionAndRotation(Vector3.Lerp(c.t.position,at,1-Mathf.Exp(-9*dt)),Quaternion.Slerp(c.t.rotation,turn,1-Mathf.Exp(-5*dt)));
     }

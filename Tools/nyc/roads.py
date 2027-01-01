@@ -8,6 +8,7 @@ from fetch import CACHE
 STREET, AVENUE, HIGHWAY, RAMP, PATH = range(5)
 ONEWAY, ELEVATED = 1, 2
 SLOPE = .052
+STEEP = .085  # limit after the two sides of a bridge are levelled
 # deck height (m) over the water
 BRIDGES = {"WASHINGTON BRG": 41, "WASHINGTON BRIDGE": 41, "BROOKLYN BRG": 41, "BROOKLYN BRIDGE": 41, "BROOKLYN BRDG": 41, "MANHATTAN BRG": 41, "MANHATTAN BRIDGE": 41, "WILLIAMSBURG BR": 41,
            "ED KOCH": 40, "QUEENSBORO": 40, "GEORGE WASHINGTON BR": 65, "VERRAZZANO": 69, "ROBERT F KENNEDY BRG": 42, "RFK BR": 42,
@@ -125,18 +126,25 @@ def deck_heights(s):
     peak = np.zeros(lab.max() + 1)
     np.maximum.at(peak, lab, h)
     h[peak[lab] < 4.5] = 0
-    # both carriageways and the paths of one bridge share the highest profile, blended in from the ends so that the ramps still meet
+    # Both carriageways and the paths of one bridge share the highest profile. Raised nodes pull their ramps up with them:
+    # taking the highest neighbour minus slope * distance everywhere keeps every deck within STEEP, and dg keeps the ground at 0.
     xy = np.zeros((n, 2))
     for c, ids in filter(None, line):
         xy[ids] = c
+    up = h.copy()
     for k in BRIDGES:
         on = np.unique(np.concatenate([line[i][1] for i in np.nonzero(bridge > 0)[0] if k in s["name"][i]] or [[]]).astype(int))
         if len(on) < 3:
             continue
-        p = xy[on] - xy[on].mean(0)
-        along = p @ np.linalg.svd(p, full_matrices=False)[2][0]
-        top = np.array([h[on][np.abs(along - x) < 30].max() for x in along])
-        h[on] += (top - h[on]) * np.clip((np.minimum(along - along.min(), along.max() - along) - 60) / 200, 0, 1)
+        q = xy[on] - xy[on].mean(0)
+        along = q @ np.linalg.svd(q, full_matrices=False)[2][0]
+        up[on] = np.maximum(up[on], [h[on][np.abs(along - x) < 30].max() for x in along])
+    up = np.minimum(up, np.where(np.isfinite(dg), dg, 1e9) * STEEP)
+    for v in np.arange(.5, up.max() + .3, .3):
+        src = np.nonzero(up >= v)[0]
+        up = np.maximum(up, v - STEEP * dijkstra(m, indices=src, min_only=True, limit=v / STEEP + 1))
+    up[ground] = 0
+    h = up
     return {i: (line[i][0], h[line[i][1]]) for i in np.nonzero(lift)[0] if h[line[i][1]].max() > .25}
 
 

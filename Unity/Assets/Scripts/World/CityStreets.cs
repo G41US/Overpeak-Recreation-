@@ -190,11 +190,6 @@ namespace OverPeak.World
             }
             if(!city||road.elevated)return;
             if(room>40)Hydrant(lo+room*.5f+6,(id&1)==0?1:-1,half,id);
-            if(quality>0&&half>=3.9f)
-            {
-                int spaces=(int)((s1-s0-4)/6.3f);
-                for(int side=-1;side<=1;side+=2)for(int i=0;i<spaces;i++){uint h=Hash(Mathf.RoundToInt(line[0].x*10+ox*10),Mathf.RoundToInt(line[0].z*10+oz*10),i*2+side);if(Unit(h,1)<(quality==1?.35f:.52f))Car(s0+2+(i+.5f)*6.3f+Unit(h,2)*.7f-.35f,side,half,h,id,road.oneWay);}
-            }
         }
 
         // A painted strip from s0 to s1, following the road, offset to its right.
@@ -288,30 +283,5 @@ if(l>.01f)Sheet(m,Markings,a+up,b+up,c+up,e+up,CityMeshBuffer.Up,width,l);
             }
         }
         private static readonly uint[] CarColors={0x1B1C1F,0xE6E6E4,0x8E9296,0x54585D,0x22324D,0x7C1E1E,0xB8BCC0,0x2F3A33,0xE9B21A};
-        private void Car(float s,int side,float half,uint seed,int id,bool oneWay)
-        {
-            var p=At(s,out var dir);var right=new Vector3(dir.y,0,-dir.x)*side;p+=right*(half-1.15f);
-            if(net.OnRoad(p.x,p.z,p.y,1.2f,id))return;
-            var m=o.B;int sign=oneWay||side>0?1:-1;var axis=dir*sign;var ahead=new Vector3(axis.x,0,axis.y);
-            bool van=Unit(seed,4)<.14f;float l=van?2.6f:2.15f+.25f*Unit(seed,5),w=van?1f:.9f;
-            var paint=Rgb(CarColors[(int)(Unit(seed,6)*CarColors.Length)%CarColors.Length],165);
-            m.Plain(Rgb(0x141414,30));m.Box(Painted,p+Vector3.up*.04f,axis,l*.94f,w*.93f,.36f,1,1,CityMeshBuffer.Sides);
-            m.Plain(paint);m.Box(Painted,p+Vector3.up*.34f,axis,l,w,van?.75f:.52f,.98f,.94f);
-            m.Plain(Rgb(0x15191D,190));m.Box(Painted,p+Vector3.up*(van?1.09f:.86f)-ahead*(van?.25f:.2f),axis,van?2.25f:1.25f,w*.9f,van?.85f:.5f,van?.93f:.7f,.84f,CityMeshBuffer.Sides);
-            m.Plain(paint);m.Box(Painted,p+Vector3.up*(van?1.92f:1.34f)-ahead*(van?.25f:.2f),axis,van?2.1f:.88f,w*.76f,.02f,1,1,CityMeshBuffer.Top);
-            // Wheels and lights are single quads a little outside the body.
-            var out1=new Vector3(axis.y,0,-axis.x);float skin=w+.015f;
-            for(int i=0;i<4;i++)
-            {
-                float f=(i&1)==0?1:-1,o1=i<2?1:-1;var c=p+ahead*(f*l*.62f)+out1*(o1*skin);var h=ahead*(.33f*o1);var up=Vector3.up*.66f;
-                m.Plain(Rgb(0x0C0C0D,20));m.Quad(Painted,c-h,c-h+up,c+h+up,c+h,CityMeshBuffer.Normal(out1.x*o1,0,out1.z*o1));
-            }
-            for(int f=-1;f<=1;f+=2)
-            {
-                var c=p+ahead*(f*(l+.015f))+Vector3.up*.56f;var h=out1*(w*.86f*-f);
-                m.Plain(f>0?Rgb(0xE8E6DA,150):Rgb(0x8A1512,150));m.Quad(Painted,c-h,c-h+Vector3.up*.13f,c+h+Vector3.up*.13f,c+h,CityMeshBuffer.Normal(ahead.x*f,0,ahead.z*f));
-            }
-            ColliderBox(p,axis,l,w,van?1.9f:1.3f);
-        }
     }
 }

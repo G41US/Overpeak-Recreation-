@@ -11,7 +11,7 @@ Shader "Peak/City" {
  Tags { "RenderType"="Opaque" }
  LOD 300
  CGPROGRAM
- #pragma surface surf StandardSpecular vertex:vert fullforwardshadows noforwardadd exclude_path:deferred exclude_path:prepass nolightmap nodynlightmap nometa
+ #pragma surface surf StandardSpecular vertex:vert finalcolor:Limit fullforwardshadows noforwardadd exclude_path:deferred exclude_path:prepass nolightmap nodynlightmap nometa
  #pragma target 3.5
  #pragma multi_compile_local _ CITY_LOW
  #include "PeakCityCore.cginc"
@@ -34,6 +34,7 @@ Shader "Peak/City" {
   v.tangent=float4(t,-1);
   o.wall=v.texcoord.xy; o.dims=v.texcoord1; o.face=UnityObjectToWorldNormal(n);
  }
+ void Limit(Input IN, SurfaceOutputStandardSpecular o, inout fixed4 c) { c.rgb=CityLimit(c.rgb); }
  void surf(Input IN, inout SurfaceOutputStandardSpecular o)
  {
   float style; float3 n=normalize(IN.face);

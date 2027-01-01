@@ -166,7 +166,7 @@ public sealed class GameHud : MonoBehaviour
     }
     public void OpenPause()
     {
-        var c=Page("pause","Paused",520,450);
+        var c=Page("pause","Paused",520,410);
         Row(c,0,"play",Green,"Resume",null,Close);Row(c,1,"map",Orange,"Map",null,OpenMap);
         Row(c,2,"settings",Gray,"Settings",updates.Available!=null?"Update ready":null,OpenSettings);Row(c,3,"home",Blue,"Back to Times Square",null,()=>{Close();game.Travel(game.Player.spawn);});
         Write(Box("Version",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,10),new Vector2(400,24)),"Peak "+Application.version,15,new Color(1,1,1,.4f),TextAnchor.MiddleCenter);

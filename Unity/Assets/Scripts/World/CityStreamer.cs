@@ -193,7 +193,7 @@ namespace OverPeak.World
         // Returns true when the hero is close to ground that is not ready.
         private bool Choose(Vector3 hero,Vector3 camera,Vector3 forward,Vector3 velocity)
         {
-            float now=Time.unscaledTime;bool urgent=false;
+            float now=Time.realtimeSinceStartup;bool urgent=false; // real time: LoadNow calls this many times within one frame
             // Window that holds both rings including the look-ahead.
             float lead=CityRings.LeadSeconds,reach=rings.far+CityRings.Hold;
             int x0=CityPack.TileOf(Mathf.Min(camera.x-reach,hero.x+velocity.x*lead-rings.near)),x1=CityPack.TileOf(Mathf.Max(camera.x+reach,hero.x+velocity.x*lead+rings.near));

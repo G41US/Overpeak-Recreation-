@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hand-modelled New York landmarks -> Assets/Resources/NYC/landmarks.bytes (format: Documentation/NEW_YORK.md).
+"""Hand-modelled New York landmarks -> Unity/Assets/Resources/NYC/landmarks.bytes (format: NEW_YORK.md).
 
 Every builder runs twice, near and far (m.far). Local frames: x along the street (east), z uptown, y up, metres.
 Real footprints come from $NYC_CACHE/landmark_footprints.json, bridge carriageways from $NYC_CACHE/roads.pkl.
@@ -10,7 +10,7 @@ from shapely.geometry import Polygon, MultiPolygon
 from shapely import constrained_delaunay_triangles
 
 CACHE = os.environ.get("NYC_CACHE", "/home/claude/nyc-cache")
-OUT = os.environ.get("NYC_LM_OUT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../Assets/Resources/NYC/landmarks.bytes")
+OUT = os.environ.get("NYC_LM_OUT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../Unity/Assets/Resources/NYC/landmarks.bytes")
 FOOT = json.load(open(f"{CACHE}/landmark_footprints.json"))
 RING = {b["name"]: b for b in FOOT["buildings"]}
 GRID = -29.0  # Manhattan street grid, degrees

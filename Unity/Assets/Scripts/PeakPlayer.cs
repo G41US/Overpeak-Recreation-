@@ -112,7 +112,7 @@ public sealed class PeakPlayer : MonoBehaviour
         float left=safe.xMin,right=safe.xMax,bottom=Screen.height-safe.yMin,middle=(Screen.height-safe.yMax+Screen.height-safe.yMin)*.5f;
         void Place(Pad p,float x,float y,float w,float h) => pads[(int)p]=new Rect(x-w*u/2,y-h*u/2,w*u,h*u);
         Place(Pad.Walk,left+125*u,bottom-121.5f*u,250,243);
-        Place(Pad.Fly,left+29.61f*u,middle-46.92f*u,62,62);
+        Place(Pad.Fly,left+48*u,middle-46.92f*u,62,62);
         Place(Pad.Boost,left+125*u,bottom-271*u,Flying?40:0,Flying?40:0);
         Place(Pad.Punch,right-60*u,bottom-60*u,100,100);
         Place(Pad.Beam,right-37.5f*u,bottom-159.8f*u,55,55);
