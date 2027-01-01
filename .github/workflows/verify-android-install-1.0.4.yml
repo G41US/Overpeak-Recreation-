@@ -1,0 +1,59 @@
+name: Verify Android 15 installation and upgrade of release APKs
+on:
+  push:
+    branches: [dot/verify-android-install-1.0.4]
+    paths: ['.github/workflows/verify-android-install-1.0.4.yml']
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Download the exact released APKs
+        run: |
+          set -euo pipefail
+          for version in 1.0.1 1.0.4; do
+            curl -fL --retry 3 "https://github.com/G41US/Overpeak-Recreation-/releases/download/peak-android-v$version/PeakSandbox.apk" -o "Peak-$version.apk"
+          done
+          printf '%s  %s\n' d4e82a695458d3ab51d2fae7ceb6e85ef9e4825a90bc6f6cdf53566a7b006da6 Peak-1.0.1.apk fa086595cbec23f4b625062e79ac3fbb3871ce0921a2b80ba59398c1df29333c Peak-1.0.4.apk | sha256sum -c -
+      - name: Prepare Android 15 emulator with ARM translation
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          echo no | avdmanager create avd --force --name peak_api35 --package 'system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -avd peak_api35 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          timeout 300 adb wait-for-device
+          for i in $(seq 1 150); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell getprop ro.product.cpu.abilist
+          adb shell getprop ro.build.version.release
+          adb shell getprop ro.product.cpu.abilist | grep -q arm64-v8a
+      - name: Actual package manager installs and upgrade
+        run: |
+          set -euxo pipefail
+          adb logcat -c
+          adb install --no-streaming Peak-1.0.4.apk | tee -a install.log
+          adb shell dumpsys package com.g41us.peaksandbox | grep -E 'versionCode=20|versionName=1.0.4' | tee -a install.log
+          adb uninstall com.g41us.peaksandbox
+          adb install --no-streaming Peak-1.0.1.apk | tee -a install.log
+          adb shell dumpsys package com.g41us.peaksandbox | grep -E 'versionCode=17|versionName=1.0.1' | tee -a install.log
+          adb install -r --no-streaming Peak-1.0.4.apk | tee -a install.log
+          adb shell dumpsys package com.g41us.peaksandbox | grep -E 'versionCode=20|versionName=1.0.4' | tee -a install.log
+          echo 'ANDROID INSTALL AND UPGRADE VERIFIED' | tee -a install.log
+      - name: Capture package manager logs
+        if: always()
+        run: adb logcat -d -s PackageManager PackageInstaller installd AndroidRuntime > package-manager.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-install-logs
+          path: |
+            install.log
+            emulator.log
+            package-manager.log
