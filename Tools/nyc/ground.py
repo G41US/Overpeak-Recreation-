@@ -62,6 +62,8 @@ def layers(roads, buildings):
     out["path"] = Layer(np.array(paths, object))
     deck = [(shapely.LineString(r[4] / 10), r[1] / 10 + 4) for r in roads if r[2] & 2]
     out["deck"] = Layer(np.array([d[0] for d in deck], object), np.array([d[1] for d in deck]))
+    low = [(shapely.LineString(r[4] / 10), r[1] / 10 + 8) for r in roads if not r[2] & 2]
+    out["low"] = Layer(np.array([d[0] for d in low], object), np.array([d[1] for d in low]))
     t = pq.read_table(f"{CACHE}/ov_land.parquet").to_pandas()
     p = shapely.from_wkb(t[t["class"] == "tree"].g.to_numpy())
     out["ovtree"] = Layer(p[shapely.get_dimensions(p) == 0])
@@ -100,6 +102,8 @@ def faces(W, L, tx, tz):
     box = shapely.box(0, 0, T, T)
     dg, dw = L["deck"].near(M)
     deck = shapely.union_all(shapely.transform(shapely.buffer(dg, dw, quad_segs=2), lambda c: c - off)) if len(dg) else shapely.Polygon()
+    lg, lw = L["low"].near(M)
+    low = shapely.union_all(shapely.transform(shapely.buffer(lg, lw, quad_segs=2), lambda c: c - off)) if len(lg) else shapely.Polygon()
     edge = [shapely.boundary(box)] + [shapely.intersection(shapely.boundary(v), box) for v in loc.values()]
     net = shapely.union_all(np.concatenate([np.atleast_1d(e) for e in edge]), grid_size=.05)
     f = polygons(shapely.polygonize([net]))
@@ -111,8 +115,8 @@ def faces(W, L, tx, tz):
             continue
         hit = np.zeros(len(f), bool)
         hit[shapely.STRtree(loc[k]).query(p, "within")[0]] = True
-        if v == ROAD:  # a bridge at street level needs ground of its own; decks with their own height do not
-            hit &= (lab != SEA) | ~shapely.contains(deck, p)
+        if v == ROAD:  # a bridge at street level needs ground of its own; decks with their own height and tunnels do not
+            hit &= (lab != SEA) | ~shapely.contains(deck, p) & shapely.contains(low, p)
         elif v != REST:
             hit &= lab != SEA
         lab[hit] = v
