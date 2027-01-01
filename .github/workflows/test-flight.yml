@@ -127,6 +127,7 @@ jobs:
           grep -q "PeakTest: recovered 16_cruise state=flight clip=1891" shots/player.log
           grep -q "PeakTest: recovered 17_turbo state=turbo clip=1875" shots/player.log
           grep -q "PeakTest: recovered actors OK" shots/player.log
+          grep -q "PeakTest: original hover launch and reversal marker timing OK" shots/player.log
           grep -q "PeakTest: directional flight and effects OK" shots/player.log
           grep -q "PeakTest: interactive lift, prop break and rescue/pursuit/debris mission tests OK" shots/player.log
           grep -q "PeakTest: mobile quality policy OK" shots/player.log

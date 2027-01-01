@@ -332,12 +332,48 @@ public sealed class AutoTest : MonoBehaviour
             yield return Shot(name);Show(ui,false);hero.TestSide=true;yield return null;yield return Shot(name+"_side");hero.TestSide=false;Show(ui,true);
         }
         var fx=hero.GetComponent<FlightEffects>();
-        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(28,4,true,Vector2.left,false);
-        for(int i=0;i<8;i++)yield return null;float leftBank=recovered.Bank;
-        if(recovered.DirectionalBlend.x>-.1f||leftBank<5||!fx||!fx.WindTrailActive){Log("FAILED left directional flight");Application.Quit(1);yield break;}
-        yield return Shot("21_left_bank");hero.TestPose(28,4,true,Vector2.right,false);
-        for(int i=0;i<8;i++)yield return null;
-        if(recovered.DirectionalBlend.x<.1f||recovered.Bank>-5||recovered.Glide<=0){Log("FAILED right directional flight");Application.Quit(1);yield break;}
+        if(!fx){Log("FAILED missing flight effects");Application.Quit(1);yield break;}
+        // The recovered hover launch and reversal now gate acceleration at their
+        // source animation markers. Observe the bank during the turn, and separately
+        // require actual acceleration/trails after the gate (not at frame eight).
+        game.Travel(new Vector3(-1900,650,-5200));
+        float start=Time.time,launchMarker=-1,turnMarker=-1;
+        int launchCount=0,turnCount=0;
+        void FlightMarker(string name,Vector3 at){
+            if(name=="StartFlight"){launchMarker=Time.time;launchCount++;}
+            if(name=="UTurnFlightForce"){turnMarker=Time.time;turnCount++;}
+        }
+        hero.AnimationEvent+=FlightMarker;
+        hero.TestPose(28,4,true,Vector2.left,false);
+        Vector3 cameraRight=Quaternion.Euler(0,28,0)*Vector3.right;
+        bool leftLean=false,leftCruise=false,prematureAcceleration=false;
+        for(int i=0;i<36;i++){
+            yield return null;
+            leftLean|=recovered.DirectionalBlend.x<-.1f&&recovered.Bank>=5;
+            if(launchCount==0&&hero.Speed>PeakPlayer.HoverSpeed+1)prematureAcceleration=true;
+            leftCruise=hero.FlightLaunchReady&&fx.WindTrailActive&&Vector3.Dot(hero.Velocity,-cameraRight)>13;
+            if(leftLean&&leftCruise&&launchCount==1)break;
+        }
+        if(!leftLean||!leftCruise||prematureAcceleration||launchCount!=1||
+            launchMarker-start<PeakAnimationTiming.HoverLaunch-.035f||launchMarker-start>PeakAnimationTiming.HoverLaunch+.1f){
+            Log("FAILED left directional flight: lean="+leftLean+" cruise="+leftCruise+" premature="+prematureAcceleration+" launch="+(launchMarker-start)+" count="+launchCount+" speed="+hero.Speed);Application.Quit(1);yield break;
+        }
+        yield return Shot("21_left_bank");
+        float reverseStart=Time.time;bool rightLean=false,sawUTurn=false,rightCruise=false;
+        hero.TestPose(28,4,true,Vector2.right,false);
+        for(int i=0;i<42;i++){
+            yield return null;
+            rightLean|=recovered.DirectionalBlend.x>.1f&&recovered.Bank<=-5;
+            sawUTurn|=hero.UTurnActive;
+            rightCruise=Vector3.Dot(hero.Velocity,cameraRight)>13&&recovered.Glide>0&&fx.WindTrailActive;
+            if(rightLean&&sawUTurn&&rightCruise&&turnCount==1&&!hero.UTurnActive)break;
+        }
+        hero.AnimationEvent-=FlightMarker;
+        if(!rightLean||!sawUTurn||!rightCruise||hero.UTurnActive||turnCount!=1||launchCount!=1||
+            turnMarker-reverseStart<PeakAnimationTiming.UTurn-.035f||turnMarker-reverseStart>PeakAnimationTiming.UTurn+.1f){
+            Log("FAILED right directional flight: lean="+rightLean+" reversal="+sawUTurn+" cruise="+rightCruise+" marker="+(turnMarker-reverseStart)+" count="+turnCount+" velocity="+hero.Velocity);Application.Quit(1);yield break;
+        }
+        Log("original hover launch and reversal marker timing OK");
         yield return Shot("22_right_bank");hero.TestPose(28,4,true,Vector2.up,true);
         for(int i=0;i<40;i++)yield return null;
         if(!fx.TurboTrailActive||fx.ActiveTrailParticleCount>200){Log("FAILED bounded turbo effects");Application.Quit(1);yield break;}
