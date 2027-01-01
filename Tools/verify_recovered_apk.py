@@ -20,6 +20,7 @@ wardrobe=root/"Unity/Assets/Resources/Wardrobe/Icons"
 wardrobe_icons={p.stem for p in wardrobe.glob("*.png")}
 assert len(wardrobe_icons)==14
 other_sources={"transport_routes":root/"Unity/Assets/Resources/NYC/transport_routes.json","Fragments":root/"Unity/Assets/Resources/RecoveredDestruction/Fragments.json"}
+other_sources["SkylinePose"]=root/"Unity/Assets/Resources/UI/SkylinePose.json"
 other_expected={n:p.read_bytes() for n,p in other_sources.items()}
 app=APK(str(path))
 assert app.get_package()=="com.g41us.peaksandbox"
@@ -27,7 +28,8 @@ assert app.get_androidversion_name()==version and app.get_androidversion_code()=
 certs={c.sha256_fingerprint.replace(" ","").lower() for c in app.get_certificates()}
 assert "bba55463e4f727b0d64372d2b20c041b9527e1f1caabe64f3d75ceeee702abf8" in certs, "Wrong APK signing certificate"
 with zipfile.ZipFile(path) as z:
-    assert b"RecoveredFlightHero" in z.read("assets/bin/Data/Managed/Metadata/global-metadata.dat")
+    metadata=z.read("assets/bin/Data/Managed/Metadata/global-metadata.dat")
+    assert all(name in metadata for name in (b"RecoveredFlightHero",b"PeakSkylinePortrait",b"SonicBoom",b"EyeLaserPass")), "Required gameplay classes missing"
     env=UnityPy.load(z.read("assets/bin/Data/data.unity3d"))
     assets={}
     npc_seen=set();other_seen=set();game_objects=set()
@@ -59,5 +61,5 @@ with zipfile.ZipFile(path) as z:
     assert {"Original_Taxi","Original_Jeep","Original_Police","Original_Van","Original_Kooper","Original_Panda","Original_FluxLine_GT","Original_Truck","Original_Ponziac","Original_Krish_300c","Original_Truck2"}<=game_objects
     assert {"Original_Bench","Original_MailBox","Original_GasPump","Original_SingleCone"}<=game_objects
     assert {"Original_Train","Original_Airliner","Original_Helicopter","Original_SpeedBoat","Original_SportBoat","Original_JetSki","Original_Biplane"}<=game_objects
-    assert {"Suit_Alt","Eye","Button_Hover","Button_Attack","Button_Boost","Button_Laser","Button_Force","Tutorial_Button_FlightLock","Knob","Circle_Low"}<=sprites
-print(f"APK VERIFIED: {version} / {code}, 65 original bones, 53 exact tracks, 11 vehicle+4 prop+7 transport prefabs, 11 civilian rigs and 10 original gait packs, 14 outfit icons, original fracture and route data, original textures and controls, release signature; sha256="+hashlib.sha256(path.read_bytes()).hexdigest())
+    assert {"Suit_Alt","Eye","Button_Hover","Button_Attack","Button_Boost","Button_Laser","Button_Force","Tutorial_Button_FlightLock","Knob","Circle_Low","SkylineBackdrop"}<=sprites
+print(f"APK VERIFIED: {version} / {code}, 65 original bones, 53 exact tracks, 11 vehicle+4 prop+7 transport prefabs, 11 civilian rigs and 10 original gait packs, 14 outfit icons, original fracture and route data, original textures and controls, Skyline backdrop and pose, gameplay effects, release signature; sha256="+hashlib.sha256(path.read_bytes()).hexdigest())

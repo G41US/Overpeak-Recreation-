@@ -82,6 +82,9 @@ public sealed class PeakPlayer : MonoBehaviour
     bool meleeHeld,meleeWasHeld,padMelee,impactPending;
     LineRenderer beamGlow,beamGlowRight;
     ParticleSystem beamImpact;
+    RecoveredFlightHero beamHero;
+    Vector3 beamAimPosition,beamAimDirection;
+    public bool BeamLinesActive=>ray&&rayRight&&beamGlow&&beamGlowRight&&ray.enabled&&rayRight.enabled&&beamGlow.enabled&&beamGlowRight.enabled;
     public int LastMeleeHits {get;private set;}
     public float LastMeleeDamage {get;private set;}
 
@@ -122,10 +125,12 @@ public sealed class PeakPlayer : MonoBehaviour
         if (!shader) shader = Shader.Find("Unlit/Color");
         if (shader) {
             energy = new Material(shader);
-            ray = Effect("Left eye beam", 2, .075f);
-            rayRight = Effect("Right eye beam", 2, .075f);
-            beamGlow=Effect("Left eye beam glow",2,.22f);
-            beamGlowRight=Effect("Right eye beam glow",2,.22f);
+            ray = Effect("Left eye beam", 2, .028f);
+            rayRight = Effect("Right eye beam", 2, .028f);
+            beamGlow=Effect("Left eye beam glow",2,.075f);
+            beamGlowRight=Effect("Right eye beam glow",2,.075f);
+            ray.startWidth=rayRight.startWidth=.018f;ray.endWidth=rayRight.endWidth=.042f;
+            beamGlow.startWidth=beamGlowRight.startWidth=.045f;beamGlow.endWidth=beamGlowRight.endWidth=.10f;
             beamGlow.startColor=beamGlowRight.startColor=new Color(1,.22f,.04f,.38f);
             beamGlow.endColor=beamGlowRight.endColor=new Color(1,.4f,.06f,.12f);
             var impactObject=new GameObject("Beam contact sparks");impactObject.transform.SetParent(transform,false);
@@ -138,6 +143,7 @@ public sealed class PeakPlayer : MonoBehaviour
             ring = Effect("Shock wave", 48, .3f);
             ring.loop = true;
         }
+        gameObject.AddComponent<EyeLaserPass>();
         Respawn();
     }
 
@@ -336,7 +342,7 @@ public sealed class PeakPlayer : MonoBehaviour
         if(testing){
             if(!testGesture){movement=testStick;stickVisual=testStick;FlightEngaged=Flying&&testStick.sqrMagnitude>.01f;turbo=testTurbo;}
             else {movement=touchMovement;turbo=false;FlightEngaged=Flying&&(usingStick?stickExtended:locked);}
-            beam=lift=drop=pulse=punch=reset=toggleFlight=meleeHeld=false;
+            beam=testBeamHeld;lift=drop=pulse=punch=reset=toggleFlight=meleeHeld=false;
         }
 #endif
         turbo&=FlightEngaged;Turbo=turbo;Strafe=movement.x;
@@ -426,31 +432,14 @@ public sealed class PeakPlayer : MonoBehaviour
         CameraObstructed=tuck>.03f||slideTuck>.03f||slipTuck>.03f;
         CameraTargetFov=CameraObstructed?PeakCameraFraming.TuckedFov(framing.Fov,CameraActualDistance/Mathf.Max(.01f,offset.magnitude)):framing.Fov;
         View.transform.SetPositionAndRotation(at,aim);
+        beamAimPosition=at;beamAimDirection=aim*Vector3.forward;
+        if(beam&&!wasBeam)PosePower("laserstart",2f);else if(!beam&&wasBeam&&PowerPose=="laserstart")PowerPose=Holding?"carlift":"";wasBeam=beam;
         View.nearClipPlane=Mathf.Clamp(CameraActualDistance*.1f,.08f,.6f); // a far plane of 8 km needs the near plane as deep as possible
 #if PEAK_AUTOTEST
         if(TestSide){var middle=transform.position+Vector3.up*TestAim;View.transform.position=middle+Quaternion.Euler(0,heading+TestAngle,0)*Vector3.forward*TestRange+Vector3.up*TestRange*.17f;View.transform.LookAt(middle);View.fieldOfView=50;return;}
 #endif
         View.fieldOfView=PeakCameraFraming.Smooth(View.fieldOfView,CameraTargetFov,dt,CameraObstructed?12:6);
-        if(beam&&!wasBeam)PosePower("laserstart",2f);else if(!beam&&wasBeam&&PowerPose=="laserstart")PowerPose=Holding?"carlift":"";wasBeam=beam;
-        if (ray) ray.enabled=beam;if(rayRight)rayRight.enabled=beam;if(beamGlow)beamGlow.enabled=beam;if(beamGlowRight)beamGlowRight.enabled=beam;
-        if (beam) {
-            Vector3 eyes=transform.position+Vector3.up*(Flying?1.38f:1.65f)+transform.forward*.12f;
-            Vector3 from=eyes-transform.right*.075f,otherEye=eyes+transform.right*.075f;
-            var visual=GetComponent<RecoveredFlightHero>();if(visual)visual.EyeOrigins(out from,out otherEye);
-            Ray sight=new Ray(View.transform.position,View.transform.forward);
-            Vector3 to=Physics.Raycast(sight,out RaycastHit hit,350,Mask,QueryTriggerInteraction.Ignore)?hit.point:sight.GetPoint(350);
-            if (Physics.Raycast(from,(to-from).normalized,out RaycastHit target,Vector3.Distance(from,to)+.12f,Mask,QueryTriggerInteraction.Ignore)) {
-                to=target.point;
-                if (Time.time>=nextHit) {
-                    nextHit=Time.time+.11f;
-                    ApplyHit(target.collider,18*Mathf.Clamp(BeamDamageMultiplier,.1f,5)*PeakProgression.LaserMultiplier,target.point);
-                    if(beamImpact){beamImpact.transform.position=target.point;beamImpact.Emit(6);}
-                }
-            }
-            if (ray) { ray.SetPosition(0,from); ray.SetPosition(1,to); } if(rayRight){rayRight.SetPosition(0,otherEye);rayRight.SetPosition(1,to);}
-            if(beamGlow){beamGlow.SetPosition(0,from);beamGlow.SetPosition(1,to);}
-            if(beamGlowRight){beamGlowRight.SetPosition(0,otherEye);beamGlowRight.SetPosition(1,to);}
-        }
+
         if(impactPending&&Time.time>=impactAt){impactPending=false;ResolveMelee();}
         // Lift/throw interacts with actual traffic, civilians, street props and patrol targets.
         if(pulse&&Time.time>=nextPulse){
@@ -479,6 +468,43 @@ public sealed class PeakPlayer : MonoBehaviour
         }
         if(heldDrone&&heldDrone.health>0)heldDrone.transform.position=Vector3.Lerp(heldDrone.transform.position,focus+View.transform.forward*12,1-Mathf.Exp(-12*Time.deltaTime));
         if(ring)ring.enabled=false;
+    }
+
+    // Called only by EyeLaserPass, after all pose/root/foot corrections and camera effects.
+    public void RenderEyeBeams()
+    {
+        if(!beamHero)beamHero=GetComponent<RecoveredFlightHero>();
+        bool on=beam&&View&&beamHero&&beamHero.HasEyeEmitters;
+        if(ray)ray.enabled=on;if(rayRight)rayRight.enabled=on;if(beamGlow)beamGlow.enabled=on;if(beamGlowRight)beamGlowRight.enabled=on;
+        if(!on)return;
+        beamHero.EyeOrigins(out Vector3 left,out Vector3 right);
+        Vector3 origin=View.transform.position,forward=View.transform.forward;
+#if PEAK_AUTOTEST
+        if(TestSide){origin=beamAimPosition;forward=beamAimDirection;}
+#endif
+        var sight=new Ray(origin,forward);
+        Vector3 aim=Physics.Raycast(sight,out RaycastHit cameraHit,350,Mask,QueryTriggerInteraction.Ignore)?cameraHit.point:sight.GetPoint(350);
+        Vector3 leftEnd=EyeContact(left,aim,out RaycastHit leftHit),rightEnd=EyeContact(right,aim,out RaycastHit rightHit);
+        if(ray){ray.SetPosition(0,left);ray.SetPosition(1,leftEnd);}
+        if(rayRight){rayRight.SetPosition(0,right);rayRight.SetPosition(1,rightEnd);}
+        if(beamGlow){beamGlow.SetPosition(0,left);beamGlow.SetPosition(1,leftEnd);}
+        if(beamGlowRight){beamGlowRight.SetPosition(0,right);beamGlowRight.SetPosition(1,rightEnd);}
+        if(Time.time<nextHit||(!leftHit.collider&&!rightHit.collider))return;
+        // Keep the old total damage cadence. Both rays stop independently, but
+        // never double the hero's damage simply because both eyes hit a collider.
+        RaycastHit damage=leftHit.collider&&(!rightHit.collider||leftHit.distance<=rightHit.distance)?leftHit:rightHit;
+        nextHit=Time.time+.11f;
+        ApplyHit(damage.collider,18*Mathf.Clamp(BeamDamageMultiplier,.1f,5)*PeakProgression.LaserMultiplier,damage.point);
+        if(beamImpact){
+            if(leftHit.collider){beamImpact.transform.position=leftHit.point;beamImpact.Emit(3);}
+            if(rightHit.collider){beamImpact.transform.position=rightHit.point;beamImpact.Emit(3);}
+        }
+    }
+    static Vector3 EyeContact(Vector3 from,Vector3 aim,out RaycastHit hit)
+    {
+        Vector3 delta=aim-from;float distance=delta.magnitude;
+        if(distance>.001f&&Physics.Raycast(from,delta/distance,out hit,distance+.12f,Mask,QueryTriggerInteraction.Ignore))return hit.point;
+        hit=default;return aim;
     }
 
     // Moves the camera along a step as far as there is room; tuck remembers how much of the step is still held back.
@@ -577,14 +603,23 @@ public sealed class PeakPlayer : MonoBehaviour
     }
 
 #if PEAK_AUTOTEST
-    bool testing,testTurbo,testGesture,testGestureHeld,testGestureWasHeld,testFlightLockTap; Vector2 testStick,testGesturePoint; Pad testGesturePad; [System.NonSerialized] public bool TestSide; [System.NonSerialized] public float TestAngle=115,TestRange=4.2f,TestAim=1;
+    bool testing,testTurbo,testGesture,testGestureHeld,testGestureWasHeld,testFlightLockTap,testBeamHeld; Vector2 testStick,testGesturePoint; Pad testGesturePad; [System.NonSerialized] public bool TestSide; [System.NonSerialized] public float TestAngle=115,TestRange=4.2f,TestAim=1;
     public void TestMelee(bool charged){nextPunch=0;QueueMelee(charged);if(impactPending){impactPending=false;ResolveMelee();}}
     public void TestCombatBeam(float dt,bool pressed){beam=pressed;TickCombatInput(dt);}
     public bool TestHold(CityInteractable actor){if(!actor.TryHold())return false;heldWorld=actor;return true;}
-    public void TestPose(float y,float p,bool fly,Vector2 stick,bool fast){testing=true;testGesture=testGestureHeld=testGestureWasHeld=testFlightLockTap=false;stickExtended=locked=false;yaw=heading=y;pitch=p;glide=Vector2.zero;turnSide=0;Flying=fly;testStick=stick;testTurbo=fast;}
+    public void TestPose(float y,float p,bool fly,Vector2 stick,bool fast){testing=true;testGesture=testGestureHeld=testGestureWasHeld=testFlightLockTap=testBeamHeld=false;stickExtended=locked=false;yaw=heading=y;pitch=p;glide=Vector2.zero;turnSide=0;Flying=fly;testStick=stick;testTurbo=fast;}
     // point in top-left-origin pixels, matching PadRect. Call with held:false to release.
     public void TestJoystickPointer(Vector2 point,bool held){testing=true;testGesture=true;testGesturePoint=point;testGestureHeld=held;}
     public void TestFlightLockTap(){testing=true;testGesture=true;testFlightLockTap=true;}
+    public void TestHoldBeam(bool held){testing=true;testBeamHeld=held;}
+    // GetPosition reads the actual world-space LineRenderer starts, not cached origin values.
+    public bool TestBeamStarts(out Vector3 left,out Vector3 right,out Vector3 leftGlow,out Vector3 rightGlow)
+    {
+        left=right=leftGlow=rightGlow=Vector3.zero;
+        if(!BeamLinesActive)return false;
+        left=ray.GetPosition(0);right=rayRight.GetPosition(0);leftGlow=beamGlow.GetPosition(0);rightGlow=beamGlowRight.GetPosition(0);
+        return ray.useWorldSpace&&rayRight.useWorldSpace&&beamGlow.useWorldSpace&&beamGlowRight.useWorldSpace;
+    }
     public void TestOrbit(float cameraYaw,float cameraPitch){yaw=cameraYaw;pitch=cameraPitch;glide=Vector2.zero;}
 #endif
 

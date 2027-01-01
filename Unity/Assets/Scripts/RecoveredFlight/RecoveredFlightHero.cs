@@ -20,6 +20,17 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     readonly Transform[] joints=new Transform[BoneCount];
     readonly bool[] upperBody=new bool[BoneCount];
     Transform head;
+    sealed class Pupil
+    {
+        public readonly int[] index=new int[3];
+        public readonly Vector3[] rest=new Vector3[3];
+        public readonly BoneWeight[] skin=new BoneWeight[3];
+        public Vector3 barycentric;
+    }
+    readonly Pupil[] pupils=new Pupil[2];
+    Matrix4x4[] pupilBind;
+    SkinnedMeshRenderer eyeSkin;
+    public bool HasEyeEmitters=>eyeSkin&&pupils[0]!=null&&pupils[1]!=null;
     readonly Quaternion[] displayed=new Quaternion[PoseCount],from=new Quaternion[PoseCount],to=new Quaternion[PoseCount],
         a=new Quaternion[PoseCount],b=new Quaternion[PoseCount],neutral=new Quaternion[PoseCount],additive=new Quaternion[PoseCount];
     readonly List<Mesh> ownedMeshes=new List<Mesh>();
@@ -118,9 +129,15 @@ public sealed class RecoveredFlightHero : MonoBehaviour
             var skin=child.AddComponent<SkinnedMeshRenderer>();
             skin.bones=joints;skin.rootBone=joints[0];skin.sharedMesh=mesh;skin.sharedMaterials=mats;skin.quality=SkinQuality.Bone4;
             skin.localBounds=new Bounds(Vector3.zero,Vector3.one*5f);skin.updateWhenOffscreen=true;
+            if(part.name=="Skin"&&part.cuts.Length>1)
+            {
+                eyeSkin=skin;pupilBind=bind;
+                FindPupils(allVerts[n],allUvs[n],weights,part.tri,part.cuts[0],part.cuts[1]);
+            }
         }
         visual.SetParent(player.transform,false);
         if(cape==null||legs[1]==null)throw new InvalidOperationException("Recovered original cape missing");
+        if(!HasEyeEmitters)throw new InvalidOperationException("Recovered eye pupil geometry missing");
         ready=true;
         if (!player.GetComponent<FlightEffects>()) player.gameObject.AddComponent<FlightEffects>();
         ResetPose();
@@ -266,11 +283,58 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         for(int i=0;i<PoseCount;i++)displayed[i]=blend>=1?to[i]:Quaternion.Slerp(from[i],to[i],w);
         ApplyPose(dt);MoveCape(dt);
     }
+    // The original Eye texture has its pupil precisely at UV (.5,.5).
+    // Locate that point on each actual eye-material triangle; select front surface if
+    // UVs overlap. Use the same bind matrices and linear bone weights as the rendered mesh.
+    void FindPupils(Vector3[] vertices,Vector2[] uv,BoneWeight[] weights,int[] triangles,int start,int count)
+    {
+        float[] front={float.NegativeInfinity,float.NegativeInfinity};
+        for(int k=start;k<start+count;k+=3)
+        {
+            int i=triangles[k],j=triangles[k+1],l=triangles[k+2];
+            int side=vertices[i].x<0?0:1;
+            if((vertices[j].x<0?0:1)!=side||(vertices[l].x<0?0:1)!=side)continue;
+            Vector2 a=uv[i],b=uv[j],c=uv[l],p=Vector2.one*.5f;
+            float det=(b.y-c.y)*(a.x-c.x)+(c.x-b.x)*(a.y-c.y);
+            if(Mathf.Abs(det)<1e-9f)continue;
+            float x=((b.y-c.y)*(p.x-c.x)+(c.x-b.x)*(p.y-c.y))/det;
+            float y=((c.y-a.y)*(p.x-c.x)+(a.x-c.x)*(p.y-c.y))/det;
+            float z=1-x-y;
+            if(Mathf.Min(x,Mathf.Min(y,z))<-.00001f)continue;
+            float depth=vertices[i].z*x+vertices[j].z*y+vertices[l].z*z;
+            if(depth<=front[side])continue;
+            front[side]=depth;
+            var pupil=pupils[side]=new Pupil{barycentric=new Vector3(x,y,z)};
+            pupil.index[0]=i;pupil.index[1]=j;pupil.index[2]=l;
+            for(int v=0;v<3;v++){pupil.rest[v]=vertices[pupil.index[v]];pupil.skin[v]=weights[pupil.index[v]];}
+        }
+    }
+    Vector3 SkinPoint(Vector3 v,int bone,float weight)
+        =>weight>0?joints[bone].TransformPoint(pupilBind[bone].MultiplyPoint3x4(v))*weight:Vector3.zero;
+    Vector3 SkinVertex(Vector3 v,BoneWeight b)
+        =>SkinPoint(v,b.boneIndex0,b.weight0)+SkinPoint(v,b.boneIndex1,b.weight1)+SkinPoint(v,b.boneIndex2,b.weight2)+SkinPoint(v,b.boneIndex3,b.weight3);
+    Vector3 PupilWorld(Pupil pupil)
+        =>SkinVertex(pupil.rest[0],pupil.skin[0])*pupil.barycentric.x+
+          SkinVertex(pupil.rest[1],pupil.skin[1])*pupil.barycentric.y+
+          SkinVertex(pupil.rest[2],pupil.skin[2])*pupil.barycentric.z;
     public void EyeOrigins(out Vector3 left,out Vector3 right)
     {
-        var at=head?head.position+head.up*.115f+player.transform.forward*.08f:player.transform.position+Vector3.up*1.65f;
-        left=at-player.transform.right*.065f;right=at+player.transform.right*.065f;
+        if(HasEyeEmitters){left=PupilWorld(pupils[0]);right=PupilWorld(pupils[1]);}
+        else {left=right=Vector3.zero;}
     }
+#if PEAK_AUTOTEST
+    // Independent check against Unity's baked skin geometry, not the manual skin formula.
+    public bool TestRenderedEyeOrigins(out Vector3 left,out Vector3 right)
+    {
+        left=right=Vector3.zero;if(!HasEyeEmitters)return false;
+        var baked=new Mesh();
+        try {
+            eyeSkin.BakeMesh(baked);var v=baked.vertices;
+            Vector3 Sample(Pupil p)=>eyeSkin.transform.TransformPoint(v[p.index[0]]*p.barycentric.x+v[p.index[1]]*p.barycentric.y+v[p.index[2]]*p.barycentric.z);
+            left=Sample(pupils[0]);right=Sample(pupils[1]);return true;
+        }finally{Destroy(baked);}
+    }
+#endif
     float Air(Quaternion root)
     {
         Vector3 up=root*Vector3.up;

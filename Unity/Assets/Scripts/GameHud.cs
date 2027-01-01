@@ -17,6 +17,8 @@ public sealed class GameHud : MonoBehaviour
     readonly Dictionary<Pad,(RectTransform root,Image back,RawImage icon)> pads=new Dictionary<Pad,(RectTransform,Image,RawImage)>();
     readonly Dictionary<string,Texture2D> icons=new Dictionary<string,Texture2D>(); string current=""; float toastUntil,nextText; float mapZoom=8; Vector2 mapCenter; Rect safeArea; RectTransform dot;
     int suitPreview,skillPage;bool previewCamera;
+    PeakSkylinePortrait skylinePortrait;Texture2D skylineShade;RectTransform skylineSafe,skylineRail;
+    static readonly Color MenuInk=new Color(.035f,.055f,.095f,.96f),MenuAccent=new Color(.97f,.075f,.16f,1);
     Vector3 oldViewPosition;Quaternion oldViewRotation;float oldViewFov;
 
     // ---- building blocks
@@ -136,7 +138,7 @@ public sealed class GameHud : MonoBehaviour
     void LateUpdate()
     {
         var area=Screen.safeArea;
-        if(area!=safeArea&&Screen.width>0){safeArea=area;safe.anchorMin=new Vector2(area.xMin/Screen.width,area.yMin/Screen.height);safe.anchorMax=new Vector2(area.xMax/Screen.width,area.yMax/Screen.height);}
+        if(area!=safeArea&&Screen.width>0){safeArea=area;safe.anchorMin=new Vector2(area.xMin/Screen.width,area.yMin/Screen.height);safe.anchorMax=new Vector2(area.xMax/Screen.width,area.yMax/Screen.height);if(current=="pause")LayoutSkyline();}
         if(!game.Ready)return;
         if(Input.GetKeyDown(KeyCode.Escape)){if(page)Close();else OpenPause();}
         bool playing=!page;if(reticle.gameObject.activeSelf!=playing){reticle.gameObject.SetActive(playing);controls.alpha=playing?1:0;play.gameObject.SetActive(playing);}
@@ -216,13 +218,17 @@ public sealed class GameHud : MonoBehaviour
     RectTransform Page(string id,string title,float width,float height)
     {
         if(current=="wardrobe"&&id!="wardrobe")EndWardrobePreview();if(page)Destroy(page.gameObject);current=id;Time.timeScale=0;game.Player.ReleaseInput();
-        page=Fill("Menu",screen);Paint(page,new Color(.02f,.03f,.05f,.72f),null,true);
-        var card=Box("Card",page,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,new Vector2(width,height));Paint(card,Card,round,true);
+        page=Fill("Menu",screen);Paint(page,new Color(.02f,.03f,.05f,.85f),null,true);
+        var card=Box("Card",page,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,new Vector2(width,height));
+        float fit=Mathf.Min(1,Mathf.Min((safe.rect.width-20)/width,(safe.rect.height-20)/height));if(fit>0)card.localScale=Vector3.one*fit;
+        card.anchoredPosition=new Vector2((safe.anchorMin.x+safe.anchorMax.x-1)*screen.rect.width*.5f,(safe.anchorMin.y+safe.anchorMax.y-1)*screen.rect.height*.5f);Paint(card,MenuInk,round,true);
+        Paint(Box("Header accent",card,new Vector2(0,1),new Vector2(0,1),new Vector2(18,-24),new Vector2(3,32)),MenuAccent);
         Write(Box("Title",card,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-16),new Vector2(width-140,44)),title,26,Color.white,TextAnchor.MiddleCenter,true);
         var close=Box("Close",card,Vector2.one,Vector2.one,new Vector2(-14,-14),new Vector2(48,48));Paint(close,RowTint,disc,true);Icon(close,"close",22,Dim);Tap(close,id=="pause"?(Action)Close:OpenPause);
         return card;
     }
     public void Close(){if(current=="wardrobe")EndWardrobePreview();if(page)Destroy(page.gameObject);page=null;current="";Time.timeScale=1;}
+    void OnDestroy(){skylinePortrait?.Dispose();if(skylineShade)Destroy(skylineShade);}
     RectTransform Row(RectTransform card,int index,string icon,Color tint,string title,string value,Action tap)
     {
         var r=Box(title,card,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-76-index*70),new Vector2(card.sizeDelta.x-40,62));Paint(r,RowTint,round,true);
@@ -232,14 +238,83 @@ public sealed class GameHud : MonoBehaviour
         if(tap!=null){var n=Icon(r,"next",18,new Color(1,1,1,.35f)).rectTransform;n.anchorMin=n.anchorMax=new Vector2(1,.5f);n.anchoredPosition=new Vector2(-22,0);Tap(r,tap);}
         return r;
     }
+    // Full-screen Skyline concept. Art contains no controls; all labels and
+    // selection states are real Unity UI, driven by the existing menu actions.
+    Texture2D SkylineShade()
+    {
+        if(skylineShade)return skylineShade;
+        const int w=128,h=64;skylineShade=new Texture2D(w,h,TextureFormat.RGBA32,false){name="Skyline cinematic scrim",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
+        var pixels=new Color[w*h];
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++)
+        {
+            float u=x/(w-1f),v=y/(h-1f);
+            float left=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.18f,.65f,u));
+            float bottom=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,.20f,v));
+            float top=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.87f,1,v))*.18f;
+            float alpha=1-(1-left*.98f)*(1-bottom*.66f)*(1-top);
+            pixels[y*w+x]=new Color(.012f,.024f,.052f,alpha);
+        }
+        skylineShade.SetPixels(pixels);skylineShade.Apply(false,true);return skylineShade;
+    }
+    void LayoutSkyline()
+    {
+        if(!skylineSafe||!skylineRail)return;
+        skylineSafe.anchorMin=safe.anchorMin;skylineSafe.anchorMax=safe.anchorMax;
+        float scale=Mathf.Min(1,Mathf.Min(safe.rect.width/1000f,safe.rect.height/700f));if(scale<=0)scale=1;
+        skylineRail.localScale=Vector3.one*scale;skylineRail.anchoredPosition=new Vector2(48*scale,0);
+    }
+    public bool SkylinePauseVisible=>current=="pause"&&page;
+    public bool SkylinePortraitAvailable=>skylinePortrait!=null&&skylinePortrait.Ready;
+#if PEAK_AUTOTEST
+    public bool TestSkylinePortraitPixels()=>skylinePortrait!=null&&skylinePortrait.TestPixels();
+#endif
     public void OpenPause()
     {
-        var c=Page("pause","Paused",640,550);
-        Row(c,0,"play",Green,"Resume",null,Close);Row(c,1,"map",Orange,"Map",null,OpenMap);
-        Row(c,2,"hero",Purple,"Hero wardrobe and skills",null,OpenHero);
-        Row(c,3,"boss",Red,"Boss challenge",game.Patrol.BossActive?"Cancel":"Start",()=>{Close();if(game.Patrol.BossActive)game.Patrol.CancelBossEncounter();else if(!game.Patrol.StartBossEncounter())Say("Challenge unavailable");});
-        Row(c,4,"settings",Gray,"Settings",updates.Available!=null?"Update ready":null,OpenSettings);Row(c,5,"home",Blue,"Back to Times Square",null,()=>{Close();game.Travel(game.Player.spawn);});
-        Write(Box("Version",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,10),new Vector2(400,24)),"Peak "+Application.version+"",15,new Color(1,1,1,.4f),TextAnchor.MiddleCenter);
+        if(!game||!game.Ready)return;
+        if(current=="wardrobe")EndWardrobePreview();if(page)Destroy(page.gameObject);current="pause";Time.timeScale=0;game.Player.ReleaseInput();
+        page=Fill("Skyline Pause",screen);Paint(page,new Color(.025f,.04f,.075f,.76f),null,true);
+        var art=Resources.Load<Texture2D>("UI/SkylineBackdrop");
+        if(art)
+        {
+            var background=DrawTexture(Fill("Twilight New York",page),art);
+            // Fill without distorting buildings, including ultrawide phones.
+            var fit=background.gameObject.AddComponent<AspectRatioFitter>();fit.aspectMode=AspectRatioFitter.AspectMode.EnvelopeParent;fit.aspectRatio=art.width/(float)art.height;
+        }
+        if(skylinePortrait==null)skylinePortrait=new PeakSkylinePortrait();
+        var portrait=skylinePortrait.Capture(game.Player);
+        if(portrait)
+        {
+            var frame=Fill("Hero portrait frame",page);frame.anchorMin=new Vector2(.55f,.20f);frame.anchorMax=new Vector2(.99f,.98f);frame.offsetMin=frame.offsetMax=Vector2.zero;
+            var hero=DrawTexture(Fill("Recovered hero portrait",frame),portrait);
+            var fit=hero.gameObject.AddComponent<AspectRatioFitter>();fit.aspectMode=AspectRatioFitter.AspectMode.FitInParent;fit.aspectRatio=portrait.width/(float)portrait.height;
+        }
+        DrawTexture(Fill("Cinematic navy gradient",page),SkylineShade());
+        var menuSafe=skylineSafe=Fill("Skyline safe area",page);
+        var rail=skylineRail=Box("Menu navigation rail",menuSafe,new Vector2(0,.5f),new Vector2(0,.5f),Vector2.zero,new Vector2(464,670));LayoutSkyline();
+        var title=Write(Box("PEAK wordmark",rail,new Vector2(0,1),new Vector2(0,1),new Vector2(12,-12),new Vector2(430,128)),"PEAK",116,Color.white,TextAnchor.MiddleLeft,true);
+        title.fontStyle=FontStyle.BoldAndItalic;title.horizontalOverflow=HorizontalWrapMode.Overflow;
+        Paint(Box("Crimson wordmark rule",rail,new Vector2(0,1),new Vector2(0,1),new Vector2(14,-137),new Vector2(224,3)),MenuAccent);
+        Write(Box("Paused subtitle",rail,new Vector2(0,1),new Vector2(0,1),new Vector2(14,-149),new Vector2(400,34)),"P A U S E D",23,new Color(.94f,.96f,1),TextAnchor.MiddleLeft,true);
+        RectTransform Option(int index,string label,Action action,bool selected=false)
+        {
+            var item=Box(label,rail,new Vector2(0,1),new Vector2(0,1),new Vector2(0,-205-index*52),new Vector2(440,49));
+            var bg=Paint(item,selected?new Color(.10f,.22f,.42f,.87f):new Color(.05f,.09f,.16f,.02f),null,true);
+            var accent=Paint(Box("Selection",item,new Vector2(0,.5f),new Vector2(0,.5f),Vector2.zero,new Vector2(4,49)),selected?MenuAccent:Color.clear);
+            var caption=Write(item,label,26,new Color(.96f,.96f,.99f),TextAnchor.MiddleLeft,true);caption.rectTransform.offsetMin=new Vector2(22,0);caption.horizontalOverflow=HorizontalWrapMode.Overflow;
+            var button=item.gameObject.AddComponent<Button>();button.targetGraphic=bg;var colours=button.colors;colours.normalColor=Color.white;colours.highlightedColor=new Color(1.35f,1.35f,1.35f,1);colours.pressedColor=new Color(.78f,.86f,1,1);colours.selectedColor=new Color(1.2f,1.2f,1.2f,1);button.colors=colours;button.onClick.AddListener(()=>action());
+            var hover=item.gameObject.AddComponent<PeakSkylineSelection>();hover.Initialize(bg,accent,selected);
+            return item;
+        }
+        Option(0,"RESUME GAME",Close,true);
+        Option(1,"WORLD MAP",OpenMap);
+        Option(2,"HERO & SKILLS",OpenHero);
+        Option(3,game.Patrol.BossActive?"CANCEL BOSS CHALLENGE":"BOSS CHALLENGE",()=>{Close();if(game.Patrol.BossActive)game.Patrol.CancelBossEncounter();else if(!game.Patrol.StartBossEncounter())Say("Challenge unavailable");});
+        Option(4,"SETTINGS",OpenSettings);
+        Option(5,updates.Available!=null?"CHECK FOR UPDATES  •":"CHECK FOR UPDATES",()=>{OpenUpdates();StartCoroutine(updates.Check());});
+        var home=Box("Back to Times Square",rail,new Vector2(0,1),new Vector2(0,1),new Vector2(14,-533),new Vector2(360,42));Paint(home,new Color(.06f,.11f,.19f,.68f),null,true);var back=Write(home,"↳  BACK TO TIMES SQUARE",16,new Color(.74f,.80f,.91f),TextAnchor.MiddleLeft,true);back.rectTransform.offsetMin=new Vector2(8,0);Tap(home,()=>{Close();game.Travel(game.Player.spawn);});
+        Paint(Box("Footer divider",rail,new Vector2(0,0),new Vector2(0,0),new Vector2(2,44),new Vector2(455,1)),new Color(.72f,.80f,.92f,.47f));
+        Write(Box("Mode and city",rail,new Vector2(0,0),new Vector2(0,0),new Vector2(14,9),new Vector2(450,30)),game.Patrol.BossActive?"C H A L L E N G E  /  N E W  Y O R K":"F R E E  R O A M  /  N E W  Y O R K",15,Color.white,TextAnchor.MiddleLeft,true);
+        Write(Box("Version",menuSafe,new Vector2(1,0),new Vector2(1,0),new Vector2(-32,14),new Vector2(150,28)),Application.version,20,Color.white,TextAnchor.MiddleRight,true);
     }
     public void OpenSettings()
     {
@@ -262,7 +337,7 @@ public sealed class GameHud : MonoBehaviour
         Write(Box("Points",c,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-60),new Vector2(500,28)),pts+" earned points available",20,Orange,TextAnchor.MiddleCenter,true);
         var wardrobe=Row(c,0,"suit",Purple,"Wardrobe","Suits and capes",()=>{suitPreview=PeakProgression.EquippedSuit;OpenWardrobe();});wardrobe.anchoredPosition-=new Vector2(0,30);
         var skills=Row(c,1,"skills",Blue,"Skills","Upgrade powers",()=>{skillPage=0;OpenSkills();});skills.anchoredPosition-=new Vector2(0,30);
-        Write(Box("Earn",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,14),new Vector2(560,40)),"Earn points through patrols, incidents and optional bosses.",16,Dim,TextAnchor.MiddleCenter);
+        Write(Box("Earn",c,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(0,14),new Vector2(560,40)),"Earn points through free-roam incidents and optional bosses.",16,Dim,TextAnchor.MiddleCenter);
     }
     void BeginWardrobePreview()
     {
@@ -282,7 +357,7 @@ public sealed class GameHud : MonoBehaviour
     public void OpenWardrobe()
     {
         var c=Page("wardrobe","Wardrobe",560,430);
-        c.anchoredPosition=new Vector2(-Mathf.Clamp(screen.rect.width*.19f,120,285),0);
+        c.anchoredPosition+=new Vector2(-Mathf.Clamp(safe.rect.width*.19f,0,285),0);
         var overlay=page.GetComponent<Image>();if(overlay)overlay.color=new Color(.02f,.03f,.05f,.30f);
         BeginWardrobePreview();
         if(PeakProgression.SuitCount<=0)return;

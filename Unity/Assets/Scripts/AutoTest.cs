@@ -149,6 +149,65 @@ public sealed class AutoTest : MonoBehaviour
         if(hero.Locked||hero.FlightEngaged){Log("FAILED explicit flight unlock");Application.Quit(1);yield break;}
         Log("two-stage joystick hover and flight OK");
     }
+    // Presentation checks run separately; compare actual beam renderers against Unity-baked eye surfaces.
+    IEnumerator PresentationScenes(GameHud ui,RecoveredFlightHero recovered)
+    {
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(35,-5,true,Vector2.up,false);hero.TestHoldBeam(true);hero.TestSide=false;
+        for(int i=0;i<26;i++)yield return null;
+        yield return new WaitForEndOfFrame();
+        bool CorrectEyeOrigins(out Vector3 left,out Vector3 right)
+        {
+            left=right=Vector3.zero;
+            if(!hero.TestBeamStarts(out left,out right,out var lg,out var rg)||!recovered.TestRenderedEyeOrigins(out var bakedLeft,out var bakedRight))return false;
+            float separation=Vector3.Distance(left,right);
+            return separation>.06f&&separation<.08f&&Vector3.Distance(left,bakedLeft)<.005f&&Vector3.Distance(right,bakedRight)<.005f&&Vector3.Distance(lg,bakedLeft)<.005f&&Vector3.Distance(rg,bakedRight)<.005f;
+        }
+        if(!CorrectEyeOrigins(out var l1,out var r1)){Log("FAILED lasers do not start on moving animated pupils");Application.Quit(1);yield break;}
+        hero.TestSide=true;hero.TestAngle=30;hero.TestRange=2.3f;hero.TestAim=1.4f;yield return Shot("67_eye_beams_flight");hero.TestSide=false;
+        hero.TestPose(110,12,true,Vector2.zero,false);hero.TestHoldBeam(true);for(int i=0;i<26;i++)yield return null;
+        yield return new WaitForEndOfFrame();
+        if(!CorrectEyeOrigins(out var l2,out var r2)||Vector3.Distance(l1,l2)<.15f||Vector3.Distance(r1,r2)<.15f){Log("FAILED eye beams did not track changed pose");Application.Quit(1);yield break;}
+        hero.TestSide=true;hero.TestAngle=25;hero.TestRange=2.1f;hero.TestAim=1.55f;yield return Shot("68_eye_beams_hover");hero.TestSide=false;
+        hero.TestHoldBeam(false);yield return null;yield return new WaitForEndOfFrame();
+        if(hero.BeamLinesActive){Log("FAILED released eye beams");Application.Quit(1);yield break;}
+        Log("animated pupil eye lasers OK");
+        // Physical high-speed crossing in the actual flight loop; bounded effect and rearm.
+        var fx=hero.GetComponent<FlightEffects>();
+        if(!fx||!FlightEffects.SonicGateSelfTest()){Log("FAILED sonic boom threshold lifecycle");Application.Quit(1);yield break;}
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(20,0,true,Vector2.zero,false);for(int i=0;i<15;i++)yield return null;
+        int booms=fx.SonicBoomCount;hero.TestPose(20,0,true,Vector2.up,true);
+        for(int i=0;i<60&&fx.SonicBoomCount==booms;i++)yield return null;
+        yield return new WaitForEndOfFrame();
+        if(fx.SonicBoomCount!=booms+1||!fx.SonicRingActive||fx.SonicCloudParticles<=0||fx.SonicCloudParticles>SonicBoom.CloudCap){Log("FAILED turbo sonic crossing speed="+hero.Speed+" booms="+fx.SonicBoomCount+" particles="+fx.SonicCloudParticles);Application.Quit(1);yield break;}
+        yield return Shot("69_sonic_boom");for(int i=0;i<35;i++)yield return null;
+        if(fx.SonicBoomCount!=booms+1||fx.SonicCloudParticles>SonicBoom.CloudCap){Log("FAILED sonic repeated while turbo held");Application.Quit(1);yield break;}
+        hero.TestPose(20,0,true,Vector2.zero,false);for(int i=0;i<75;i++)yield return null;
+        if(fx.SonicRingActive||fx.SonicBoomCount!=booms+1){Log("FAILED sonic cleanup");Application.Quit(1);yield break;}
+        hero.TestPose(20,0,true,Vector2.up,true);for(int i=0;i<60&&fx.SonicBoomCount==booms+1;i++)yield return null;
+        if(fx.SonicBoomCount!=booms+2){Log("FAILED sonic rearm crossing");Application.Quit(1);yield break;}
+        Log("sonic boom effect OK");
+        // The user-approved Skyline screen uses an actual isolated recovered hero portrait and real buttons.
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(28,4,true,Vector2.zero,false);for(int i=0;i<18;i++)yield return null;
+        yield return new WaitForEndOfFrame();var at=hero.transform.position;var rotation=hero.transform.rotation;var cameraAt=hero.View.transform.position;
+        ui.OpenPause();yield return null;Canvas.ForceUpdateCanvases();
+        Button MenuButton(string label){foreach(var b in ui.GetComponentsInChildren<Button>())if(b.name.StartsWith(label,System.StringComparison.Ordinal))return b;return null;}
+        if(!ui.SkylinePauseVisible||Time.timeScale!=0||!ui.SkylinePortraitAvailable||!ui.TestSkylinePortraitPixels()||!Resources.Load<Texture2D>("UI/SkylineBackdrop")||Vector3.Distance(at,hero.transform.position)>.01f||Quaternion.Angle(rotation,hero.transform.rotation)>.01f||Vector3.Distance(cameraAt,hero.View.transform.position)>.01f){Log("FAILED Skyline art/portrait or pause mutated player/camera");Application.Quit(1);yield break;}
+        foreach(string label in new[]{"RESUME GAME","WORLD MAP","HERO & SKILLS","BOSS CHALLENGE","SETTINGS","CHECK FOR UPDATES","Back to Times Square"})if(!MenuButton(label)){Log("FAILED Skyline menu option "+label);Application.Quit(1);yield break;}
+        yield return Shot("70_skyline_pause");
+        MenuButton("WORLD MAP").onClick.Invoke();yield return null;
+        if(ui.SkylinePauseVisible||!ui.GetComponentInChildren<PeakMapViewport>()||Time.timeScale!=0){Log("FAILED Skyline world map button");Application.Quit(1);yield break;}
+        ui.OpenPause();yield return null;MenuButton("HERO & SKILLS").onClick.Invoke();yield return null;
+        if(!MenuButton("Wardrobe")||!MenuButton("Skills")){Log("FAILED Skyline hero & skills button");Application.Quit(1);yield break;}
+        ui.OpenPause();yield return null;MenuButton("SETTINGS").onClick.Invoke();yield return null;
+        if(!MenuButton("Camera distance")){Log("FAILED Skyline settings button");Application.Quit(1);yield break;}
+        yield return Shot("71_skyline_settings");
+        ui.OpenPause();yield return null;MenuButton("CHECK FOR UPDATES").onClick.Invoke();yield return null;
+        bool updatesPage=false;foreach(var t in ui.GetComponentsInChildren<Text>())if(t.text=="Installed")updatesPage=true;
+        if(!updatesPage){Log("FAILED Skyline updates button");Application.Quit(1);yield break;}
+        ui.OpenPause();yield return null;MenuButton("RESUME GAME").onClick.Invoke();
+        if(ui.SkylinePauseVisible||Time.timeScale!=1||Vector3.Distance(at,hero.transform.position)>.01f){Log("FAILED Skyline resume returns to same place");Application.Quit(1);yield break;}
+        yield return null;Log("Skyline pause menu OK");
+    }
     IEnumerator Start()
     {
         dir=System.Environment.GetEnvironmentVariable("PEAK_SHOTS")??"shots";Directory.CreateDirectory(dir);UnityEngine.Debug.developerConsoleVisible=false;
@@ -176,6 +235,7 @@ public sealed class AutoTest : MonoBehaviour
         Log("wardrobe preview and progression OK");
         if(!game.Life.Transport||game.Life.Transport.CarrierCount!=15){Log("FAILED recovered transport models/routes");Application.Quit(1);yield break;}
         Log("recovered transport routes OK: "+game.Life.Transport.CarrierCount+" carriers");
+        if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="presentation"){yield return PresentationScenes(ui,recovered);Log("DONE presentation");Application.Quit();yield break;}
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="quality"){yield return QualityScenes(ui);Log("DONE quality");Application.Quit();yield break;}
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="hero"){yield return HeroScenes(ui,recovered);Log("DONE hero");Application.Quit();yield break;}
         foreach(var v in Views)

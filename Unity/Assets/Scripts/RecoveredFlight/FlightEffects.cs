@@ -10,6 +10,7 @@ public sealed class FlightEffects : MonoBehaviour
     RecoveredFlightHero hero;
     CharacterController body;
     ParticleSystem wind, boost, dust, burst;
+    SonicBoom sonic;
     Material material;
     static Texture2D softTexture;
     // Without it every particle is a hard square.
@@ -27,6 +28,10 @@ public sealed class FlightEffects : MonoBehaviour
     public bool TurboTrailActive => boost && boost.emission.enabled;
     public bool WindTrailActive => wind && wind.emission.enabled;
     public float CameraRoll => roll;
+    public int SonicBoomCount => sonic?sonic.Count:0;
+    public int SonicCloudParticles => sonic?sonic.Particles:0;
+    public bool SonicRingActive => sonic&&sonic.RingActive;
+    public static bool SonicGateSelfTest()=>SonicBoomGate.SelfTest();
     public float MotionEffectsStrength {get;set;}=1f;
 
     void Awake()
@@ -38,6 +43,7 @@ public sealed class FlightEffects : MonoBehaviour
         Shader shader=Shader.Find("Sprites/Default");if(!shader)return;
         material=new Material(shader){name="Recovered flight effects"};
         material.mainTexture=SoftDot;
+        sonic=gameObject.AddComponent<SonicBoom>();sonic.Initialize(material);
         wind=Create("WindTrailEffect",100,new Vector2(.2f,.5f),new Vector2(5,12),new Vector2(.025f,.06f),new Color(.85f,.94f,1,.22f),true,true);
         boost=Create("SpeedTrails / WindBoost",100,new Vector2(1,2),new Vector2(65,75),new Vector2(.025f,.05f),new Color(.85f,.95f,1,.15f),true,true);
         dust=Create("SlamSmoke",100,new Vector2(.7f,1.4f),new Vector2(1.5f,5),new Vector2(.6f,1.5f),new Color(.75f,.71f,.65f,.3f),false,false);
@@ -75,6 +81,7 @@ public sealed class FlightEffects : MonoBehaviour
     }
     void LateUpdate()
     {
+        if(sonic)sonic.SetPaused(Time.timeScale<=0);
         if(!player||!player.View||Time.deltaTime<=0)return;
         float dt=Mathf.Min(Time.deltaTime,.08f),speed=player.Speed;
         float fast=player.Flying&&player.FlightEngaged?Mathf.Clamp01((speed-10)/60):0;
@@ -90,6 +97,13 @@ public sealed class FlightEffects : MonoBehaviour
         float impact=landing?Mathf.Clamp01(previousSpeed/28f):blocked?.65f:0;
         shake=Mathf.Max(shake*Mathf.Exp(-5*dt),impact);
         Vector3 flightDirection=player.Velocity.sqrMagnitude>1?player.Velocity.normalized:player.View.transform.forward;
+        if(sonic)
+        {
+            int previousBoom=sonic.Count;
+            sonic.Tick(transform.position+Vector3.up*.9f,flightDirection,speed,
+                turbo&&player.FlightEngaged&&!grounded,dt,Time.time);
+            if(sonic.Count!=previousBoom)shake=Mathf.Max(shake,.85f);
+        }
         Vector3 center=transform.position+Vector3.up*.9f-flightDirection*.6f;
         Trail(wind,fast>.05f,12+fast*22,center,-flightDirection);
         // Spawn speed streaks in a volume ahead of camera, moving opposite travel.
@@ -108,6 +122,7 @@ public sealed class FlightEffects : MonoBehaviour
     }
     public void ResetEffects()
     {
+        if(sonic)sonic.ResetEffect();
         shake=roll=previousSpeed=phase=0;wasFlying=player.Flying;wasGrounded=body.isGrounded;wasTurbo=false;
         foreach(var p in new[]{wind,boost,dust,burst})if(p){p.Clear();var e=p.emission;e.enabled=false;}
     }
