@@ -288,7 +288,7 @@ public sealed class PeakPlayer : MonoBehaviour
     }
 
 #if PEAK_AUTOTEST
-    bool testing,testTurbo; Vector2 testStick; public bool TestSide;
+    bool testing,testTurbo; Vector2 testStick; [System.NonSerialized] public bool TestSide;
     public void TestPose(float y,float p,bool fly,Vector2 stick,bool fast){testing=true;yaw=y;pitch=p;Flying=fly;testStick=stick;testTurbo=fast;}
 #endif
 

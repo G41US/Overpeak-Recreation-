@@ -125,6 +125,18 @@ def deck_heights(s):
     peak = np.zeros(lab.max() + 1)
     np.maximum.at(peak, lab, h)
     h[peak[lab] < 4.5] = 0
+    # both carriageways and the paths of one bridge share the highest profile, blended in from the ends so that the ramps still meet
+    xy = np.zeros((n, 2))
+    for c, ids in filter(None, line):
+        xy[ids] = c
+    for k in BRIDGES:
+        on = np.unique(np.concatenate([line[i][1] for i in np.nonzero(bridge > 0)[0] if k in s["name"][i]] or [[]]).astype(int))
+        if len(on) < 3:
+            continue
+        p = xy[on] - xy[on].mean(0)
+        along = p @ np.linalg.svd(p, full_matrices=False)[2][0]
+        top = np.array([h[on][np.abs(along - x) < 30].max() for x in along])
+        h[on] += (top - h[on]) * np.clip((np.minimum(along - along.min(), along.max() - along) - 60) / 200, 0, 1)
     return {i: (line[i][0], h[line[i][1]]) for i in np.nonzero(lift)[0] if h[line[i][1]].max() > .25}
 
 
