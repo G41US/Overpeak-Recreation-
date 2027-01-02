@@ -269,6 +269,7 @@ public sealed class RecoveredFlightHero : MonoBehaviour
             return running?"run":speed>.45f?"walk":"idle";
         }
         airTime=0;
+        if(player.GroundTakeoffPreparing)return "boost";
         if(!wasFlying)return "boost";
         if(state=="boost"&&clock<Mathf.Max(.95f,PeakAnimationTiming.GroundLaunch))return "boost";
         if(player.ReactionState=="hitfly"||player.ReactionState=="pushback"||player.ReactionState=="losecontrol")return player.ReactionState;
@@ -397,7 +398,9 @@ public sealed class RecoveredFlightHero : MonoBehaviour
             root=Quaternion.Euler(player.Pitch*.75f*air,0,bank*air)*root;
         visual.localRotation=root;Vector3 pivot=Vector3.up*Hip;visual.localPosition=pivot-root*pivot;
 
-        bool down=!player.Flying&&state!="fall";float ease=1-Mathf.Exp(-(state.EndsWith("land")?40:14)*dt);
+        // The original boost track has no root-height translation. Plant its
+        // contact until the source event actually launches the controller.
+        bool down=player.GroundTakeoffPreparing||(!player.Flying&&state!="fall");float ease=1-Mathf.Exp(-(state.EndsWith("land")?40:14)*dt);
         standing=Mathf.Lerp(standing,down?1:0,ease);firm=Mathf.Lerp(firm,down&&(state=="idle"||state.EndsWith("land"))?1:0,ease);
         floor=Physics.Raycast(player.transform.position+Vector3.up*.7f,Vector3.down,out var hit,4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)?hit.point.y:float.NegativeInfinity;
         if(float.IsNegativeInfinity(floor)){ResetStance();return;}

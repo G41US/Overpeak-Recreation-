@@ -11,6 +11,10 @@ public sealed class PeakPlayer : MonoBehaviour
     public CityStreamer city;
     public float lookSpeed = 1;
     public bool Flying { get; private set; } = true;
+    PeakCinematicTakeoff takeoff;
+    public bool GroundTakeoffPreparing=>takeoff&&takeoff.Preparing;
+    public float GroundTakeoffPressure=>takeoff?takeoff.Pressure:0;
+    public float GroundTakeoffThrust=>takeoff?takeoff.Thrust:0;
     public float AttackTime { get; private set; }
     public float Speed { get; private set; }
     public Camera View { get; private set; }
@@ -169,6 +173,7 @@ public sealed class PeakPlayer : MonoBehaviour
             ring.loop = true;
         }
         gameObject.AddComponent<EyeLaserPass>();
+        takeoff=gameObject.AddComponent<PeakCinematicTakeoff>();
         Respawn();
     }
 
@@ -190,6 +195,7 @@ public sealed class PeakPlayer : MonoBehaviour
 
     public void MoveTo(Vector3 place)
     {
+        if(takeoff)takeoff.ResetEffect();
         if(heldWorld){heldWorld.Release(Vector3.zero);heldWorld=null;}
         if(heldDrone){heldDrone.IsHeld=false;heldDrone=null;}
         body.enabled = false;
@@ -210,7 +216,7 @@ public sealed class PeakPlayer : MonoBehaviour
     }
 
     // Called when a menu opens: fingers that are still down must not keep steering afterwards.
-    public void ReleaseInput() { fingers.Clear(); joystickFinger=-1;locked=stickExtended=FlightEngaged=wasEngaged=launchEventSent=false;ResetFlightLockDwell();launchAt=groundLaunchAt=uturnAt=uturnUntil=reactionUntil=0; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose=Holding?"carlift":"";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false;
+    public void ReleaseInput() { if(takeoff){if(takeoff.Preparing){Flying=false;vertical=0;velocity=Vector3.zero;}takeoff.ResetEffect();} fingers.Clear(); joystickFinger=-1;locked=stickExtended=FlightEngaged=wasEngaged=launchEventSent=false;ResetFlightLockDwell();launchAt=groundLaunchAt=uturnAt=uturnUntil=reactionUntil=0; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose=Holding?"carlift":"";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false;
 #if PEAK_AUTOTEST
         testGestureHeld=testGestureWasHeld=testFlightLockTap=false;
 #endif
@@ -442,11 +448,15 @@ public sealed class PeakPlayer : MonoBehaviour
         Quaternion level=Quaternion.Euler(0,yaw,0);
         Quaternion look=Quaternion.Euler(pitch,yaw,0);
         if (toggleFlight) {
+            // Catch the real grounded toggle before Flying changes. Ground boost
+            // crouches on the street until the recovered .875s launch marker.
+            bool staged=!Flying&&takeoff&&takeoff.Begin(Time.time,body.isGrounded);
             Flying=!Flying;
-            if(!Flying){ClearFlightLatch();}
+            if(!Flying){ClearFlightLatch();if(takeoff)takeoff.CancelMotion();}
             vertical=0;
-            if(Flying){groundLaunchAt=Time.time+PeakAnimationTiming.GroundLaunch;launchEventSent=false;if(body.isGrounded)velocity.y=12;}
+            if(Flying){groundLaunchAt=Time.time+PeakAnimationTiming.GroundLaunch;launchEventSent=false;if(body.isGrounded&&!staged)velocity.y=12;}
         }
+        if(takeoff){if(!Flying&&takeoff.Preparing)takeoff.CancelMotion();takeoff.Tick(Time.time);}
         TickFlightMarkers();
         Turn(dt);
         Vector3 wish=level*Vector3.right*movement.x + (Flying&&FlightEngaged?look:level)*Vector3.forward*movement.y;
@@ -468,6 +478,9 @@ public sealed class PeakPlayer : MonoBehaviour
             vertical=body.isGrounded && vertical<=0 ? (jump?10:-2) : Mathf.Max(-70,vertical-27*dt);
             velocity.y=vertical;
         }
+        // Keep the recovered ground windup stationary, then blend a short upward
+        // impulse into normal flight. CharacterController still handles all contacts.
+        if(takeoff&&Flying)velocity=takeoff.ResolveVelocity(velocity);
         // Never outrun the loader into a building that is not solid yet.
         if (city && !city.IsSolid(transform.position+velocity*.3f)) velocity*=Mathf.Exp(-9*dt);
         Vector3 before=transform.position;
@@ -476,7 +489,7 @@ public sealed class PeakPlayer : MonoBehaviour
         if(!groundedBefore&&(flags&CollisionFlags.Below)!=0&&descending>=PeakFlightResponse.LandingThreshold)LandingImpactSpeed=descending;
         velocity=(transform.position-before)/dt;
         Speed=velocity.magnitude;
-        if ((flags & CollisionFlags.Above)!=0) vertical=Mathf.Min(vertical,0);
+        if ((flags & CollisionFlags.Above)!=0){vertical=Mathf.Min(vertical,0);if(takeoff)takeoff.StopThrust();}
         if(Flying&&(flags&CollisionFlags.Below)!=0&&wish.y<-.2f){
             velocity.y=0;
             if(locked)ClearFlightLatch(true);

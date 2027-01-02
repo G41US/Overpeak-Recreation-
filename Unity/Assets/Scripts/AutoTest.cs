@@ -97,6 +97,7 @@ public sealed class AutoTest : MonoBehaviour
         foreach(int suit in new[]{1,3,5,8}){wardrobe.PreviewSuit(suit);yield return Look("50_suit_"+suit,suit%2==0?200:25,3.2f,1);}wardrobe.CancelPreview();
         foreach(bool charged in new[]{false,true}){hero.TestMelee(charged);for(int i=0;i<4;i++){for(int k=0;k<5;k++)yield return null;yield return Look("51_punch_"+(charged?"charged_":"")+i,100,3.6f,1);}for(int i=0;i<30;i++)yield return null;}
         hero.TestSide=false;
+        yield return PeakCinematicTakeoff.RuntimeTest(game,hero,recovered,road,Shot);
     }
     // Runs separately from city/hero rendering tests; actual in-game camera and peaceful patrol behavior.
     IEnumerator QualityScenes(GameHud ui)
