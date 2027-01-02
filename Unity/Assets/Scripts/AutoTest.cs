@@ -423,9 +423,10 @@ public sealed class AutoTest : MonoBehaviour
         if(!wreckActor.IsDamaged||!wreckActor.VisualDestroyed||wreck.GetComponent<Collider>().enabled||game.IncidentFx.RecoveredFragmentCount!=8||game.IncidentFx.ActiveDebrisCount>game.IncidentFx.DebrisCapacity||game.IncidentFx.DebrisCapacity!=24){Log("FAILED vehicle destruction or recovered debris pool");Application.Quit(1);yield break;}
         wreckActor.ResetForPool();if(wreckActor.VisualDestroyed||!wreck.GetComponent<Collider>().enabled){Log("FAILED reset pooled wreck");Application.Quit(1);yield break;}
         Destroy(wreck);Log("facade bridge vehicle and bounded recovered debris OK");yield return Shot("24_bridge_destruction");
-        // Verified real road routing and public in-game police/emergency dispatch.
+        // Verified actual municipal vehicle art/geometry and real directed road routing.
         game.Travel(new Vector3(0,8,0));hero.TestPose(0,0,true,Vector2.zero,false);
         for(int i=0;i<35;i++)yield return null;
+        if(!game.Life.Transport.TestResponderFleet()){Log("FAILED emergency mesh equipment, lights, siren or Strada van art");Application.Quit(1);yield break;}
         bool routed=false;Vector3 call=hero.transform.position;
         foreach(var lane in game.Life.lanes)
         {
@@ -437,8 +438,35 @@ public sealed class AutoTest : MonoBehaviour
         for(int i=0;i<12;i++)yield return null;
         game.Life.ReportCrime(call,100);game.Life.ReportEmergency(call,false);
         if(game.Life.Transport.WantedLevel<=0){Log("FAILED police wanted response");Application.Quit(1);yield break;}
-        for(int i=0;i<90;i++)yield return null;
-        if(game.Life.Transport.ActivePolice<1||game.Life.Transport.ActiveEmergency<1){Log("FAILED active police/emergency routing");Application.Quit(1);yield break;}
+        bool yielding=false;
+        for(int i=0;i<90;i++){yield return null;yielding|=game.Life.Transport.TestResponderYield();}
+        if(game.Life.Transport.ActivePolice<1||game.Life.Transport.ActiveEmergency<1||game.Life.Transport.ActiveAmbulance<1||!yielding){Log("FAILED active police/ambulance routing or civilian yield "+yielding);Application.Quit(1);yield break;}
+        game.Life.ReportEmergency(call,true);
+        for(int i=0;i<45&&game.Life.Transport.ActiveFire<1;i++)yield return null;
+        if(game.Life.Transport.ActiveFire<1||!game.Life.Transport.TestActiveResponder(EmergencyVehicleVisual.Service.Fire,out _,out _)){Log("FAILED fire-engine dispatch");Application.Quit(1);yield break;}
+        // Capture actual active vehicles with the game camera at street scale,
+        // retaining camera state and the gameplay HUD for subsequent tests.
+        bool CaptureResponder(EmergencyVehicleVisual.Service service,string name)
+        {
+            if(!game.Life.Transport.TestActiveResponder(service,out var at,out var forward))return false;
+            var cam=hero.View;var pos=cam.transform.position;var rot=cam.transform.rotation;float fov=cam.fieldOfView;
+            var target=cam.targetTexture;var previous=RenderTexture.active;
+            var rt=RenderTexture.GetTemporary(1280,720,24,RenderTextureFormat.ARGB32);
+            Texture2D image=null;
+            try{
+                var side=Vector3.Cross(Vector3.up,forward).normalized;
+                float range=service==EmergencyVehicleVisual.Service.Fire?8.0f:5.0f;
+                var place=at+forward*range*.85f+side*range+Vector3.up*(service==EmergencyVehicleVisual.Service.Fire?3.4f:2.25f);
+                cam.transform.SetPositionAndRotation(place,Quaternion.LookRotation(at+Vector3.up*1.2f-place));
+                cam.fieldOfView=48;cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;
+                image=new Texture2D(1280,720,TextureFormat.RGB24,false);image.ReadPixels(new Rect(0,0,1280,720),0,0);image.Apply();
+                File.WriteAllBytes(Path.Combine(dir,name+".png"),image.EncodeToPNG());return true;
+            }
+            finally{if(image)Destroy(image);cam.targetTexture=target;RenderTexture.active=previous;cam.fieldOfView=fov;cam.transform.SetPositionAndRotation(pos,rot);RenderTexture.ReleaseTemporary(rt);}
+        }
+        yield return new WaitForEndOfFrame();
+        if(!CaptureResponder(EmergencyVehicleVisual.Service.Police,"25a_police_cruiser")||!CaptureResponder(EmergencyVehicleVisual.Service.Ambulance,"25b_ambulance")||!CaptureResponder(EmergencyVehicleVisual.Service.Fire,"25c_fire_engine")){Log("FAILED responder visual capture");Application.Quit(1);yield break;}
+        Log("realistic emergency equipment, alternating lights, original sirens and yield OK");
         Log("police and emergency responder routing OK");yield return Shot("25_street_response");
         // Controlled combat target; no story mode.
         game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(0,0,true,Vector2.zero,false);

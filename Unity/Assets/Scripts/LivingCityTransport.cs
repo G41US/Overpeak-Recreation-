@@ -20,11 +20,34 @@ public sealed class LivingCityTransport : MonoBehaviour
         }
     }
     sealed class Carrier {public Transform t,rotor,passenger;public RecoveredPedestrian rider;public string passengerPose;public Path path;public float phase,speed,offset;public string kind;}
-    sealed class Unit {public Transform t;public Renderer red,blue;public Path path;public float distance,nextPath,expires;public bool police;public Vector3 target;public float speed;}
+    sealed class Unit {public Transform t;public EmergencyVehicleVisual visual;public CityInteractable actor;public Path path;public float distance,nextPath,expires;public bool police;public Vector3 target;public float speed,now;}
     readonly List<Carrier> carriers=new List<Carrier>();readonly List<Unit> units=new List<Unit>();
     CityLife life;PeakPlayer player;float wantedUntil,lastCrime,lastResponse,nextPolice,nextEmergency;Vector3 crime,emergency;bool fire;int serial,quality=2;bool lastMission;
     public int ActivePolice{get{int n=0;foreach(var u in units)if(u.police&&u.t.gameObject.activeSelf)n++;return n;}}
     public int ActiveEmergency{get{int n=0;foreach(var u in units)if(!u.police&&u.t.gameObject.activeSelf)n++;return n;}}
+    public int ActiveFire{get{int n=0;foreach(var u in units)if(u.visual.Kind==EmergencyVehicleVisual.Service.Fire&&u.t.gameObject.activeSelf)n++;return n;}}
+    public int ActiveAmbulance{get{int n=0;foreach(var u in units)if(u.visual.Kind==EmergencyVehicleVisual.Service.Ambulance&&u.t.gameObject.activeSelf)n++;return n;}}
+    // Civilian traffic yields to a currently moving responder coming up from behind
+    // or entering a nearby crossing. This is a bounded speed adjustment, not
+    // an automatic attack or a new mission.
+    public float YieldMultiplier(Vector3 at,Vector3 laneForward)
+    {
+        laneForward=Vector3.ProjectOnPlane(laneForward,Vector3.up).normalized;float result=1;
+        foreach(var u in units)
+        {
+            if(!u.t.gameObject.activeSelf||u.path==null||u.now<1||!u.actor||u.actor.Detached||u.actor.Frozen)continue;
+            Vector3 to=Vector3.ProjectOnPlane(at-u.t.position,Vector3.up),f=Vector3.ProjectOnPlane(u.t.forward,Vector3.up).normalized;
+            float distance=to.magnitude;
+            if(distance<.15f||distance>24||Mathf.Abs(at.y-u.t.position.y)>3)continue;
+            float approach=Vector3.Dot(to/distance,f);
+            if(approach<.32f)continue;
+            float lateral=(to-f*Vector3.Dot(to,f)).magnitude;
+            bool sameRoad=Vector3.Dot(f,laneForward)>.65f&&lateral<4.6f;
+            bool crossing=distance<12&&lateral<6&&Mathf.Abs(Vector3.Dot(f,laneForward))<.85f;
+            if(sameRoad||crossing)result=Mathf.Min(result,Mathf.Lerp(.18f,1,Mathf.InverseLerp(3,sameRoad?24:12,distance)));
+        }
+        return result;
+    }
     public int ActiveCarriers{get{int n=0;foreach(var c in carriers)if(c.t.gameObject.activeSelf)n++;return n;}}
     public void SetQuality(int tier){quality=Mathf.Clamp(tier,0,2);}
     public int CarrierCount=>carriers.Count;
@@ -34,7 +57,7 @@ public sealed class LivingCityTransport : MonoBehaviour
         foreach(var c in carriers)if(c.t.gameObject.activeSelf&&(c.t.position-listener).sqrMagnitude<=r2)
             results.Add(new PeakFoley.VehicleSample(c.t.GetInstanceID(),c.t.position,c.speed,c.kind));
         foreach(var u in units)if(u.t.gameObject.activeSelf&&u.path!=null&&(u.t.position-listener).sqrMagnitude<=r2)
-            results.Add(new PeakFoley.VehicleSample(u.t.GetInstanceID(),u.t.position,u.distance>=u.path.total-.1f?0:u.speed,u.police?"Police":"Emergency"));
+            results.Add(new PeakFoley.VehicleSample(u.t.GetInstanceID(),u.t.position,u.actor&&u.actor.Detached?u.actor.Speed:u.now,u.police?"Police":"Emergency"));
     }
     public int WantedLevel=>Time.time<wantedUntil?(wantedUntil-Time.time>30?2:1):0;
     public string Status=>WantedLevel>0?"Police pursuit  "+WantedLevel:ActiveEmergency>0?"Emergency services responding":"";
@@ -99,21 +122,19 @@ public sealed class LivingCityTransport : MonoBehaviour
     }
     void MakeUnit(string model,bool police,bool fireTruck)
     {
-        var src=Resources.Load<GameObject>("Environment/RecoveredVehicles/"+model);if(!src)return;
         var root=new GameObject(police?"City police cruiser":fireTruck?"City fire response":"City ambulance response").transform;root.SetParent(transform,false);
-        var car=Instantiate(src,root);foreach(var c in car.GetComponentsInChildren<Collider>())c.enabled=false;
-        var renderers=car.GetComponentsInChildren<Renderer>();if(renderers.Length==0){Destroy(root.gameObject);return;}var b=renderers[0].bounds;foreach(var r in renderers)b.Encapsulate(r.bounds);
-        float len=fireTruck?7.1f:5f,k=Mathf.Min(len/Mathf.Max(.1f,b.size.z),2.35f/Mathf.Max(.1f,b.size.x));car.transform.localScale*=k;car.transform.localPosition-=new Vector3(b.center.x,b.min.y,b.center.z)*k;
-        if(!police)foreach(var r in renderers){if(r.name.Contains("Wheel"))continue;foreach(var m in r.materials)m.color=fireTruck?new Color(.65f,.06f,.035f):new Color(.88f,.88f,.84f);}
-        float roof=b.size.y*k+.09f;var shader=Shader.Find("Standard");
-        Renderer LightBar(float x,Color color){var go=GameObject.CreatePrimitive(PrimitiveType.Cube);Destroy(go.GetComponent<Collider>());go.transform.SetParent(root,false);go.transform.localPosition=new Vector3(x,roof,0);go.transform.localScale=new Vector3(.44f,.16f,.22f);var r=go.GetComponent<Renderer>();r.sharedMaterial=new Material(shader){color=color};return r;}
-        var red=LightBar(-.28f,Color.red);var blue=LightBar(.28f,police?new Color(.04f,.3f,1):Color.red);
-        // Repainted original van/truck are emergency proxies, not exact NYC fleet models.
-        var unit=new Unit{t=root,red=red,blue=blue,police=police,speed=police?21:16};units.Add(unit);root.gameObject.SetActive(false);
+        var visual=root.gameObject.AddComponent<EmergencyVehicleVisual>();
+        if(!visual.Build(police?EmergencyVehicleVisual.Service.Police:fireTruck?EmergencyVehicleVisual.Service.Fire:EmergencyVehicleVisual.Service.Ambulance,model)){Destroy(root.gameObject);return;}
+        var collider=root.gameObject.AddComponent<BoxCollider>();collider.center=visual.ColliderCenter;collider.size=visual.ColliderSize*.96f;
+        var actor=CityInteractable.Attach(root.gameObject,CityInteractable.Kind.Vehicle,collider,root.name);
+        // Route-following remains peaceful by default and respects an actor being held or damaged.
+        var unit=new Unit{t=root,visual=visual,actor=actor,police=police,speed=police?20:fireTruck?14.5f:16};units.Add(unit);root.gameObject.SetActive(false);
     }
     void Update()
     {
-        if(!player||!player.View||Time.deltaTime<=0)return;
+        if(!player||!player.View)return;
+        bool paused=Time.timeScale<=0;foreach(var u in units)if(u.visual&&u.t.gameObject.activeSelf)u.visual.SetPaused(paused);
+        if(Time.deltaTime<=0)return;
         var p=player.transform.position;
         var mission=CityGame.Instance?.Missions;bool hasMission=mission&&mission.Active;
         if(hasMission&&!lastMission&&mission.CurrentKind!=SideMissionDirector.MissionKind.Pursuit)ReportEmergency(mission.Target.transform.position,mission.CurrentKind==SideMissionDirector.MissionKind.ClearDebris);
@@ -133,28 +154,71 @@ public sealed class LivingCityTransport : MonoBehaviour
         }
         if(Time.time<wantedUntil&&Time.time>=nextPolice&&p.y<100&&(quality>0||ActivePolice==0)){nextPolice=Time.time+5;var u=units.Find(x=>x.police&&!x.t.gameObject.activeSelf);if(u!=null)Activate(u,p);}
         if(lastResponse>0&&Time.time-lastResponse<20&&Time.time>=nextEmergency)
-        {nextEmergency=Time.time+12;var u=units.Find(x=>!x.police&&!x.t.gameObject.activeSelf&&(fire?x.t.name.Contains("fire"):x.t.name.Contains("ambulance")));if(u!=null)Activate(u,emergency);}
+        {nextEmergency=Time.time+12;var kind=fire?EmergencyVehicleVisual.Service.Fire:EmergencyVehicleVisual.Service.Ambulance;var u=units.Find(x=>!x.t.gameObject.activeSelf&&x.visual.Kind==kind);if(u!=null)Activate(u,emergency);}
         foreach(var u in units)
         {
             if(!u.t.gameObject.activeSelf)continue;
-            if(Time.time>=u.expires||(u.police&&Time.time>=wantedUntil)||(u.t.position-p).sqrMagnitude>650*650){u.t.gameObject.SetActive(false);continue;}
+            if(u.actor&&u.actor.IsHeld){u.now=0;u.visual.SignalsAt(Time.time,false,0,p,0,true);continue;}
+            if(Time.time>=u.expires||(u.police&&Time.time>=wantedUntil)||(u.t.position-p).sqrMagnitude>650*650||(u.actor&&u.actor.CanRecycle)){u.t.gameObject.SetActive(false);continue;}
+            if(u.actor&&(u.actor.Detached||u.actor.Frozen))
+            {
+                u.now=0;u.visual.SignalsAt(Time.time,false,0,p,0,true);continue;
+            }
             Vector3 target=u.police?p:u.target;
             if(u.police&&Time.time>=u.nextPath){u.nextPath=Time.time+4;RefreshRoute(u,target,true);}
-            if(u.path==null)continue;u.distance=Mathf.Min(u.path.total,u.distance+Time.deltaTime*u.speed);
+            if(u.path==null)continue;
+            u.path.At(u.distance,out Vector3 heading);u.path.At(Mathf.Min(u.path.total,u.distance+10),out Vector3 ahead);
+            float bend=Vector3.Angle(heading,ahead),remaining=Mathf.Max(0,u.path.total-u.distance);
+            float wanted=u.speed*Mathf.Lerp(1,.32f,Mathf.InverseLerp(10,100,bend));
+            wanted=Mathf.Min(wanted,Mathf.Sqrt(2*4.5f*remaining));if(remaining<.16f)wanted=0;
+            float old=u.now;u.now=Mathf.MoveTowards(u.now,wanted,(wanted>old?4.4f:6.2f)*Time.deltaTime);
+            u.distance=Mathf.Min(u.path.total,u.distance+Time.deltaTime*u.now);
             var pos=u.path.At(u.distance,out Vector3 dir);
             u.t.SetPositionAndRotation(pos,Quaternion.Slerp(u.t.rotation,Quaternion.LookRotation(dir.sqrMagnitude>.01f?dir:Vector3.forward),1-Mathf.Exp(-7*Time.deltaTime)));
-            if(u.distance>=u.path.total-.1f)u.nextPath=Mathf.Min(u.nextPath,Time.time+1); // arrived: look again soon, never every frame
-            bool phase=Mathf.FloorToInt(Time.time*6)%2==0;u.red.enabled=phase;u.blue.enabled=!phase;
+            if(u.distance>=u.path.total-.16f)u.nextPath=Mathf.Min(u.nextPath,Time.time+1);
+            u.visual.SignalsAt(Time.time,u.now>.6f&&remaining>.16f,u.now,p,quality,wanted<old-.12f||u.now<.1f);
         }
     }
     void Activate(Unit unit,Vector3 target)
     {
         if(!RefreshRoute(unit,target,false))return;unit.target=target;unit.expires=Time.time+(unit.police?50:55);unit.nextPath=Time.time+4;
-        unit.t.position=unit.path.At(0,out Vector3 dir);unit.t.rotation=Quaternion.LookRotation(dir);unit.t.gameObject.SetActive(true);
+        unit.actor?.ResetForPool();unit.now=3.0f;
+        unit.t.position=unit.path.At(0,out Vector3 dir);unit.t.rotation=Quaternion.LookRotation(dir);unit.t.gameObject.SetActive(true);unit.visual.SetPaused(false);
     }
     bool RefreshRoute(Unit u,Vector3 target,bool existing)
     {
         if(!life.TryResponderPath(target,existing?(Vector3?)u.t.position:null,out Vector3[] points))return false;
         if(points.Length<2)return false;u.path=new Path(points,false);u.distance=0;return true;
     }
+#if PEAK_AUTOTEST
+    public bool TestResponderFleet()
+    {
+        int police=0,ambulance=0,fireEngine=0;
+        foreach(var u in units)
+        {
+            if(!u.visual||!u.visual.TestHardware()||!u.actor||!u.t.GetComponent<BoxCollider>())return false;
+            if(u.visual.Kind==EmergencyVehicleVisual.Service.Police)police++;
+            else if(u.visual.Kind==EmergencyVehicleVisual.Service.Ambulance)ambulance++;
+            else fireEngine++;
+        }
+        return police==2&&ambulance==1&&fireEngine==1;
+    }
+    public bool TestActiveResponder(EmergencyVehicleVisual.Service service,out Vector3 position,out Vector3 forward)
+    {
+        foreach(var u in units)
+            if(u.t.gameObject.activeSelf&&u.visual.Kind==service&&u.path!=null&&u.path.p.Length>=2&&u.distance>=0&&u.distance<=u.path.total)
+            {position=u.t.position;forward=u.t.forward;return true;}
+        position=forward=Vector3.zero;return false;
+    }
+    public bool TestResponderYield()
+    {
+        foreach(var u in units)if(u.now>1&&u.path!=null&&u.t.gameObject.activeSelf&&u.actor&&!u.actor.Detached)
+        {
+            var f=u.t.forward;var ahead=u.t.position+f*5;var above=u.t.position+Vector3.up*100;
+            if(YieldMultiplier(ahead,f)<.6f&&YieldMultiplier(above,f)>.99f)return true;
+        }
+        return false;
+    }
+#endif
+
 }
