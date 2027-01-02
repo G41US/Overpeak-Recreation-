@@ -1,0 +1,49 @@
+name: Publish verified 1.0.6 APK without rebuilding
+on:
+  push:
+    branches: [dot/publish-verified-1.0.6]
+    paths: ['.github/workflows/publish-verified-1.0.6.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: peak-publish-1.0.6
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Confirm exact verified source, main and test runs
+        run: |
+          set -euo pipefail
+          expected=ca7d233d5ea9fd40d4fccb65afd2944e40cea1a7
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "$expected"
+          gh api repos/$GH_REPO/actions/runs/53222361055 | jq -e --arg head "$expected" '.head_sha == $head and .head_branch == "dot/original-expansion-1.0.6" and .conclusion == "success"'
+          gh api repos/$GH_REPO/actions/runs/53222361099 | jq -e --arg head "$expected" '.head_sha == $head and .conclusion == "success"'
+          gh api repos/$GH_REPO/actions/artifacts/18434697757 | jq -e '.workflow_run.id == 53222361055 and .name == "Peak-APK" and .expired == false and .digest == "sha256:c70fb94e11939de95aae4ee11848949100873f3bf215ba9b87c263f6a81cba2a"'
+      - name: Download exact verified 1.0.6 APK
+        uses: actions/download-artifact@v4
+        with:
+          name: Peak-APK
+          run-id: 53222361055
+          github-token: ${{ github.token }}
+          path: release
+      - name: Confirm APK checksum and publish
+        working-directory: release
+        run: |
+          set -euo pipefail
+          test -s PeakSandbox.apk
+          printf '%s  %s\n' 82d5bf4a90bf7bea05e0c509194b81f294f2ad1431e4991fec950fb1d0e4801d PeakSandbox.apk > PeakSandbox.apk.sha256
+          sha256sum -c PeakSandbox.apk.sha256
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = ca7d233d5ea9fd40d4fccb65afd2944e40cea1a7
+          if gh release view peak-android-v1.0.6 >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace it."
+            exit 1
+          fi
+          gh release create peak-android-v1.0.6 PeakSandbox.apk PeakSandbox.apk.sha256 --target ca7d233d5ea9fd40d4fccb65afd2944e40cea1a7 --title "Peak 1.0.6" --notes "Includes the 1.0.5 camera, minimap, peaceful free roam, two-stage joystick, Skyline menu, eye lasers and sonic effects. Adds recovered animation timing, 35 adapted flight courses, 14 outfit designs, paint studio, city activity, interiors, optional powers and new free-roam features. All six gameplay suites passed; Android 15 fresh install and upgrade from 1.0.4 passed." --prerelease --latest=false
+          gh release view peak-android-v1.0.6 --json tagName,isDraft,assets,url
+          gh api repos/$GH_REPO/releases/tags/peak-android-v1.0.6 | jq -e '.draft == false and .tag_name == "peak-android-v1.0.6" and any(.assets[]; .name == "PeakSandbox.apk" and .digest == "sha256:82d5bf4a90bf7bea05e0c509194b81f294f2ad1431e4991fec950fb1d0e4801d" and .state == "uploaded")'
