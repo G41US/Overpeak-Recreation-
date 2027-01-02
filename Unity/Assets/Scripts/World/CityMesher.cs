@@ -15,8 +15,8 @@ namespace OverPeak.World
         public readonly List<Range> ranges=new List<Range>(); // skyline: one per tile
         public CityRoad[] roads;
         public readonly List<CityBreakableSection.Spec> sections=new List<CityBreakableSection.Spec>();
-        public int wallCount,bridgeCount;
-        public void Clear(){A.Clear();B.Clear();C.Clear();solid.Clear();lamps.Clear();ranges.Clear();roads=null;sections.Clear();wallCount=bridgeCount=0;}
+        public int wallCount,bridgeCount,streetFixtures;
+        public void Clear(){A.Clear();B.Clear();C.Clear();solid.Clear();lamps.Clear();ranges.Clear();roads=null;sections.Clear();wallCount=bridgeCount=streetFixtures=0;}
     }
 
     // Turns tile data into vertex arrays. Pure computation; each worker owns one instance.

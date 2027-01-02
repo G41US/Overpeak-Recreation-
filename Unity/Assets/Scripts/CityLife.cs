@@ -8,7 +8,7 @@ public sealed class CityLife : MonoBehaviour
 {
     public struct Lane { public Vector3 a,b; public float width; public int roadClass; public CityDistricts.Kind district; }
     sealed class Car { public Transform t; public int lane; public float along,speed,now; public bool parked; public CityInteractable actor; public string model; public float length,rear; public Transform trailer; public BoxCollider trailerCollider; public float trailerLength; public Vector3 axle; }
-    sealed class Walker { public Transform t; public Animator animator; public int lane; public float along,speed,sign,side; public CityInteractable actor; public RecoveredPedestrian recovered; }
+    sealed class Walker { public Transform t; public Animator animator; public int lane; public float along,speed,sign,side,sideOffset,turnTime,pace=1; public CityInteractable actor; public RecoveredPedestrian recovered; }
 
     public PeakPlayer player;
     public LivingCityTransport Transport {get; private set;}
@@ -30,6 +30,7 @@ public sealed class CityLife : MonoBehaviour
     bool changed; float nextCheck; int quality=2;
 
     public int Cars => cars.Count(c=>c.lane>=0);
+    public int WalkerSpawnChecks {get;private set;}
     public int People => walkers.Count(w=>w.lane>=0);
     public int InteractiveTraffic => cars.Count(c=>c.actor && c.t.gameObject.activeSelf);
     public int InteractivePeople => walkers.Count(w=>w.actor && w.t.gameObject.activeSelf);
@@ -112,7 +113,7 @@ public sealed class CityLife : MonoBehaviour
             if(!recovered&&!animator){Destroy(root.gameObject);continue;}
             var collider=root.gameObject.AddComponent<CapsuleCollider>();collider.height=1.65f;collider.radius=.28f;collider.center=Vector3.up*.83f;
             var actor=CityInteractable.Attach(root.gameObject,CityInteractable.Kind.Person,collider,"Civilian",animator);
-            root.gameObject.SetActive(false);walkers.Add(new Walker{t=root,animator=animator,lane=-1,speed=1.15f+i%4*.17f,sign=i%2*2-1,side=i/2%2*2-1,actor=actor,recovered=recovered});
+            root.gameObject.SetActive(false);walkers.Add(new Walker{t=root,animator=animator,lane=-1,speed=1.15f+i%4*.17f,sign=i%2*2-1,side=i/2%2*2-1,sideOffset=1.0f+(i%3)*.24f,actor=actor,recovered=recovered});
         }
         Transport=gameObject.AddComponent<LivingCityTransport>();Transport.Begin(this,player);
     }
@@ -275,8 +276,19 @@ public sealed class CityLife : MonoBehaviour
                 if(w.actor.Frozen&&w.t.gameObject.activeSelf){i++;continue;}
                 if(w.actor.Detached||w.actor.Reserved){if(w.actor.CanRecycle){w.actor.ResetForPool();w.lane=-1;w.t.gameObject.SetActive(false);}else continue;}
                 if(w.lane>=0&&(w.t.position-p).sqrMagnitude<120*120&&i++<budget)continue;
-                w.lane=p.y<90&&i<budget?Find(18,95,true):-1;w.along=Random.value;
-                if(w.lane>=0){Place(w);i++;}w.t.gameObject.SetActive(w.lane>=0);
+                // Check only when recycling a walker, not every rendered frame. A bounded retry avoids
+                // sidewalk actors spawning inside a wall, prop, parked car or another civilian.
+                w.t.gameObject.SetActive(false);w.lane=-1;w.turnTime=0;w.pace=1;
+                if(p.y<90&&i<budget)for(int attempt=0;attempt<5;attempt++)
+                {
+                    w.lane=Find(18,95,true);w.along=Random.Range(.08f,.92f);
+                    if(w.lane<0)break;
+                    Place(w);
+                    WalkerSpawnChecks++;
+                    if((w.t.position-p).sqrMagnitude>10*10&&WalkerClear(w.t.position)){i++;break;}
+                    w.lane=-1;
+                }
+                w.t.gameObject.SetActive(w.lane>=0);
             }
         }
         foreach(var c in cars)
@@ -304,9 +316,18 @@ public sealed class CityLife : MonoBehaviour
             var l=lanes[w.lane];bool scared=Time.time<w.actor.FearUntil;
             if(scared){var dir=(l.b-l.a).normalized;if(Vector3.Dot(w.t.position-p,dir)*w.sign<0)w.sign=-w.sign;}
             float social=w.recovered?w.recovered.UpdateAmbient(p,false,scared,dt):1f;
-            w.along+=dt*w.speed*(scared?2.6f:1)*social*w.sign/Mathf.Max(1,Vector3.Distance(l.a,l.b));
-            if(w.along>1||w.along<0){w.along=Mathf.Clamp01(w.along);w.sign=-w.sign;}
-            Place(w);if(w.animator && w.animator.enabled)w.animator.SetFloat("Speed",(scared?1.4f:.7f)*social);if(w.recovered){w.recovered.SetMotion(w.speed*(scared?2.6f:1)*social,scared);w.recovered.SetLOD(Vector3.Distance(w.t.position,p));}
+            float length=Mathf.Max(1,Vector3.Distance(l.a,l.b)),pace=scared?1:WalkerPace(w,length);
+            if(scared)w.turnTime=0;
+            if(w.turnTime>0){w.turnTime=Mathf.Max(0,w.turnTime-dt);pace=0;}
+            w.pace=Mathf.MoveTowards(w.pace,pace,dt*(pace<w.pace?5:2.8f));
+            float actual=w.speed*(scared?2.6f:1)*social*w.pace;
+            w.along+=dt*actual*w.sign/length;
+            if(w.along>1||w.along<0)
+            {
+                w.along=Mathf.Clamp01(w.along);w.sign=-w.sign;w.pace=0;
+                w.turnTime=scared?0:.35f+Mathf.Repeat(w.speed*1.37f,.35f);
+            }
+            Place(w,dt);if(w.animator && w.animator.enabled)w.animator.SetFloat("Speed",(scared?1.4f:.7f)*social*w.pace);if(w.recovered){w.recovered.SetMotion(actual,scared);w.recovered.SetLOD(Vector3.Distance(w.t.position,p));}
         }
     }
     bool SpawnClear(Car c)
@@ -337,9 +358,27 @@ public sealed class CityLife : MonoBehaviour
             }
         }
     }
-    void Place(Walker w)
+    static bool WalkerClear(Vector3 at)
+    {
+        // Test above the curb: avoid the ground itself and keep a person's actual clearance.
+        return !Physics.CheckCapsule(at+Vector3.up*.36f,at+Vector3.up*1.39f,.25f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+    }
+    float WalkerPace(Walker w,float length)
+    {
+        float pace=1;
+        foreach(var other in walkers)
+        {
+            if(other==w||other.lane!=w.lane||other.side!=w.side||other.sign!=w.sign||other.actor.Detached)continue;
+            float gap=(other.along-w.along)*w.sign*length;
+            if(gap>0&&gap<2.1f)pace=Mathf.Min(pace,Mathf.InverseLerp(.65f,2.1f,gap));
+        }
+        return pace;
+    }
+    void Place(Walker w,float dt=0)
     {
         var l=lanes[w.lane];var d=(l.b-l.a).normalized;
-        w.t.SetPositionAndRotation(Vector3.Lerp(l.a,l.b,w.along)+Vector3.Cross(Vector3.up,d)*(l.width*.5f+1.4f)*w.side+Vector3.up*.12f,Quaternion.LookRotation(d*w.sign));
+        var at=Vector3.Lerp(l.a,l.b,w.along)+Vector3.Cross(Vector3.up,d)*(l.width*.5f+w.sideOffset)*w.side+Vector3.up*.12f;
+        var rotation=Quaternion.LookRotation(d*w.sign);
+        w.t.SetPositionAndRotation(at,dt>0?Quaternion.RotateTowards(w.t.rotation,rotation,dt*360):rotation);
     }
 }

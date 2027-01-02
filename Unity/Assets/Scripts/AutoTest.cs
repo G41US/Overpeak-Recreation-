@@ -318,6 +318,20 @@ public sealed class AutoTest : MonoBehaviour
             if(!v.fly){float best=1e9f;foreach(var l in game.Life.lanes){var m=(l.a+l.b)*.5f;if(m.sqrMagnitude<best&&m.y<.5f&&!Physics.CheckSphere(m+Vector3.up*1.5f,.6f)){best=m.sqrMagnitude;at=m+Vector3.up*.3f;}}}
             game.Travel(at);hero.TestPose(v.yaw,v.pitch,v.fly,Vector2.zero,false);long load=clock.ElapsedMilliseconds;
             for(int i=0;i<22;i++)yield return null;
+            if(v.name=="02_street")
+            {
+                var asphalt=Resources.Load<Material>("NYC/Materials/ground");var paving=Resources.Load<Material>("NYC/Materials/pavement");
+                if(game.City.StreetFixtureCount<=0||!game.City.StreetFixturesWithinBudget||!asphalt||!paving||
+                   asphalt.GetFloat("_StreetSurface")!=1||paving.GetFloat("_StreetSurface")!=2||game.Life.WalkerSpawnChecks<=0||game.Life.People<=0||game.Look.ActiveStreetLamps!=0)
+                {Log("FAILED street polish fixtures="+game.City.StreetFixtureCount+" walkers="+game.Life.People+" checks="+game.Life.WalkerSpawnChecks);Application.Quit(1);yield break;}
+                Log("street polish geometry, surfaces and sidewalk actors OK");
+            }
+            if(v.name=="14_night_street")
+            {
+                if(game.Look.ActiveStreetLamps<=0||game.Look.ActiveStreetLamps>game.Look.StreetLampBudget)
+                {Log("FAILED street lamp budget active="+game.Look.ActiveStreetLamps+" budget="+game.Look.StreetLampBudget);Application.Quit(1);yield break;}
+                Log("street polish local light budget OK");
+            }
             Show(ui,v.hud);
             yield return Shot(v.name);Log(v.name+" load="+load+"ms at "+hero.transform.position+" street="+game.City.StreetName(hero.transform.position)+" cars="+game.Life.Cars+" people="+game.Life.People+" | "+game.City.Stats);
         }

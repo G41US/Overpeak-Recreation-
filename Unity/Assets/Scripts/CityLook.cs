@@ -9,6 +9,8 @@ public sealed class CityLook : MonoBehaviour
     PeakPlayer player; OverPeak.World.CityStreamer city; Light sun,glow; Material sky; ReflectionProbe probe; PostProcessLayer layer; AmbientOcclusion occlusion; Bloom bloom; ColorGrading grade;
     readonly Light[] lamps=new Light[6]; readonly List<Vector3> nearby=new List<Vector3>(); float nextProbe,nextLamps,nextClimate,nextFlash,flash; int quality=2,probeRender=-1,flashSerial; CityWeatherVisuals weatherVisuals; bool customSky; float cloud=.28f,rain,drive;
     public bool Night { get; private set; }
+    public int StreetLampBudget=>quality==0?1:quality==1?3:lamps.Length;
+    public int ActiveStreetLamps {get{int total=0;foreach(var lamp in lamps)if(lamp&&lamp.enabled)total++;return total;}}
     public enum Weather { Clear, Cloudy, Rain, Storm }
     public Weather CurrentWeather {get;private set;}
     public string WeatherLabel => CurrentWeather.ToString();
@@ -31,7 +33,7 @@ public sealed class CityLook : MonoBehaviour
         QualitySettings.realtimeReflectionProbes=true;
         probe=new GameObject("City reflections").AddComponent<ReflectionProbe>();probe.mode=ReflectionProbeMode.Realtime;probe.refreshMode=ReflectionProbeRefreshMode.ViaScripting;probe.timeSlicingMode=ReflectionProbeTimeSlicingMode.IndividualFaces;
         probe.hdr=true;probe.size=new Vector3(9000,3000,9000);probe.farClipPlane=600;probe.shadowDistance=0;probe.clearFlags=ReflectionProbeClearFlags.Skybox;
-        for(int i=0;i<lamps.Length;i++){var l=lamps[i]=new GameObject("Street light").AddComponent<Light>();l.transform.SetParent(transform);l.type=LightType.Point;l.range=17;l.intensity=3;l.color=new Color(1,.78f,.52f);l.renderMode=LightRenderMode.ForcePixel;l.enabled=false;}
+        for(int i=0;i<lamps.Length;i++){var l=lamps[i]=new GameObject("Street light").AddComponent<Light>();l.transform.SetParent(transform);l.type=LightType.Point;l.range=20;l.intensity=3.1f;l.color=new Color(1,.82f,.61f);l.renderMode=LightRenderMode.ForcePixel;l.enabled=false;}
         glow=new GameObject("Hero light").AddComponent<Light>();glow.transform.SetParent(p.transform,false);glow.type=LightType.Point;glow.range=8;glow.intensity=2.6f;glow.color=new Color(.78f,.86f,1);glow.renderMode=LightRenderMode.ForcePixel;
         Grade(cam);SetWeather((Weather)PlayerPrefs.GetInt("peak.weather",0));ApplyClimate(true);Debug.Log("PeakLook: weather controls, reflective water and clouds ready (sky="+customSky+")");
     }
@@ -55,7 +57,7 @@ public sealed class CityLook : MonoBehaviour
         QualitySettings.antiAliasing=q==2?4:0;QualitySettings.pixelLightCount=q==2?6:q==1?3:1;QualitySettings.vSyncCount=0;Application.targetFrameRate=q==2?60:30;
         sun.shadows=q==0?LightShadows.None:q==1?LightShadows.Hard:LightShadows.Soft;player.View.allowHDR=q>0;
         if(layer){layer.enabled=q>0;layer.antialiasingMode=q==1?PostProcessLayer.Antialiasing.FastApproximateAntialiasing:PostProcessLayer.Antialiasing.None;layer.fastApproximateAntialiasing.fastMode=true;occlusion.enabled.value=q==2;bloom.fastMode.value=q<2;}
-        probe.enabled=q>0;probe.resolution=q==2?128:64;nextProbe=0;probeRender=-1;Shader.SetGlobalFloat("_CityLookQuality",q);
+        probe.enabled=q>0;probe.resolution=q==2?128:64;nextProbe=0;probeRender=-1;nextLamps=0;Shader.SetGlobalFloat("_CityLookQuality",q);
     }
     public void SetNight(bool night)
     {
@@ -73,10 +75,10 @@ public sealed class CityLook : MonoBehaviour
         Wetness=Mathf.MoveTowards(Wetness,targetRain,.11f*(targetRain>Wetness?.24f:.055f));
         Shader.SetGlobalFloat("_CityWet",Wetness);Shader.SetGlobalFloat("_CityRain",rain);
         sun.transform.rotation=Night?Quaternion.Euler(24,135,0):Quaternion.Euler(33,-38,0);
-        sun.intensity=(Night?.64f:1.42f)*(1-drive*.66f)+flash*.7f;sun.color=Night?new Color(.52f,.63f,.95f):Color.Lerp(new Color(1,.88f,.72f),new Color(.78f,.83f,.90f),drive);
+        sun.intensity=(Night?.64f:1.42f)*(1-drive*.66f)+flash*.7f;sun.color=Night?new Color(.52f,.63f,.95f):Color.Lerp(new Color(1,.94f,.82f),new Color(.78f,.83f,.90f),drive);
         RenderSettings.ambientSkyColor=Color.Lerp(Night?new Color(.28f,.34f,.55f):new Color(.66f,.77f,.94f),Night?new Color(.12f,.16f,.22f):new Color(.47f,.51f,.57f),drive);
-        RenderSettings.ambientEquatorColor=Color.Lerp(Night?new Color(.25f,.27f,.37f):new Color(.80f,.79f,.77f),Night?new Color(.11f,.13f,.18f):new Color(.44f,.48f,.52f),drive);
-        RenderSettings.ambientGroundColor=Night?new Color(.15f,.16f,.20f):new Color(.42f,.41f,.39f);
+        RenderSettings.ambientEquatorColor=Color.Lerp(Night?new Color(.25f,.27f,.37f):new Color(.63f,.65f,.67f),Night?new Color(.11f,.13f,.18f):new Color(.44f,.48f,.52f),drive);
+        RenderSettings.ambientGroundColor=Night?new Color(.15f,.16f,.20f):new Color(.35f,.35f,.36f);
         RenderSettings.fogColor=Color.Lerp(Night?new Color(.06f,.08f,.14f):new Color(.66f,.73f,.80f),Night?new Color(.045f,.055f,.075f):new Color(.45f,.51f,.58f),drive);
         RenderSettings.fogDensity=(Night?.00018f:.00021f)+drive*.00068f;
         if(customSky){sky.SetFloat("_Night",Night?1:0);sky.SetFloat("_CloudAmount",cloud);sky.SetFloat("_Drive",drive);sky.SetVector("_SunDirection",-sun.transform.forward);sky.SetFloat("_Flash",flash);}
@@ -100,7 +102,8 @@ public sealed class CityLook : MonoBehaviour
         // Every lamp head glows; a few real lights follow the hero between the nearest ones.
         nearby.Clear();foreach(var s in city.LampSpots)if((s-p).sqrMagnitude<65*65)nearby.Add(s);
         nearby.Sort((a,b)=>(a-p).sqrMagnitude.CompareTo((b-p).sqrMagnitude));
-        for(int i=0;i<lamps.Length;i++){lamps[i].enabled=i<nearby.Count;if(i<nearby.Count)lamps[i].transform.position=nearby[i];}
+        int lampLimit=StreetLampBudget;
+        for(int i=0;i<lamps.Length;i++){lamps[i].enabled=i<nearby.Count&&i<lampLimit;if(lamps[i].enabled)lamps[i].transform.position=nearby[i];}
     }
     void OnDestroy()
     {
