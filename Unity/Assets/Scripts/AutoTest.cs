@@ -432,6 +432,7 @@ public sealed class AutoTest : MonoBehaviour
         if(ui.SkylinePauseVisible||Time.timeScale!=1||Vector3.Distance(at,hero.transform.position)>.01f){Log("FAILED Skyline resume returns to same place");Application.Quit(1);yield break;}
         yield return null;Log("Skyline pause menu OK");
         yield return LowAltitudeFlightAutotest.Run(game,hero,Shot,Log);
+        yield return PeakCityAudioAutotest.Run(game,hero,Shot,Log,dir);
     }
     // Newly recovered content and working menu/power/challenge paths, separate from long city regression tours.
     IEnumerator ExpansionScenes(GameHud ui,RecoveredFlightHero recovered)
