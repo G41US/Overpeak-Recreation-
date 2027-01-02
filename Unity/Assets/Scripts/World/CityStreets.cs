@@ -344,7 +344,7 @@ if(l>.01f)Sheet(m,Markings,a+up,b+up,c+up,e+up,CityMeshBuffer.Up,width,l);
             {
                 // Static radial light pool on the real street, no Light object or shadow map per lamp.
                 Vector3 at=p-right*arm;at.y=Mathf.Max(.045f,At(s,out _).y+.055f);
-                var across=right*Mathf.Min(5.8f,half*.74f+1),alongRoad=new Vector3(dir.x,0,dir.y)*8;
+                Vector3 across=right*Mathf.Min(5.8f,half*.74f+1),alongRoad=new Vector3(dir.x,0,dir.y)*8;
                 o.E.Plain(new Color32(255,187,104,255));
                 o.E.Quad(0,at-across-alongRoad,at-across+alongRoad,at+across+alongRoad,at+across-alongRoad,CityMeshBuffer.Up);
                 o.distantLampCount++;
