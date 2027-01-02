@@ -17,6 +17,8 @@ public sealed class GameHud : MonoBehaviour
     RectTransform screen,safe,play,page,loading,bar; Text loadingText,status,speed,street,toast,incidentText,combatText,wantedText; Image shield,beamMeter; CanvasGroup controls,playOpacity; RoadMap radar; RawImage radarLand; Text radarScale; RectTransform radarRoot,heroArrow,radarDrone,radarPin,radarIncident,radarBearing; float radarMetres=380,radarUnits;
     RectTransform droneMark,pinMark,incidentMark; Text droneText,pinText,incidentDistance; Image droneHealth; RectTransform stickBase,stick; Image reticle,flightLockRing; RawImage stickKnob; Texture2D stickSurface,stickThumb;
     RectTransform stuntPad,stuntHintBox;Image stuntBack;Text stuntTitle,stuntHint;
+    readonly RectTransform[] socialPads=new RectTransform[3];readonly Text[] socialLabels=new Text[3];
+    static readonly Pad[] SocialPadTypes={Pad.SocialHandshake,Pad.SocialHighFive,Pad.SocialHug};
     readonly Dictionary<Pad,(RectTransform root,Image back,RawImage icon)> pads=new Dictionary<Pad,(RectTransform,Image,RawImage)>();
     readonly Dictionary<string,Texture2D> icons=new Dictionary<string,Texture2D>(); string current=""; float toastUntil,nextText; float mapZoom=8; Vector2 mapCenter; Rect safeArea; RectTransform dot;
     int suitPreview,skillPage,challengePage,photoIndex;bool previewCamera,photoMode,photoCapture;
@@ -122,6 +124,11 @@ public sealed class GameHud : MonoBehaviour
         stuntHintBox=Box("Air trick gesture guide",stuntPad,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*10);
         stuntHint=Write(stuntHintBox,"L/R roll   Up climb\nDown dive   Hold brake",10,Color.white,TextAnchor.MiddleCenter);
         stuntPad.gameObject.SetActive(false);
+        for(int i=0;i<socialPads.Length;i++){
+            socialPads[i]=Spot("Social "+SocialPadTypes[i]);Paint(socialPads[i],Glass,round);
+            socialLabels[i]=Write(socialPads[i],i==0?"Handshake":i==1?"High five":"Hug",14,Color.white,TextAnchor.MiddleCenter,true);
+            socialPads[i].gameObject.SetActive(false);
+        }
         var canvas=new GameObject("Screen",typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster)).GetComponent<Canvas>();canvas.transform.SetParent(transform);canvas.renderMode=RenderMode.ScreenSpaceOverlay;canvas.sortingOrder=2;
         var scaler=canvas.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1280,720);scaler.matchWidthOrHeight=1;
         screen=(RectTransform)canvas.transform;
@@ -238,6 +245,11 @@ public sealed class GameHud : MonoBehaviour
             stuntTitle.fontSize=Mathf.Max(9,Mathf.RoundToInt((label=="AIR TRICK"?14:12)*u));
             stuntHintBox.anchoredPosition=new Vector2(-12,-46)*u;stuntHintBox.sizeDelta=new Vector2(114,27)*u;
             stuntHint.fontSize=Mathf.Max(7,Mathf.RoundToInt(9*u));
+        }
+        for(int i=0;i<socialPads.Length;i++){
+            var r=p.PadRect(SocialPadTypes[i]);bool on=r.width>1;
+            if(socialPads[i].gameObject.activeSelf!=on)socialPads[i].gameObject.SetActive(on);
+            if(on){socialPads[i].anchoredPosition=Px(r);socialPads[i].sizeDelta=new Vector2(r.width,r.height);socialLabels[i].fontSize=Mathf.RoundToInt(Mathf.Clamp(r.width*.18f,9,16*u));}
         }
         foreach(var pair in pads)
         {

@@ -19,9 +19,12 @@ public sealed class PeakPlayer : MonoBehaviour
     public float Speed { get; private set; }
     public Camera View { get; private set; }
 
-    public enum Pad { Walk, Look, Lift, Drop, Boost, Fly, Beam, Pulse, Reset, Punch, Stunt }
+    public enum Pad { Walk, Look, Lift, Drop, Boost, Fly, Beam, Pulse, Reset, Punch, Stunt, SocialHandshake, SocialHighFive, SocialHug }
     readonly Dictionary<int, Pad> fingers = new Dictionary<int, Pad>();
-    readonly Rect[] pads = new Rect[11];
+    readonly Rect[] pads = new Rect[14];
+    PeakSocialInteractions social;
+    public PeakSocialInteractions Social=>social;
+    PeakSocialInteractions.Gesture socialRequest;
     readonly PeakAerialManeuvers aerial=new PeakAerialManeuvers();
     int stuntFinger=-1;
     public PeakAerialManeuvers.Move AerialMove=>aerial.Current;
@@ -142,6 +145,7 @@ public sealed class PeakPlayer : MonoBehaviour
     void Start()
     {
         body = GetComponent<CharacterController>();
+        social=gameObject.AddComponent<PeakSocialInteractions>();
         body.height = 1.87f;
         body.center = Vector3.up * .95f;
         body.radius = .30f;
@@ -226,7 +230,7 @@ public sealed class PeakPlayer : MonoBehaviour
     }
 
     // Called when a menu opens: fingers that are still down must not keep steering afterwards.
-    public void ReleaseInput() { aerial.Reset();stuntFinger=-1; if(takeoff){if(takeoff.Preparing){Flying=false;vertical=0;velocity=Vector3.zero;}takeoff.ResetEffect();} fingers.Clear(); joystickFinger=-1;locked=stickExtended=FlightEngaged=wasEngaged=launchEventSent=false;ResetFlightLockDwell();launchAt=groundLaunchAt=uturnAt=uturnUntil=reactionUntil=0; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose=Holding?"carlift":"";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false;
+    public void ReleaseInput() { if(social)social.Cancel();aerial.Reset();stuntFinger=-1; if(takeoff){if(takeoff.Preparing){Flying=false;vertical=0;velocity=Vector3.zero;}takeoff.ResetEffect();} fingers.Clear(); joystickFinger=-1;locked=stickExtended=FlightEngaged=wasEngaged=launchEventSent=false;ResetFlightLockDwell();launchAt=groundLaunchAt=uturnAt=uturnUntil=reactionUntil=0; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose=Holding?"carlift":"";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false;
 #if PEAK_AUTOTEST
         testGestureHeld=testGestureWasHeld=testFlightLockTap=testStuntHeld=testStuntWasHeld=testStuntPicked=false;
 #endif
@@ -266,6 +270,13 @@ public sealed class PeakPlayer : MonoBehaviour
         float stuntY=Mathf.Max(Screen.height-safe.yMax+70*u,bottom-231*u);
         bool showStunt=Flying&&FlightEngaged&&stuntY<bottom-181*u;
         Place(Pad.Stunt,right-117*u,stuntY,showStunt?63:0,showStunt?63:0);
+        if(social)social.Scan();
+        float socialLeft=left+234*u,socialRight=right-204*u,socialGap=(socialRight-socialLeft)/Mathf.Max(u,.01f);
+        float socialW=Mathf.Min(74,(socialGap-12)/3),socialX=(socialLeft+socialRight)*.5f;
+        bool showSocial=social&&social.Available&&socialW>=45;
+        Place(Pad.SocialHandshake,socialX-(socialW+4)*u,bottom-28*u,showSocial?socialW:0,showSocial?34:0);
+        Place(Pad.SocialHighFive,socialX,bottom-28*u,showSocial?socialW:0,showSocial?34:0);
+        Place(Pad.SocialHug,socialX+(socialW+4)*u,bottom-28*u,showSocial?socialW:0,showSocial?34:0);
         pads[(int)Pad.Look]=pads[(int)Pad.Lift]=pads[(int)Pad.Drop]=pads[(int)Pad.Reset]=new Rect();
     }
 
@@ -370,12 +381,16 @@ public sealed class PeakPlayer : MonoBehaviour
                 break;
             case Pad.Reset:reset|=begin;break;
             case Pad.Stunt:aerial.Pointer(point,begin,Mathf.Max(.5f,unit/60));break;
+            case Pad.SocialHandshake:if(begin)socialRequest=PeakSocialInteractions.Gesture.Handshake;break;
+            case Pad.SocialHighFive:if(begin)socialRequest=PeakSocialInteractions.Gesture.HighFive;break;
+            case Pad.SocialHug:if(begin)socialRequest=PeakSocialInteractions.Gesture.Hug;break;
         }
     }
     void ReadInput()
     {
         Layout();aerial.BeginInputFrame();movement=drag=Vector2.zero;
         lift=drop=boost=beam=jump=pulse=toggleFlight=reset=punch=turbo=false;
+        socialRequest=PeakSocialInteractions.Gesture.None;
         bool lockToggle=false,usingStick=false;meleeHeld=false;
         float degrees=163.3f/Mathf.Max(330,Mathf.Min(Screen.width,Screen.height)); // per pixel, the same swipe on every screen
         for(int i=0;i<Input.touchCount;i++)
@@ -439,6 +454,7 @@ public sealed class PeakPlayer : MonoBehaviour
             if(stuntBegin)testStuntPicked=Pick(testStuntPoint,true)==Pad.Stunt;
             if(testStuntHeld&&testStuntPicked)Pointer(Pad.Stunt,testStuntPoint,Vector2.zero,stuntBegin,ref lockToggle);
             testStuntWasHeld=testStuntHeld;
+            if(testSocialTap){var p=Pick(testSocialPoint,false);if(p==Pad.SocialHandshake||p==Pad.SocialHighFive||p==Pad.SocialHug)Pointer(p,testSocialPoint,Vector2.zero,true,ref lockToggle);testSocialTap=false;}
         }
 #endif
         FinishStick(usingStick,lockToggle);
@@ -449,6 +465,9 @@ public sealed class PeakPlayer : MonoBehaviour
         boost|=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
         turbo|=Flying&&Input.GetKey(KeyCode.Space);
         toggleFlight|=Input.GetKeyDown(KeyCode.T);beam|=Input.GetKey(KeyCode.E);meleeHeld|=Input.GetKey(KeyCode.Q);pulse|=Input.GetKeyDown(KeyCode.R);reset|=Input.GetKeyDown(KeyCode.F9);
+        if(Input.GetKeyDown(KeyCode.G))socialRequest=PeakSocialInteractions.Gesture.Handshake;
+        if(Input.GetKeyDown(KeyCode.H))socialRequest=PeakSocialInteractions.Gesture.HighFive;
+        if(Input.GetKeyDown(KeyCode.J))socialRequest=PeakSocialInteractions.Gesture.Hug;
         aerial.Keyboard(Input.GetKeyDown(KeyCode.Z)?PeakAerialManeuvers.Move.RollLeft:
             Input.GetKeyDown(KeyCode.X)?PeakAerialManeuvers.Move.RollRight:
             Input.GetKeyDown(KeyCode.C)?PeakAerialManeuvers.Move.Climb:
@@ -473,6 +492,7 @@ public sealed class PeakPlayer : MonoBehaviour
         ReadInput();
         if (reset || transform.position.y < -20) { Respawn(); return; }
         float dt=Mathf.Min(Time.deltaTime,.08f);
+        if(social)social.Tick(dt,socialRequest,movement.sqrMagnitude>.025f||toggleFlight||beam||meleeHeld||pulse||jump||Holding||Flying||Time.time<AttackTime||ReactionState!="");
         LandingImpactSpeed=0;
         TickCombatInput(dt);
         yaw=Mathf.Repeat(yaw+Steering.Glide(ref glide.x,drag.x*lookSpeed,dt),360);
@@ -528,6 +548,7 @@ public sealed class PeakPlayer : MonoBehaviour
             vertical=body.isGrounded && vertical<=0 ? (jump?10:-2) : Mathf.Max(-70,vertical-27*dt);
             velocity.y=vertical;
         }
+        if(social&&social.Active){var align=social.ApproachVelocity;velocity.x=align.x;velocity.z=align.z;}
         // Keep the recovered ground windup stationary, then blend a short upward
         // impulse into normal flight. CharacterController still handles all contacts.
         if(takeoff&&Flying)velocity=takeoff.ResolveVelocity(velocity);
@@ -572,6 +593,7 @@ public sealed class PeakPlayer : MonoBehaviour
             heading=Mathf.Repeat(heading+Steering.Step(way,push*(aiming?720:Flying?450:660),push*(aiming?18:Flying?8:14),dt),360);
         }
         else turnSide=0;
+        if(social&&social.Active)heading=Mathf.MoveTowardsAngle(heading,social.FaceYaw,dt*540);
         transform.rotation=Quaternion.Euler(0,heading,0);
     }
 
@@ -796,7 +818,9 @@ public sealed class PeakPlayer : MonoBehaviour
         CityGame.Instance?.Life?.ScareNearby(target.transform.position,18);
     }
 
-#if PEAK_AUTOTEST
+ #if PEAK_AUTOTEST
+    bool testSocialTap;Vector2 testSocialPoint;
+    public void TestSocialPointer(Vector2 topLeft){testing=true;testSocialTap=true;testSocialPoint=topLeft;}
     bool testing,testTurbo,testGesture,testGestureHeld,testGestureWasHeld,testFlightLockTap,testBeamHeld,testStuntHeld,testStuntWasHeld,testStuntPicked; Vector2 testStick,testGesturePoint,testStuntPoint; Pad testGesturePad; [System.NonSerialized] public bool TestSide; [System.NonSerialized] public float TestAngle=115,TestRange=4.2f,TestAim=1;
     public void TestMelee(bool charged){nextPunch=0;QueueMelee(charged);if(impactPending){impactPending=false;LastMeleeImpactTime=Time.time;ResolveMelee();}}
     public void TestQueueMelee(bool charged){nextPunch=0;QueueMelee(charged);}

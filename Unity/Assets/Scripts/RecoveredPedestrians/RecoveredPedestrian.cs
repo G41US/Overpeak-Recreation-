@@ -20,6 +20,13 @@ public sealed class RecoveredPedestrian : MonoBehaviour
     readonly Dictionary<string,Motion> actions=new Dictionary<string,Motion>();
     Motion action;float actionTime,actionBlend,actionWeight,nextAmbient,photoFlashUntil;
     bool ambientAction,passenger,carryUpper;static int ambientCount;
+    bool socialPose;
+    public bool SocialPoseAvailable=>Ready&&!suspended&&!passenger&&!socialPose;
+    public bool SocialPoseActive=>socialPose&&!suspended&&isActiveAndEnabled;
+    public string SocialVariant=>name.StartsWith("Recovered ",StringComparison.Ordinal)?name.Substring(10):"";
+    public bool BeginSocialPose(){if(!SocialPoseAvailable)return false;StopAction();SetLOD(0);socialPose=true;SetMotion(0);forcePose=true;return true;}
+    public Transform SocialBone(string name)=>socialPose&&rigs!=null&&rigs[0].names.TryGetValue(name,out int i)?rigs[0].joints[i]:null;
+    public void EndSocialPose(){socialPose=false;forcePose=true;nextAmbient=Time.time+5;}
     GameObject heldProp;MeshFilter propFilter;MeshRenderer propRenderer;MaterialPropertyBlock propColor;
     string propName="";int photoEvents;
     public string CurrentAction=>action?.name??"";
@@ -118,7 +125,7 @@ public sealed class RecoveredPedestrian : MonoBehaviour
     }
     float pendingPoseTime;bool forcePose=true,wasVisible;
     public void SetSuspended(bool value){suspended=value;pendingPoseTime=0;if(value)StopAction();else forcePose=true;}
-    void OnDisable(){StopAction();nextAmbient=Time.time+UnityEngine.Random.Range(3f,8f);}
+    void OnDisable(){socialPose=false;StopAction();nextAmbient=Time.time+UnityEngine.Random.Range(3f,8f);}
     void OnDestroy(){StopAction();}
     // NPC life driver: the lane follower multiplies movement by the result; reserved/flight-held actors cannot socialize.
     public float UpdateAmbient(Vector3 heroPosition,bool blocked,bool frightened,float dt)
@@ -216,7 +223,7 @@ public sealed class RecoveredPedestrian : MonoBehaviour
     public void SetMotion(float metresPerSecond,bool frightened=false){speed=Mathf.Max(0,metresPerSecond);fright=frightened?1:0;}
     public void SetLOD(float distance)
     {
-        if(suspended||rigs==null||rigs.Length<2)return;int next=distance>32?1:distance<27?0:visible;
+        if(suspended||socialPose||rigs==null||rigs.Length<2)return;int next=distance>32?1:distance<27?0:visible;
         if(next==visible)return;rigs[visible].skin.gameObject.SetActive(false);visible=next;rigs[visible].skin.gameObject.SetActive(true);forcePose=true;AttachProp();
     }
     void Bend(Rig r,string name,Vector3 axis,float angle)
@@ -260,7 +267,7 @@ public sealed class RecoveredPedestrian : MonoBehaviour
         // Accumulated scaled time preserves gait phase; newly visible/LOD-swapped rig poses immediately.
         pendingPoseTime+=Time.deltaTime;
         float interval=!seen?.125f:visible>0?1f/15f:0;
-        if(!forcePose&&!(seen&&!wasVisible)&&pendingPoseTime<interval){wasVisible=seen;return;}
+        if(!socialPose&&!forcePose&&!(seen&&!wasVisible)&&pendingPoseTime<interval){wasVisible=seen;return;}
         float dt=Mathf.Min(pendingPoseTime,.25f);pendingPoseTime=0;forcePose=false;wasVisible=seen;
         UpdateActionClock(dt);if(OriginalPose(r,dt)){ApplyAction(r);return;}for(int i=0;i<r.joints.Length;i++)r.joints[i].localRotation=r.rest[i];
         float amount=Mathf.Clamp01(speed/.9f),run=Mathf.InverseLerp(2,5,speed);
