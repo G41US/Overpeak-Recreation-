@@ -52,6 +52,10 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     public float ClipDuration(string name,float fallback=1)=>clips.TryGetValue(name,out var clip)?clip.duration:fallback;
     public int TrackCount => clips.Count;
     public float Glide => glide;
+    public float CapeWakeStrength => cape==null?0:cape.WakeStrength;
+#if PEAK_AUTOTEST
+    public bool TestBoundedMovingCape()=>cape!=null&&cape.TestBoundedMovingCloth();
+#endif
 
     public string CurrentState=>state;
     public int CurrentClip=>clips.TryGetValue(state,out var clip)?clip.source:0;

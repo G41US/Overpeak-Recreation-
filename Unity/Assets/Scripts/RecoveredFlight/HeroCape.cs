@@ -48,6 +48,15 @@ public sealed class HeroCape
 
     public Vector3[] Positions=>mesh;
     public Vector3[] Normals=>normals;
+    public float WakeStrength{get;private set;}
+#if PEAK_AUTOTEST
+    public bool TestBoundedMovingCloth()
+    {
+        float hemMotion=0;for(int i=N-W;i<N;i++)hemMotion+=v[i].magnitude;
+        foreach(var p in mesh)if(float.IsNaN(p.sqrMagnitude)||float.IsInfinity(p.sqrMagnitude)||p.sqrMagnitude>36)return false;
+        return hemMotion/W>.005f;
+    }
+#endif
 
     public HeroCape(Vector3[] rest,int[] triangles,BoneWeight[] weights,Matrix4x4[] bind)
     {
@@ -199,7 +208,7 @@ public sealed class HeroCape
 
     public void Reset(Matrix4x4[] bones)
     {
-        Pose(bones);heading=Heading();lastVelocity=air=Vector3.zero;time=phase=0;
+        Pose(bones);heading=Heading();lastVelocity=air=Vector3.zero;time=phase=WakeStrength=0;
         for(int i=0;i<N;i++){x[i]=skin[3].MultiplyPoint3x4(shape[i]);v[i]=carry[i]=Vector3.zero;}
         Array.Copy(pin1,pin0,pin1.Length);
         for(int c=0;c<caps.Length;c++){caps[c].a0=caps[c].a1;caps[c].b0=caps[c].b1;}
@@ -229,8 +238,9 @@ public sealed class HeroCape
         push-=up*Mathf.Min(0,Vector3.Dot(push,up)); // a sudden stop may not throw it over his head
         for(int i=Pinned*W;i<N;i++)v[i]-=push;
 
-        float speed=velocity.magnitude,flow=17*(1-Mathf.Exp(-speed/24));
-        time=Mathf.Repeat(time+dt,1000);phase=Mathf.Repeat(phase+dt*(2.2f+flow*.62f),Mathf.PI*200);
+        float speed=velocity.magnitude,flow=PeakFlightResponse.ClothFlow(speed);
+        WakeStrength=flow;
+        time=Mathf.Repeat(time+dt,1000);phase=Mathf.Repeat(phase+dt*(2.2f+flow*.62f+PeakFlightResponse.Wake(speed)*.7f),Mathf.PI*200);
         var wind=speed>.01f?velocity*(-flow/speed):Vector3.zero;
         // Air from below lifts it behind an upright body; air from behind may not blow it over his head.
         float upright=Mathf.Clamp01(up.y),fall=Mathf.Max(0,wind.y)*upright;wind.y-=fall*.6f;

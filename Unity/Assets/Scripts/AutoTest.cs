@@ -37,14 +37,38 @@ public sealed class AutoTest : MonoBehaviour
             game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,stick,false);for(int i=0;i<35;i++)yield return null;
             for(int i=0;i<4;i++){yield return Look(name+"_"+i,i<3?100:160,3.6f,1);Log(name+" state="+recovered.CurrentState+" speed="+hero.Speed+" gap="+recovered.SoleGap);yield return null;yield return null;}
         }
+        var feel=hero.GetComponent<FlightEffects>();
+        if(!feel||!PeakFlightResponse.PolicySelfTest()){Log("FAILED flight response policy");Application.Quit(1);yield break;}
+        int landingBefore=feel.LandingImpactCount;
         game.Travel(road+Vector3.up*45);hero.TestPose(25,4,false,Vector2.zero,false);int wait=0;while(!recovered.CurrentState.EndsWith("land")&&wait++<200){if(wait==40)yield return Look("45_fall",100,3.8f,1);yield return null;}
+        if(wait>=200||feel.LandingImpactCount!=landingBefore+1||feel.LastLandingImpactSpeed<15||feel.LandingDustParticles<=0||feel.LandingDustParticles>100||feel.ShakeAmount<.4f){
+            Log("FAILED real landing feedback speed="+feel.LastLandingImpactSpeed+" dust="+feel.LandingDustParticles+" shake="+feel.ShakeAmount);Application.Quit(1);yield break;
+        }
+        yield return Look("45_landing_dust",100,3.8f,.8f);
         for(int i=0;i<9;i++){yield return Look("45_land_"+i,i%3==0?100:i%3==1?25:170,3.6f,.8f);Log("land "+i+" state="+recovered.CurrentState+" gap="+recovered.SoleGap);yield return null;yield return null;yield return null;}
-        if(wait>=200){Log("FAILED no landing");Application.Quit(1);yield break;}
+        if(feel.LandingImpactCount!=landingBefore+1||feel.ShakeAmount>.12f){Log("FAILED repeated landing dust/shake");Application.Quit(1);yield break;}
+        Log("measured landing impact and bounded dust shake OK");
         hero.TestSide=false;game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,Vector2.zero,false);for(int i=0;i<40;i++)yield return null;
         foreach(float turn in new[]{25f,115f,205f,295f}){hero.TestOrbit(turn,8);for(int i=0;i<12;i++)yield return null;yield return Shot("46_orbit_"+turn);}
         Log("orbit hero="+hero.Yaw+" camera="+hero.LookYaw);if(Mathf.Abs(Mathf.DeltaAngle(hero.Yaw,25))>1){Log("FAILED the hero turned with the camera");Application.Quit(1);yield break;}
         game.Travel(new Vector3(-1900,150,-5200));hero.TestPose(28,4,true,Vector2.zero,false);for(int i=0;i<40;i++)yield return null;hero.TestOrbit(190,2);for(int i=0;i<12;i++)yield return null;yield return Shot("47_hover_orbit");
-        foreach(var (name,stick,turbo) in new[]{("48_cruise",Vector2.up,false),("48_turbo",Vector2.up,true)}){game.Travel(new Vector3(-1900,190,-5200));hero.TestPose(28,0,true,stick,turbo);for(int i=0;i<40;i++)yield return null;yield return Look(name+"_back",150,3.6f,1);yield return Look(name+"_top",200,3.6f,1.9f);yield return Look(name+"_front",40,3.6f,1);hero.TestSide=false;}
+        float cruiseRate=0,cruiseWake=0;
+        foreach(var (name,stick,turbo) in new[]{("48_cruise",Vector2.up,false),("48_turbo",Vector2.up,true)}){
+            game.Travel(new Vector3(-1900,190,-5200));hero.TestPose(28,0,true,stick,turbo);
+            float firstReady=-1,previous=0;bool monotonic=true;
+            for(int i=0;i<40;i++){yield return null;float v=hero.Speed;if(hero.FlightLaunchReady&&firstReady<0)firstReady=v;if(v<previous-.35f)monotonic=false;previous=v;}
+            if(firstReady<0||firstReady>35||!monotonic||hero.Speed<(turbo?SonicBoomGate.EnterSpeed:25)||!feel.WindTrailActive||!recovered.TestBoundedMovingCape()
+                ||(turbo&&(!feel.TurboTrailActive||feel.WindTrailRate<cruiseRate+15||recovered.CapeWakeStrength<cruiseWake+2))){
+                Log("FAILED speed feedback first="+firstReady+" speed="+hero.Speed+" wind="+feel.WindTrailRate+" wake="+recovered.CapeWakeStrength);Application.Quit(1);yield break;
+            }
+            if(!turbo){cruiseRate=feel.WindTrailRate;cruiseWake=recovered.CapeWakeStrength;}
+            yield return Look(name+"_back",150,3.6f,1);yield return Look(name+"_top",200,3.6f,1.9f);yield return Look(name+"_front",40,3.6f,1);hero.TestSide=false;
+        }
+        hero.TestPose(28,0,true,Vector2.zero,false);yield return null;
+        if(hero.Speed<=PeakPlayer.HoverSpeed){Log("FAILED braking snapped to hover");Application.Quit(1);yield break;}
+        for(int i=0;i<30;i++)yield return null;
+        if(hero.Speed>1||feel.WindTrailActive||feel.TurboTrailActive||recovered.CapeWakeStrength>cruiseWake*.25f){Log("FAILED smooth brake settling");Application.Quit(1);yield break;}
+        Log("eased flight speed and progressive wind cape OK");
         hero.TestAngle=115;game.SetNight(true);game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,Vector2.zero,false);for(int i=0;i<50;i++)yield return null;yield return Look("49_night_front",25,3.2f,1);yield return Look("49_night_back",200,3.2f,1);hero.TestSide=false;game.SetNight(false);
 
         // His other suits keep the same quality.

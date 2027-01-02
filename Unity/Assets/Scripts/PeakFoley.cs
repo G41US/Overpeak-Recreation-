@@ -276,12 +276,13 @@ public sealed class PeakFoley : MonoBehaviour
         }
         Steps();for(int i=0;i<shots.Length;i++)shots[i].volume=shotGain[i]*vol;
         bool grounded=body.isGrounded;
-        if(grounded&&!oldGround&&!player.Flying&&previousSpeed>2.5f)
-        {Shot(surface==FoleySurface.Water?Sound.Water:Sound.Land,p,Mathf.Clamp(previousSpeed/26,.34f,.92f));feedback=Mathf.Max(feedback,Mathf.Clamp01(previousSpeed/25));}
-        if(oldSpeedWasAir(previousSpeed,speed)){Shot(Sound.Impact,p,.56f);feedback=Mathf.Max(feedback,.55f);}
-        float fast=Mathf.Clamp01((speed-3)/80),air=Mathf.Clamp01(speed/45);
-        wind.volume=Ease(wind.volume,(player.Flying?.05f:.012f)+fast*.55f,dt,vol);wind.pitch=.82f+fast*.54f;
-        cape.volume=Ease(cape.volume,(player.Flying?.07f:.018f)+air*.2f,dt,vol);cape.pitch=.8f+fast*.4f;
+        float landing=player.LandingImpactSpeed;
+        if(landing>=PeakFlightResponse.LandingThreshold)
+        {Shot(surface==FoleySurface.Water?Sound.Water:Sound.Land,p,Mathf.Lerp(.22f,.95f,PeakFlightResponse.ImpactStrength(landing)));feedback=Mathf.Max(feedback,PeakFlightResponse.ImpactStrength(landing));}
+        else if(oldSpeedWasAir(previousSpeed,speed)){Shot(Sound.Impact,p,.56f);feedback=Mathf.Max(feedback,.55f);}
+        float fast=PeakFlightResponse.Wake(speed),air=Mathf.Clamp01(speed/70);
+        wind.volume=Ease(wind.volume,(player.Flying?.05f:.012f)+fast*.62f,dt,vol);wind.pitch=.82f+fast*.62f;
+        cape.volume=Ease(cape.volume,(player.Flying?.07f:.018f)+air*.27f,dt,vol);cape.pitch=.8f+fast*.48f;
         zoneBlend=Mathf.MoveTowards(zoneBlend,1,dt*.7f);float areaGain=.33f*(1-Mathf.Clamp01(p.y/420)*.85f)*(1-fast*.60f)*vol;
         ambienceA.volume=areaGain*(blendToB?1-zoneBlend:zoneBlend);ambienceB.volume=areaGain*(blendToB?zoneBlend:1-zoneBlend);
         float rainGain=game&&game.Look?(game.Look.CurrentWeather==CityLook.Weather.Storm?.35f:game.Look.CurrentWeather==CityLook.Weather.Rain?.22f:0):0;

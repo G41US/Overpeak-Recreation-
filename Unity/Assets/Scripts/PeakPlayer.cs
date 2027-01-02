@@ -47,6 +47,8 @@ public sealed class PeakPlayer : MonoBehaviour
         CameraObstructed=false;if(View)View.fieldOfView=frame.Fov;
     }
     public Vector3 Velocity => velocity;
+    // Captured before CharacterController.Move removes the downward component on contact.
+    public float LandingImpactSpeed {get;private set;}
     public float Yaw => heading;          // where his body faces
     public float Pitch => flightPitch;    // how steeply he really flies, positive down, 0 in a hover
     public float LookYaw => yaw;          // the camera
@@ -190,7 +192,7 @@ public sealed class PeakPlayer : MonoBehaviour
         transform.SetPositionAndRotation(place, Quaternion.identity);
         body.enabled = true;
         Flying = true;
-        velocity = Vector3.zero;
+        velocity = Vector3.zero;LandingImpactSpeed=0;
         Speed = vertical = yaw = heading = flightPitch = tuck = slideTuck = slipTuck = AttackTime = nextPunch = nextPulse = nextHit = 0;
         pitch = 11;
         ResetCameraFraming();
@@ -375,6 +377,7 @@ public sealed class PeakPlayer : MonoBehaviour
         ReadInput();
         if (reset || transform.position.y < -20) { Respawn(); return; }
         float dt=Mathf.Min(Time.deltaTime,.08f);
+        LandingImpactSpeed=0;
         TickCombatInput(dt);
         yaw=Mathf.Repeat(yaw+Steering.Glide(ref glide.x,drag.x*lookSpeed,dt),360);
         float tilt=pitch-Steering.Glide(ref glide.y,(PeakOptions.InvertLookY?-drag.y:drag.y)*lookSpeed,dt);
@@ -402,7 +405,7 @@ public sealed class PeakPlayer : MonoBehaviour
             float maxSpeed=FlightLaunchReady?(turbo?105:boost?45:32)*PeakProgression.FlightMultiplier*Mathf.Clamp(FlightSpeedMultiplier,.1f,5):HoverSpeed;
             Vector3 desiredVelocity=UTurnActive&&uturnAt>0?Vector3.zero:Vector3.ClampMagnitude(wish,1)*maxSpeed;
             if(!FlightLaunchReady)desiredVelocity.y=0;
-            velocity=Vector3.Lerp(velocity,desiredVelocity,1-Mathf.Exp(-(FlightEngaged?8:12)*dt));
+            velocity=PeakFlightResponse.Step(velocity,desiredVelocity,dt,FlightEngaged,FlightLaunchReady,UTurnActive&&uturnAt>0);
         } else {
             velocity=Vector3.MoveTowards(Vector3.ProjectOnPlane(velocity,Vector3.up),wish*(boost?15:6),100*dt);
             vertical=body.isGrounded && vertical<=0 ? (jump?10:-2) : Mathf.Max(-70,vertical-27*dt);
@@ -411,7 +414,9 @@ public sealed class PeakPlayer : MonoBehaviour
         // Never outrun the loader into a building that is not solid yet.
         if (city && !city.IsSolid(transform.position+velocity*.3f)) velocity*=Mathf.Exp(-9*dt);
         Vector3 before=transform.position;
+        bool groundedBefore=body.isGrounded;float descending=Mathf.Max(0,-velocity.y);
         CollisionFlags flags=body.Move(velocity*dt);
+        if(!groundedBefore&&(flags&CollisionFlags.Below)!=0&&descending>=PeakFlightResponse.LandingThreshold)LandingImpactSpeed=descending;
         velocity=(transform.position-before)/dt;
         Speed=velocity.magnitude;
         if ((flags & CollisionFlags.Above)!=0) vertical=Mathf.Min(vertical,0);
