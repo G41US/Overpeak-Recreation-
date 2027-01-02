@@ -115,7 +115,7 @@ public sealed class PeakAerialManeuvers
         var arc=forward*Mathf.Cos(angle*Mathf.Deg2Rad)+Vector3.up*Mathf.Sin(angle*Mathf.Deg2Rad);
         // Keep all normal direction/magnitude controls live at entry and exit.
         var result=Vector3.Slerp(desired.normalized,arc,weight)*max;
-        if(altitude>890&&result.y>0)result.y=0;
+        if(!PeakFlightAltitude.CanClimb(altitude)&&result.y>0)result.y=0;
         return result;
     }
     // Monotonic, frame-rate-independent hold brake; preserves existing latch

@@ -468,6 +468,54 @@ public sealed class AutoTest : MonoBehaviour
         yield return LowAltitudeFlightAutotest.Run(game,hero,Shot,Log);
     }
     // Newly recovered content and working menu/power/challenge paths, separate from long city regression tours.
+    IEnumerator AltitudeWeatherScenes()
+    {
+        var oldWeather=game.Look.CurrentWeather;var oldTime=game.Look.CurrentTimeMode;
+        game.Look.SetTimeMode(CityLook.TimeMode.Day);game.Look.SetWeather(CityLook.Weather.Cloudy);
+        // Real controlled flight, not a teleport-only validation.
+        game.Travel(new Vector3(0,910,0));hero.TestPose(0,-65,true,Vector2.up,true);
+        for(int i=0;i<90;i++)yield return null;
+        if(hero.transform.position.y<955||hero.transform.position.y>PeakFlightAltitude.Ceiling){Log("FAILED high-altitude flight beyond legacy ceiling "+hero.transform.position.y);Application.Quit(1);yield break;}
+        game.Travel(new Vector3(0,1600,0));hero.TestPose(0,26,true,Vector2.zero,false);for(int i=0;i<25;i++)yield return null;
+        if(game.Look.AboveClouds<.98f||game.Look.CloudDeckCount<1){Log("FAILED real cloud deck/above-cloud transition");Application.Quit(1);yield break;}
+        yield return Shot("93_above_clouds");
+        var saved=hero.transform.position;if(!game.Extras.SavePosition()){Log("FAILED save above old altitude limit");Application.Quit(1);yield break;}
+        game.Travel(new Vector3(0,35,0));
+        if(!game.Extras.ResumeSaved()||Vector3.Distance(hero.transform.position,saved)>.5f){Log("FAILED above-cloud save/resume");Application.Quit(1);yield break;}
+        game.Travel(new Vector3(0,2996,0));hero.TestPose(0,-70,true,Vector2.up,true);float high=hero.transform.position.y;
+        for(int i=0;i<100;i++){yield return null;high=Mathf.Max(high,hero.transform.position.y);}
+        if(high>PeakFlightAltitude.Ceiling+.02f||high<2996.1f||!PeakFlightAltitude.ValidAltitude(PeakFlightAltitude.Ceiling)||PeakFlightAltitude.ValidAltitude(PeakFlightAltitude.Ceiling+1))
+        {Log("FAILED finite high flight ceiling "+high);Application.Quit(1);yield break;}
+        hero.TestPose(0,22,true,Vector2.zero,false);game.Look.SetWeather(CityLook.Weather.Clear);game.Look.TestTimeHour(5.8f);
+        for(int i=0;i<12;i++)yield return null;
+        if(game.Look.Twilight<.65f||game.Look.NightBlend<.20f||game.Look.NightBlend>.95f){Log("FAILED dawn transition");Application.Quit(1);yield break;}
+        yield return Shot("94_high_dawn");
+        float hour=game.Look.ClockHour;for(int i=0;i<45;i++)yield return null;
+        if(game.Look.ClockHour<=hour+.01f){Log("FAILED automatic clock advance");Application.Quit(1);yield break;}
+        game.Look.TestTimeHour(22);for(int i=0;i<12;i++)yield return null;
+        if(game.Look.NightBlend<.99f){Log("FAILED moonlit night phase");Application.Quit(1);yield break;}
+        yield return Shot("95_high_moon");
+        game.Look.SetTimeMode(CityLook.TimeMode.Day);game.Travel(new Vector3(0,35,0));
+        Vector3 street=hero.transform.position;float nearest=float.MaxValue;
+        foreach(var lane in game.Life.lanes)
+        {
+            var at=(lane.a+lane.b)*.5f;
+            if(at.y>.5f||Physics.Raycast(at+Vector3.up*2,Vector3.up,12,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+            if(at.sqrMagnitude<nearest){nearest=at.sqrMagnitude;street=at;}
+        }
+        game.Travel(street+Vector3.up*1.2f);hero.TestPose(25,2,true,Vector2.zero,false);game.Look.SetWeather(CityLook.Weather.Snow);
+        for(int i=0;i<260;i++)yield return null;
+        if(game.Look.SnowCoverage<.25f||game.Look.SnowParticleCount<=0||game.Look.SnowParticleCount>game.Look.SnowParticleBudget||
+           Mathf.Abs(Shader.GetGlobalFloat("_CitySnow")-game.Look.SnowCoverage)>.01f||game.Look.NightBlend>.01f)
+        {Log("FAILED snow accumulation/particle budget "+game.Look.SnowCoverage+" particles "+game.Look.SnowParticleCount);Application.Quit(1);yield break;}
+        yield return Shot("96_snow_street");
+        game.Travel(new Vector3(0,180,0));hero.TestPose(25,30,true,Vector2.zero,false);for(int i=0;i<25;i++)yield return null;
+        yield return Shot("97_snow_roofs");
+        float coverage=game.Look.SnowCoverage;game.Look.SetWeather(CityLook.Weather.Clear);for(int i=0;i<90;i++)yield return null;
+        if(game.Look.SnowCoverage>=coverage){Log("FAILED snow melt");Application.Quit(1);yield break;}
+        Log("3000m ceiling, high save/resume, cloud deck, auto time and bounded snow OK high="+high+" cover="+coverage+" snowBudget="+game.Look.SnowParticleBudget);
+        game.Look.SetTimeMode(oldTime);game.Look.SetWeather(oldWeather);
+    }
     IEnumerator ExpansionScenes(GameHud ui,RecoveredFlightHero recovered)
     {
         var wardrobe=hero.GetComponent<PeakWardrobe>();
@@ -567,7 +615,7 @@ public sealed class AutoTest : MonoBehaviour
         Log("recovered transport routes OK: "+game.Life.Transport.CarrierCount+" carriers");
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="expansion"){yield return ExpansionScenes(ui,recovered);Log("DONE expansion");Application.Quit();yield break;}
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="world"){yield return WorldScenes(ui);Log("DONE world");Application.Quit();yield break;}
-        if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="presentation"){yield return PresentationScenes(ui,recovered);Log("DONE presentation");Application.Quit();yield break;}
+        if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="presentation"){yield return PresentationScenes(ui,recovered);yield return AltitudeWeatherScenes();Log("DONE presentation");Application.Quit();yield break;}
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="quality"){yield return QualityScenes(ui);yield return UltraScenes();Log("DONE quality");Application.Quit();yield break;}
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="hero"){yield return HeroScenes(ui,recovered);Log("DONE hero");Application.Quit();yield break;}
         foreach(var v in Views)

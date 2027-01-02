@@ -384,7 +384,7 @@ public sealed class GameHud : MonoBehaviour
         string[] qualityNames={"Low","Medium","High","Ultra / Cinematic"};
         Row(c,0,"quality",Blue,"Graphics ceiling",qualityNames[game.Quality],()=>{game.SetQuality((game.Quality+1)%4);OpenSettings();});
         Row(c,1,"adaptive",Green,"Adaptive performance",game.Performance&&game.Performance.Adaptive?"On":"Off",()=>{if(game.Performance)game.Performance.SetAdaptive(!game.Performance.Adaptive);OpenSettings();});
-        bool night=game.Look.Night;Row(c,2,night?"night":"day",night?Purple:Orange,"Time of day",night?"Night":"Day",()=>{game.SetNight(!game.Look.Night);OpenSettings();});
+        bool night=game.Look.Night;Row(c,2,night?"night":"day",night?Purple:Orange,"Time of day",game.Look.TimeLabel,()=>{game.Look.CycleTimeMode();OpenSettings();});
         Row(c,3,"weather",Blue,"Weather",game.Look.WeatherLabel,()=>{game.Look.CycleWeather();OpenSettings();});
         float look=game.Player.lookSpeed;Row(c,4,"look",Green,"Camera speed",look<.9f?"Slow":look>1.1f?"Fast":"Normal",()=>{game.Player.lookSpeed=look<.9f?1:look>1.1f?.65f:1.45f;PlayerPrefs.SetFloat("peak.look",game.Player.lookSpeed);OpenSettings();});
         var fx=game.Player.GetComponent<FlightEffects>();Row(c,5,"shake",Orange,"Camera shake",fx&&fx.MotionEffectsStrength>.01f?"On":"Off",()=>{if(fx){fx.MotionEffectsStrength=fx.MotionEffectsStrength>.01f?0:1;PlayerPrefs.SetFloat("peak.cameraShake",fx.MotionEffectsStrength);}OpenSettings();});

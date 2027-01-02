@@ -208,6 +208,7 @@ public sealed class PeakPlayer : MonoBehaviour
         if(heldWorld){heldWorld.Release(Vector3.zero);heldWorld=null;}
         if(heldDrone){heldDrone.IsHeld=false;heldDrone=null;}
         body.enabled = false;
+        place.y=Mathf.Min(place.y,PeakFlightAltitude.Ceiling);
         transform.SetPositionAndRotation(place, Quaternion.identity);
         body.enabled = true;
         Flying = true;
@@ -495,7 +496,7 @@ public sealed class PeakPlayer : MonoBehaviour
         Vector3 wish=level*Vector3.right*movement.x + (Flying&&FlightEngaged?look:level)*Vector3.forward*movement.y;
         if (Flying) {
             // Camera-relative directional flight; original tuning is not recovered.
-            if (transform.position.y>900&&FlightEngaged) wish.y=Mathf.Min(wish.y,-.35f);
+            if(transform.position.y>=PeakFlightAltitude.Ceiling&&wish.y>0)wish.y=0;
             Vector3 horizontal=Vector3.ProjectOnPlane(velocity,Vector3.up),desired=Vector3.ProjectOnPlane(wish,Vector3.up);
             if(FlightLaunchReady&&!UTurnActive&&horizontal.sqrMagnitude>100&&desired.sqrMagnitude>.4f&&Vector3.Dot(horizontal.normalized,desired.normalized)<-.86f){
                 float sign=Vector3.Cross(horizontal,desired).y;UTurnSign=sign<0?-1:1;
@@ -512,7 +513,7 @@ public sealed class PeakPlayer : MonoBehaviour
                 if(Physics.Raycast(transform.position+Vector3.up*.35f,Vector3.down,out RaycastHit floor,range,Mask,QueryTriggerInteraction.Ignore))
                 {safeRoll=floor.distance>3.5f;safeDive=floor.distance>range*.90f;}
             }
-            aerial.Tick(dt,stuntAllowed,safeRoll,safeDive,transform.position.y<890,Speed);
+            aerial.Tick(dt,stuntAllowed,safeRoll,safeDive,PeakFlightAltitude.CanClimb(transform.position.y),Speed);
             if(aerial.Braking){turbo=false;Turbo=false;}
             float maxSpeed=FlightLaunchReady?(turbo?105:boost?45:32)*PeakProgression.FlightMultiplier*Mathf.Clamp(FlightSpeedMultiplier,.1f,5):HoverSpeed;
             Vector3 desiredVelocity=UTurnActive&&uturnAt>0?Vector3.zero:Vector3.ClampMagnitude(wish,1)*maxSpeed;
@@ -531,6 +532,7 @@ public sealed class PeakPlayer : MonoBehaviour
         // Keep the recovered ground windup stationary, then blend a short upward
         // impulse into normal flight. CharacterController still handles all contacts.
         if(takeoff&&Flying)velocity=takeoff.ResolveVelocity(velocity);
+        if(Flying&&velocity.y>0)velocity.y=PeakFlightAltitude.LimitUpward(velocity.y,transform.position.y,dt);
         // Never outrun the loader into a building that is not solid yet.
         if (city && !city.IsSolid(transform.position+velocity*.3f)) velocity*=Mathf.Exp(-9*dt);
         Vector3 before=transform.position;
