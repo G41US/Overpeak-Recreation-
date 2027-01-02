@@ -30,6 +30,7 @@ namespace OverPeak.EditorTools
             Ground("land",asphalt,asphaltN,40,new Color(1.25f,1.2f,1.12f));
             Ground("trunk",bark,barkN,1,Color.white,m=>{m.SetFloat("_UseUV",1);m.SetFloat("_Vertex",1);m.SetFloat("_Mix",0);});
             Ground("markings",asphalt,asphaltN,8,Color.white,m=>{m.SetFloat("_Paint",1);m.SetFloat("_Mix",0);m.SetFloat("_Offset",-1);});
+            Save("stradaTraffic","Peak/StradaTraffic",m=>{});
             Save("water","Peak/CityWater",m=>m.SetTexture("_BumpMap",swell));
             Save("leaves","Peak/CityLeaves",m=>m.SetTexture("_MainTex",leaves));
             Save("landmark","Peak/CityPlain",m=>m.SetTexture("_Grime",grime));

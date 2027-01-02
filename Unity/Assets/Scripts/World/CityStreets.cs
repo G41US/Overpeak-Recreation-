@@ -333,9 +333,12 @@ if(l>.01f)Sheet(m,Markings,a+up,b+up,c+up,e+up,CityMeshBuffer.Up,width,l);
                 m.Plain(Rgb(0xC9A21E,90));m.Box(Metal,c,axis,.17f,.15f,.95f,1,1,CityMeshBuffer.Sides|CityMeshBuffer.Top|CityMeshBuffer.Under);
                 for(int k=0;k<3;k++)
                 {
-                    m.Plain(k==0?new Color32(70,200,120,255):k==1?new Color32(70,55,20,255):new Color32(70,20,16,255));
+                    // Metadata lives in the existing half4 attribute (style 63 is a signal lens).
+                    // The shared shader uses exactly the same 44-second clock as traffic.
+                    m.Surface(k==0?new Color32(66,223,104,255):k==1?new Color32(255,194,28,255):new Color32(232,32,27,255),
+                        PeakTrafficPolicy.EastWest(new Vector3(dir.x,0,dir.y))?2:1,k+1,0,63);
                     var q=c+face*.16f+Vector3.up*(.06f+k*.3f);var rx=right*.1f;
-                    m.Quad(k==0?Glow:Metal,q-rx,q-rx+Vector3.up*.22f,q+rx+Vector3.up*.22f,q+rx,CityMeshBuffer.Normal(face.x,0,face.z));
+                    m.Quad(Glow,q-rx,q-rx+Vector3.up*.22f,q+rx+Vector3.up*.22f,q+rx,CityMeshBuffer.Normal(face.x,0,face.z));
                 }
             }
         }

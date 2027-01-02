@@ -325,6 +325,14 @@ public sealed class AutoTest : MonoBehaviour
                    asphalt.GetFloat("_StreetSurface")!=1||paving.GetFloat("_StreetSurface")!=2||game.Life.WalkerSpawnChecks<=0||game.Life.People<=0||game.Look.ActiveStreetLamps!=0)
                 {Log("FAILED street polish fixtures="+game.City.StreetFixtureCount+" walkers="+game.Life.People+" checks="+game.Life.WalkerSpawnChecks);Application.Quit(1);yield break;}
                 Log("street polish geometry, surfaces and sidewalk actors OK");
+                if(!PeakTrafficPolicy.SelfTest()||!StradaTrafficVisual.VerifyGeometry()||game.Life.StradaVehicleVariants!=6||
+                    game.Life.ActiveStradaTraffic<3||game.Life.NearMovingTraffic(hero.transform.position,175)<8||game.Life.NearPeople(hero.transform.position,110)<4||
+                    game.Life.ActiveMovingTraffic>PeakTrafficPolicy.MovingBudget(2)||game.Life.ActiveParkedTraffic>PeakTrafficPolicy.ParkedBudget(2))
+                {Log("FAILED traffic models/density: models="+game.Life.StradaVehicleVariants+" active="+game.Life.ActiveStradaTraffic+" moving="+game.Life.ActiveMovingTraffic+" near="+game.Life.NearMovingTraffic(hero.transform.position,175)+" people="+game.Life.NearPeople(hero.transform.position,110));Application.Quit(1);yield break;}
+                bool trafficOK=false;string trafficDetail="";
+                yield return game.Life.TrafficRuntimeTest((ok,detail)=>{trafficOK=ok;trafficDetail=detail;});
+                if(!trafficOK){Log("FAILED traffic runtime "+trafficDetail);Application.Quit(1);yield break;}
+                Log("Strada original vehicle meshes, street density and traffic rules OK: "+trafficDetail);
             }
             if(v.name=="14_night_street")
             {
