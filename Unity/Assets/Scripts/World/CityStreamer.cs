@@ -39,7 +39,7 @@ namespace OverPeak.World
             public readonly MeshRenderer[] parts=new MeshRenderer[ChunkTiles*ChunkTiles]; public readonly List<Mesh> meshes=new List<Mesh>();
         }
 
-        private CityPack pack; private CityMaterials materials; private CityBackdrop backdrop; private CityRings rings; private int quality=2; private Material lampPoolMaterial; private bool budgetLimited; private float retryBudgetAt; private long cinematicMeshBudget;
+        private CityPack pack; private CityMaterials materials; private CityBackdrop backdrop; private CityRings rings; private int quality=2; private Material lampPoolMaterial; private MaterialPropertyBlock lampPoolDamageBlock; private readonly Vector4[] lampPoolDamageCenters=new Vector4[CityBreakableSection.LampsPerTile]; private bool budgetLimited; private float retryBudgetAt; private long cinematicMeshBudget;
         private readonly Dictionary<Vector2Int,Tile> tiles=new Dictionary<Vector2Int,Tile>();
         private readonly Dictionary<Vector2Int,Chunk> chunks=new Dictionary<Vector2Int,Chunk>();
         private readonly HashSet<Vector2Int> chunkIds=new HashSet<Vector2Int>();
@@ -550,7 +550,51 @@ namespace OverPeak.World
             var v=t.view;if(v==null)return;
             v.renderers[FarLamps].enabled=quality==3&&!t.near&&v.filters[FarLamps].sharedMesh;
             v.renderers[LampPools].enabled=quality==3&&v.filters[LampPools].sharedMesh;
+            RefreshLampPoolDamage(t);
         }
+        private void RefreshLampPoolDamage(Tile t)
+        {
+            var v=t.view;if(v==null)return;
+            // Each near tile has at most six selected breakable lamps. Shared scratch/block
+            // is copied by SetPropertyBlock, so no per-lamp materials or persistent arrays.
+            Array.Clear(lampPoolDamageCenters,0,lampPoolDamageCenters.Length);
+            int n=0;foreach(var lamp in t.sections)
+            {
+                if(!lamp||lamp.Type!=CityBreakableSection.Kind.StreetLamp||!lamp.Broken)continue;
+                if(n>=lampPoolDamageCenters.Length)break;
+                Vector3 local=v.root.transform.InverseTransformPoint(lamp.LampLight);
+                lampPoolDamageCenters[n++]=new Vector4(local.x,local.z,1,0);
+            }
+            if(lampPoolDamageBlock==null)lampPoolDamageBlock=new MaterialPropertyBlock();
+            lampPoolDamageBlock.Clear();lampPoolDamageBlock.SetVectorArray("_BrokenLampCenters",lampPoolDamageCenters);
+            v.renderers[LampPools].SetPropertyBlock(lampPoolDamageBlock);
+        }
+        public void NotifyLampPoolDamage(Transform tileRoot)
+        {
+            if(!tileRoot)return;
+            foreach(var t in tiles.Values)if(t.view!=null&&t.view.root.transform==tileRoot){RefreshLampPoolDamage(t);return;}
+        }
+#if PEAK_AUTOTEST
+        public bool TestLampPoolMask(CityBreakableSection lamp,bool expected)
+        {
+            if(!lamp||!CityMesher.TestLampPoolCenterUV())return false;
+            foreach(var t in tiles.Values)
+            {
+                var v=t.view;if(v==null||v.root.transform!=lamp.transform.parent)continue;
+                if(!v.filters[LampPools].sharedMesh)return false;
+                var b=new MaterialPropertyBlock();v.renderers[LampPools].GetPropertyBlock(b);
+                var data=b.GetVectorArray("_BrokenLampCenters");var p=v.root.transform.InverseTransformPoint(lamp.LampLight);
+                bool found=false;
+                if(data!=null)
+                {
+                    if(data.Length!=CityBreakableSection.LampsPerTile)return false;
+                    foreach(var item in data)if(item.z>.5f&&(new Vector2(item.x-p.x,item.y-p.z)).sqrMagnitude<.001f)found=true;
+                }
+                return found==expected;
+            }
+            return false;
+        }
+#endif
         private void Count(Tile t,MeshFilter f,int sign){int i=Array.IndexOf(t.view.filters,f);bytes+=sign*t.view.sizes[i];t.view.sizes[i]=0;}
 
         private Material[] Materials(int set,int mask)
@@ -645,7 +689,7 @@ namespace OverPeak.World
                 if(t.near)DropNear(t);
                 t.bakingMesh=null;var solid=t.view.collider.sharedMesh;if(solid!=null){t.view.collider.sharedMesh=null;CityBackdrop.Dispose(solid);}
                 for(int i=0;i<Layers;i++)Empty(t,i);
-                t.view.visual.SetActive(false);t.view.root.SetActive(false);if(views.Count<64)views.Push(t.view);else CityBackdrop.Dispose(t.view.root);t.view=null;
+                t.view.renderers[LampPools].SetPropertyBlock(null);t.view.visual.SetActive(false);t.view.root.SetActive(false);if(views.Count<64)views.Push(t.view);else CityBackdrop.Dispose(t.view.root);t.view=null;
             }
             t.detail=t.shown=t.solid=false;tiles.Remove(t.id);
         }
@@ -675,6 +719,8 @@ namespace OverPeak.World
                     var r=v.renderers[i]=go.AddComponent<MeshRenderer>();r.enabled=false;r.lightProbeUsage=LightProbeUsage.Off;
                 }
             }
+            // Recycled view must not carry another tile's broken lamp uniforms.
+            v.renderers[LampPools].SetPropertyBlock(null);
             SetShadows(v);v.root.transform.position=new Vector3(id.x,0,id.y)*CityPack.TileSize;v.root.SetActive(true);return v;
         }
         private void SetShadows(TileView v)

@@ -155,6 +155,7 @@ namespace OverPeak.World
                 // Remove this lamp's local real-time illumination immediately; refresh passes
                 // also filter this key until that near tile unloads.
                 CityGame.Instance?.City?.LampSpots.RemoveAll(p=>LampKey(p)==LampKey(tip));
+                CityGame.Instance?.City?.NotifyLampPoolDamage(transform.parent);
                 if(lens)lens.enabled=false;
                 Vector3 fall=Vector3.ProjectOnPlane(direction,Vector3.up).normalized;
                 if(fall.sqrMagnitude<.1f)fall=SurfaceNormal;

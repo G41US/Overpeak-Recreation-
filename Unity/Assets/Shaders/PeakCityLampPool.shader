@@ -8,14 +8,30 @@ Shader "Peak/CityLampPool"
   Blend One One
   Pass {
    CGPROGRAM
+   #pragma target 3.0
    #pragma vertex vert
    #pragma fragment frag
    #pragma multi_compile_fog
    #include "UnityCG.cginc"
    float _CityNight,_CityWet;
-   struct a { float4 vertex:POSITION; float2 uv:TEXCOORD0; fixed4 color:COLOR; };
+   // Local tile coordinates, six slots copied per tile. z=1 is a broken lamp.
+   float4 _BrokenLampCenters[6];
+   struct a { float4 vertex:POSITION; float2 uv:TEXCOORD0; float4 lamp:TEXCOORD1; fixed4 color:COLOR; };
    struct v { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; fixed4 tint:COLOR; UNITY_FOG_COORDS(1) };
-   v vert(a i){v o;o.pos=UnityObjectToClipPos(i.vertex);o.uv=i.uv;o.tint=i.color;UNITY_TRANSFER_FOG(o,o.pos);return o;}
+   v vert(a i)
+   {
+    v o;o.pos=UnityObjectToClipPos(i.vertex);o.uv=i.uv;
+    // CityUpload's TexCoord1 is float16x4: integer x,z then sub-metre x,z.
+    // Suppression happens per vertex, not for every blended pixel.
+    float2 center=i.lamp.xy+i.lamp.zw;
+    float hidden=0;
+    [unroll] for(int k=0;k<6;k++)
+    {
+      float2 d=center-_BrokenLampCenters[k].xy;
+      hidden=max(hidden,step(.5,_BrokenLampCenters[k].z)*(1-step(.04,dot(d,d))));
+    }
+    o.tint=i.color*(1-hidden);UNITY_TRANSFER_FOG(o,o.pos);return o;
+   }
    fixed4 frag(v i):SV_Target
    {
     float2 p=i.uv*2-1;
