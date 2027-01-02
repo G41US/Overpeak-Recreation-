@@ -16,6 +16,7 @@ public sealed class GameHud : MonoBehaviour
     CityGame game; UpdateCheck updates; Font medium,bold; Sprite round,disc;
     RectTransform screen,safe,play,page,loading,bar; Text loadingText,status,speed,street,toast,incidentText,combatText,wantedText; Image shield,beamMeter; CanvasGroup controls,playOpacity; RoadMap radar; RawImage radarLand; Text radarScale; RectTransform radarRoot,heroArrow,radarDrone,radarPin,radarIncident,radarBearing; float radarMetres=380,radarUnits;
     RectTransform droneMark,pinMark,incidentMark; Text droneText,pinText,incidentDistance; Image droneHealth; RectTransform stickBase,stick; Image reticle,flightLockRing; RawImage stickKnob; Texture2D stickSurface,stickThumb;
+    RectTransform stuntPad,stuntHintBox;Image stuntBack;Text stuntTitle,stuntHint;
     readonly Dictionary<Pad,(RectTransform root,Image back,RawImage icon)> pads=new Dictionary<Pad,(RectTransform,Image,RawImage)>();
     readonly Dictionary<string,Texture2D> icons=new Dictionary<string,Texture2D>(); string current=""; float toastUntil,nextText; float mapZoom=8; Vector2 mapCenter; Rect safeArea; RectTransform dot;
     int suitPreview,skillPage,challengePage,photoIndex;bool previewCamera,photoMode,photoCapture;
@@ -114,6 +115,13 @@ public sealed class GameHud : MonoBehaviour
         flightLockRing.type=Image.Type.Filled;flightLockRing.fillMethod=Image.FillMethod.Radial360;flightLockRing.fillOrigin=(int)Image.Origin360.Top;flightLockRing.fillClockwise=true;flightLockRing.fillAmount=0;flightLockRing.enabled=false;
         stick=Spot("Stick");stickThumb=StickDisc(true);stickKnob=DrawTexture(stick,stickThumb);
         foreach(var p in new[]{Pad.Fly,Pad.Boost,Pad.Punch,Pad.Beam,Pad.Pulse}){var r=Spot(p.ToString());var back=Paint(r,Color.clear,disc);var icon=DrawTexture(Box("Original icon",r,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*10),OriginalControl("Button_Attack"));pads[p]=(r,back,icon);}
+        // Original clean text art only; leave all inherited control textures
+        // and the separately draggable joystick latch in their existing places.
+        stuntPad=Spot("Air trick");stuntBack=Paint(stuntPad,Glass,disc);
+        stuntTitle=Write(stuntPad,"AIR\nTRICK",16,Color.white,TextAnchor.MiddleCenter,true);
+        stuntHintBox=Box("Air trick gesture guide",stuntPad,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*10);
+        stuntHint=Write(stuntHintBox,"L/R roll   Up climb\nDown dive   Hold brake",10,Color.white,TextAnchor.MiddleCenter);
+        stuntPad.gameObject.SetActive(false);
         var canvas=new GameObject("Screen",typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster)).GetComponent<Canvas>();canvas.transform.SetParent(transform);canvas.renderMode=RenderMode.ScreenSpaceOverlay;canvas.sortingOrder=2;
         var scaler=canvas.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1280,720);scaler.matchWidthOrHeight=1;
         screen=(RectTransform)canvas.transform;
@@ -219,6 +227,18 @@ public sealed class GameHud : MonoBehaviour
         stickKnob.color=p.Locked?new Color(1,.73f,.25f,1):Color.white;
         if(flightLockRing.enabled)flightLockRing.rectTransform.SetAsLastSibling();
         if(stick.GetSiblingIndex()!=stick.parent.childCount-1)stick.SetAsLastSibling();
+        var stunt=p.PadRect(Pad.Stunt);
+        bool showStunt=p.Flying&&p.FlightEngaged&&stunt.width>1;
+        if(stuntPad.gameObject.activeSelf!=showStunt)stuntPad.gameObject.SetActive(showStunt);
+        if(showStunt)
+        {
+            stuntPad.anchoredPosition=Px(stunt);stuntPad.sizeDelta=new Vector2(stunt.width,stunt.height);
+            stuntBack.color=p.AerialPadHeld?new Color(.17f,.30f,.47f,.78f):new Color(.06f,.09f,.14f,.50f);
+            string label=p.AerialLabel;stuntTitle.text=label=="AIR TRICK"?"AIR\nTRICK":label;
+            stuntTitle.fontSize=Mathf.Max(9,Mathf.RoundToInt((label=="AIR TRICK"?14:12)*u));
+            stuntHintBox.anchoredPosition=new Vector2(-12,-46)*u;stuntHintBox.sizeDelta=new Vector2(114,27)*u;
+            stuntHint.fontSize=Mathf.Max(7,Mathf.RoundToInt(9*u));
+        }
         foreach(var pair in pads)
         {
             var r=p.PadRect(pair.Key);var (root,back,icon)=pair.Value;bool on=r.width>1;if(root.gameObject.activeSelf!=on)root.gameObject.SetActive(on);if(!on)continue;

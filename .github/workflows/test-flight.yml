@@ -127,6 +127,7 @@ jobs:
             grep -q "PeakTest: two-stage joystick hover and flight OK" shots/player.log
             grep -q "PeakTest: compact joystick and two-second flight latch OK" shots/player.log
             grep -q "PeakTest: single-rim translucent joystick art and latch feedback OK" shots/player.log
+            grep -q "PeakTest: contextual aerial stunts, physical dive/climb and latch-safe brake OK" shots/player.log
             grep -q "PeakTest: DONE quality" shots/player.log
             exit
           fi

@@ -258,6 +258,78 @@ public sealed class AutoTest : MonoBehaviour
         game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(0,-20,true,Vector2.zero,false);yield return null;
         if(hero.Locked||hero.FlightEngaged||hero.FlightLockProgress>.001f){Log("FAILED travel did not clear latch");Application.Quit(1);yield break;}
         Log("compact joystick and two-second flight latch OK");
+        yield return AerialManeuverScenes(ui,recovered);
+    }
+    IEnumerator AerialManeuverScenes(GameHud ui,RecoveredFlightHero recovered)
+    {
+        bool Fail(string reason){Log("FAILED aerial maneuvers "+reason);Application.Quit(1);return false;}
+        if(!PeakAerialManeuvers.PolicySelfTest()){Fail("gesture/frame policy");yield break;}
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(20,0,true,Vector2.zero,false);hero.TestSide=false;
+        for(int i=0;i<8;i++)yield return null;
+        var centre=hero.PadRect(PeakPlayer.Pad.Walk).center;var target=hero.PadRect(PeakPlayer.Pad.Boost).center;
+        if(hero.PadRect(PeakPlayer.Pad.Stunt).width>1){Fail("stunt pad visible in ordinary hover");yield break;}
+        hero.TestJoystickPointer(centre,true);yield return null;hero.TestJoystickPointer(target,true);yield return null;
+        hero.TestFlightLockTap();yield return null;hero.TestJoystickPointer(target,false);for(int i=0;i<28;i++)yield return null;
+        var pad=hero.PadRect(PeakPlayer.Pad.Stunt);
+        if(!hero.Locked||!hero.FlightEngaged||hero.Speed<20||pad.width<=1||!hero.TestStuntPadPick(pad.center))
+        {Fail("context button or latch missing");yield break;}
+        foreach(var other in new[]{PeakPlayer.Pad.Walk,PeakPlayer.Pad.Boost,PeakPlayer.Pad.Beam,PeakPlayer.Pad.Punch,PeakPlayer.Pad.Pulse,PeakPlayer.Pad.Fly})
+            if(pad.Overlaps(hero.PadRect(other))||hero.TestStuntPadPick(hero.PadRect(other).center)){Fail("control overlap "+other);yield break;}
+        float cameraYaw=hero.LookYaw,cameraPitch=hero.LookPitch;
+        // Real independent right-finger pipeline, short taps do not rotate.
+        hero.TestStuntPointer(pad.center,true);yield return null;hero.TestStuntPointer(pad.center,false);yield return null;
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.None||!hero.Locked){Fail("quick tap or latch");yield break;}
+        // Start in the pad and swipe away; the same finger keeps ownership.
+        Vector2 Swipe(Vector2 direction)=>pad.center+direction*(pad.width*.8f);
+        hero.TestStuntPointer(pad.center,true);yield return null;
+        hero.TestStuntPointer(Swipe(Vector2.right),true);yield return null;hero.TestStuntPointer(Swipe(Vector2.right),false);
+        for(int i=0;i<13;i++)yield return null;
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.RollRight||hero.AerialRoll>-100||hero.AerialRoll<-270||
+            recovered.TestAppliedAerialRoll<75||!hero.Locked||Mathf.Abs(Mathf.DeltaAngle(cameraYaw,hero.LookYaw))>.01f||Mathf.Abs(cameraPitch-hero.LookPitch)>.01f)
+        {Fail("barrel roll rig/camera/latch roll="+hero.AerialRoll+" rig="+recovered.TestAppliedAerialRoll);yield break;}
+        hero.TestSide=true;hero.TestAngle=150;hero.TestRange=5;hero.TestAim=1;yield return Shot("82_air_barrel_roll");hero.TestSide=false;
+        for(int i=0;i<23;i++)yield return null;
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.None||Mathf.Abs(hero.AerialRoll)>.01f||!hero.Locked)
+        {Fail("barrel recovery");yield break;}
+        hero.TestStuntPointer(pad.center,true);yield return null;
+        hero.TestStuntPointer(Swipe(Vector2.up*-1),true);yield return null;hero.TestStuntPointer(Swipe(Vector2.up*-1),false);
+        float startY=hero.transform.position.y;
+        for(int i=0;i<19;i++)yield return null;
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.Climb||hero.Velocity.y<10||hero.transform.position.y<startY+2||!hero.Locked)
+        {Fail("climbing arc vertical="+hero.Velocity.y);yield break;}
+        yield return Shot("83_air_climbing_arc");for(int i=0;i<27;i++)yield return null;
+        hero.TestStuntPointer(pad.center,true);yield return null;
+        hero.TestStuntPointer(Swipe(Vector2.up),true);yield return null;hero.TestStuntPointer(Swipe(Vector2.up),false);
+        startY=hero.transform.position.y;
+        for(int i=0;i<17;i++)yield return null;
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.Dive||hero.Velocity.y>-12||hero.transform.position.y>startY-2||!hero.Locked)
+        {Fail("steep dive vertical="+hero.Velocity.y);yield break;}
+        yield return Shot("84_air_steep_dive");for(int i=0;i<28;i++)yield return null;
+        // Hold the center to brake, not a tap or a replacement for latch.
+        float before=hero.Speed;hero.TestStuntPointer(pad.center,true);for(int i=0;i<8;i++)yield return null;
+        if(!hero.AerialBraking||hero.Speed>=before||hero.Speed<3||!hero.Locked){Fail("smooth brake initial speed="+hero.Speed);yield break;}
+        float previous=hero.Speed;
+        for(int i=0;i<24;i++){yield return null;if(hero.Speed>previous+.2f){Fail("brake acceleration");yield break;}previous=hero.Speed;}
+        if(hero.Speed>before*.2f||!hero.AerialBraking||!hero.Locked){Fail("held brake not stopping");yield break;}
+        yield return Shot("85_air_brake");hero.TestStuntPointer(pad.center,false);for(int i=0;i<17;i++)yield return null;
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.None||hero.Speed<before*.6f||!hero.Locked){Fail("brake release/latch");yield break;}
+        // A genuine wall collision must interrupt a trick before its normal
+        // duration. The capsule stays upright, no flipping through the wall.
+        hero.TestStuntPointer(pad.center,true);yield return null;
+        hero.TestStuntPointer(Swipe(Vector2.left),true);yield return null;hero.TestStuntPointer(Swipe(Vector2.left),false);
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.RollLeft){Fail("left roll");yield break;}
+        var forward=Vector3.ProjectOnPlane(hero.Velocity,Vector3.up).normalized;
+        var wall=GameObject.CreatePrimitive(PrimitiveType.Cube);wall.name="Aerial stunt collision regression";
+        wall.transform.SetPositionAndRotation(hero.transform.position+forward*6+Vector3.up,Quaternion.LookRotation(forward));
+        wall.transform.localScale=new Vector3(10,8,1);Physics.SyncTransforms();
+        for(int i=0;i<14;i++)yield return null;
+        bool cancelled=hero.AerialMove==PeakAerialManeuvers.Move.None&&hero.AerialRoll==0;
+        Destroy(wall);yield return null;
+        if(!cancelled){Fail("collision did not cancel roll");yield break;}
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(20,0,true,Vector2.zero,false);yield return null;
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.None||hero.Locked||hero.PadRect(PeakPlayer.Pad.Stunt).width>1)
+        {Fail("travel cleanup");yield break;}
+        Log("contextual aerial stunts, physical dive/climb and latch-safe brake OK");
     }
     // Presentation checks run separately; compare actual beam renderers against Unity-baked eye surfaces.
     IEnumerator PresentationScenes(GameHud ui,RecoveredFlightHero recovered)
