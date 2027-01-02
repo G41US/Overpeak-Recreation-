@@ -26,7 +26,7 @@ public static class LowAltitudeFlightAutotest
                 Vector3 p=start+side*s*(lane.width*.25f+.45f);
                 float score=p.sqrMagnitude;
                 if(Physics.CheckSphere(p+Vector3.up*.8f,.65f,scenery,QueryTriggerInteraction.Ignore)||
-                    Physics.SphereCast(p+Vector3.up*.8f,.6f,forward,40,scenery,QueryTriggerInteraction.Ignore))continue;
+                    Physics.SphereCast(p+Vector3.up*.8f,.6f,forward,out _,40,scenery,QueryTriggerInteraction.Ignore))continue;
                 var initial=fx.TestProbe(p,forward,32);
                 var middle=fx.TestProbe(p+forward*20,forward,32);
                 if(initial.kind==LowAltitudeFlightEffects.WakeSurface.Street&&middle.kind==initial.kind&&initial.surface>.10f&&middle.surface>.10f&&score<bestStreet)
