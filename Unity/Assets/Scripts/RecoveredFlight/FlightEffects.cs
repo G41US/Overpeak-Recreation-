@@ -31,9 +31,13 @@ public sealed class FlightEffects : MonoBehaviour
     public float CameraRoll => roll;
     public int SonicBoomCount => sonic?sonic.Count:0;
     public int SonicCloudParticles => sonic?sonic.Particles:0;
-    public bool SonicRingActive => sonic&&sonic.RingActive;
+    public bool SonicCloudActive => sonic&&sonic.CloudActive;
+    public int SonicWakeBursts => sonic?sonic.WakeBursts:0;
+    public int SonicSoundPlays => sonic?sonic.SoundPlays:0;
 #if PEAK_AUTOTEST
     public int TestSonicCloudNearHero()=>sonic?sonic.TestCloudNear(transform.position):0;
+    public bool TestSonicVolumetricFront()=>sonic&&sonic.TestVolumetricFront();
+    public bool TestSonicThunderWaveform()=>sonic&&sonic.TestThunderWaveform();
 #endif
     public static bool SonicGateSelfTest()=>SonicBoomGate.SelfTest();
     public float MotionEffectsStrength {get;set;}=1f;

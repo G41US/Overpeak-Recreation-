@@ -171,21 +171,28 @@ public sealed class AutoTest : MonoBehaviour
         hero.TestHoldBeam(false);yield return null;yield return new WaitForEndOfFrame();
         if(hero.BeamLinesActive){Log("FAILED released eye beams");Application.Quit(1);yield break;}
         Log("animated pupil eye lasers OK");
-        // Physical high-speed crossing in the actual flight loop; bounded effect and rearm.
+        // Physical high-speed crossing in the actual flight loop; bounded billowing front, wake and report.
         var fx=hero.GetComponent<FlightEffects>();
-        if(!fx||!FlightEffects.SonicGateSelfTest()){Log("FAILED sonic boom threshold lifecycle");Application.Quit(1);yield break;}
+        if(!fx||!FlightEffects.SonicGateSelfTest()||!fx.TestSonicThunderWaveform()){Log("FAILED sonic boom threshold or original thunder waveform");Application.Quit(1);yield break;}
         game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(20,0,true,Vector2.zero,false);for(int i=0;i<15;i++)yield return null;
-        int booms=fx.SonicBoomCount;hero.TestPose(20,0,true,Vector2.up,true);
+        int booms=fx.SonicBoomCount,reports=fx.SonicSoundPlays;hero.TestPose(20,0,true,Vector2.up,true);
         for(int i=0;i<60&&fx.SonicBoomCount==booms;i++)yield return null;
         yield return new WaitForEndOfFrame();
-        if(fx.SonicBoomCount!=booms+1||!fx.SonicRingActive||fx.SonicCloudParticles<=0||fx.TestSonicCloudNearHero()<=0||fx.SonicCloudParticles>SonicBoom.CloudCap){Log("FAILED turbo sonic crossing speed="+hero.Speed+" booms="+fx.SonicBoomCount+" particles="+fx.SonicCloudParticles);Application.Quit(1);yield break;}
-        yield return Shot("69_sonic_boom");for(int i=0;i<35;i++)yield return null;
-        if(fx.SonicBoomCount!=booms+1||fx.SonicCloudParticles>SonicBoom.CloudCap){Log("FAILED sonic repeated while turbo held");Application.Quit(1);yield break;}
+        if(fx.SonicBoomCount!=booms+1||fx.SonicSoundPlays!=reports+1||!fx.SonicCloudActive||
+            !fx.TestSonicVolumetricFront()||fx.TestSonicCloudNearHero()<10||fx.SonicCloudParticles>SonicBoom.CloudCap){
+            Log("FAILED thick condensation crossing speed="+hero.Speed+" booms="+fx.SonicBoomCount+" particles="+fx.SonicCloudParticles+" reports="+fx.SonicSoundPlays);Application.Quit(1);yield break;}
+        yield return Shot("69_sonic_boom");
+        for(int i=0;i<3;i++)yield return null;
+        if(fx.SonicWakeBursts<2||fx.TestSonicCloudNearHero()<3||fx.SonicCloudParticles>SonicBoom.CloudCap){Log("FAILED trailing sonic cloud wake "+fx.SonicWakeBursts);Application.Quit(1);yield break;}
+        yield return Shot("69b_sonic_wake");
+        for(int i=0;i<35;i++)yield return null;
+        if(fx.SonicBoomCount!=booms+1||fx.SonicSoundPlays!=reports+1||fx.SonicCloudParticles>SonicBoom.CloudCap){Log("FAILED sonic repeated while turbo held");Application.Quit(1);yield break;}
         hero.TestPose(20,0,true,Vector2.zero,false);for(int i=0;i<75;i++)yield return null;
-        if(fx.SonicRingActive||fx.SonicBoomCount!=booms+1){Log("FAILED sonic cleanup");Application.Quit(1);yield break;}
+        if(fx.SonicCloudActive||fx.SonicCloudParticles!=0||fx.SonicBoomCount!=booms+1){Log("FAILED sonic cloud cleanup");Application.Quit(1);yield break;}
         hero.TestPose(20,0,true,Vector2.up,true);for(int i=0;i<60&&fx.SonicBoomCount==booms+1;i++)yield return null;
-        if(fx.SonicBoomCount!=booms+2){Log("FAILED sonic rearm crossing");Application.Quit(1);yield break;}
+        if(fx.SonicBoomCount!=booms+2||fx.SonicSoundPlays!=reports+2){Log("FAILED sonic rearm crossing");Application.Quit(1);yield break;}
         Log("sonic boom effect OK");
+        Log("thick irregular condensation and thunder report OK");
         // The user-approved Skyline screen uses an actual isolated recovered hero portrait and real buttons.
         game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(28,4,true,Vector2.zero,false);for(int i=0;i<18;i++)yield return null;
         yield return new WaitForEndOfFrame();var at=hero.transform.position;var rotation=hero.transform.rotation;var cameraAt=hero.View.transform.position;
