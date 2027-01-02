@@ -381,8 +381,8 @@ public sealed class GameHud : MonoBehaviour
     public void OpenSettings()
     {
         var c=Page("settings","Settings",700,690);
-        string[] qualityNames={"Low","Medium","High"};
-        Row(c,0,"quality",Blue,"Graphics ceiling",qualityNames[game.Quality],()=>{game.SetQuality((game.Quality+1)%3);OpenSettings();});
+        string[] qualityNames={"Low","Medium","High","Ultra / Cinematic"};
+        Row(c,0,"quality",Blue,"Graphics ceiling",qualityNames[game.Quality],()=>{game.SetQuality((game.Quality+1)%4);OpenSettings();});
         Row(c,1,"adaptive",Green,"Adaptive performance",game.Performance&&game.Performance.Adaptive?"On":"Off",()=>{if(game.Performance)game.Performance.SetAdaptive(!game.Performance.Adaptive);OpenSettings();});
         bool night=game.Look.Night;Row(c,2,night?"night":"day",night?Purple:Orange,"Time of day",night?"Night":"Day",()=>{game.SetNight(!game.Look.Night);OpenSettings();});
         Row(c,3,"weather",Blue,"Weather",game.Look.WeatherLabel,()=>{game.Look.CycleWeather();OpenSettings();});

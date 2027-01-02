@@ -5,6 +5,7 @@ using System.IO;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using OverPeak.World;
 
 // Compiled only into the CI test player: visits viewpoints, opens the menus, saves pictures and measures the city loader.
 public sealed class AutoTest : MonoBehaviour
@@ -293,6 +294,39 @@ public sealed class AutoTest : MonoBehaviour
         Log("compact joystick and two-second flight latch OK");
         yield return AerialManeuverScenes(ui,recovered);
     }
+    IEnumerator UltraScenes()
+    {
+        var prior=game.Quality;bool adaptive=game.Performance.Adaptive,night=game.Look.Night;
+        var high=CityRings.For(2);var ultra=CityRings.For(3);
+        // Pure policy check: Ultra surrounds the player rather than only loading the forward wedge,
+        // and predicts farther ahead while keeping the expensive collision ring much smaller.
+        if(ultra.far<2500||ultra.back!=ultra.far||ultra.lead<=high.lead||ultra.near>=ultra.far*.5f||ultra.sky<=11000)
+        {Log("FAILED Ultra streaming policy");Application.Quit(1);yield break;}
+        game.Performance.SetAdaptive(false);game.SetQuality(3);
+        game.Travel(new Vector3(0,250,0));hero.TestPose(0,0,true,Vector2.zero,false);hero.TestSide=false;game.SetNight(true);
+        float until=Time.realtimeSinceStartup+150;
+        while(Time.realtimeSinceStartup<until)
+        {
+            if(game.City.VisibleFarLampTiles>=4&&game.City.VisibleLampPoolTiles>=4&&game.City.SkylineCount>=5&&game.City.DetailsBeyond(hero.transform.position,1600)>0)break;
+            yield return null;
+        }
+        string stats=" detail="+game.City.ShownDetailCount+" far="+game.City.DetailsBeyond(hero.transform.position,1600)+" skyline="+game.City.SkylineCount+
+            " heads="+game.City.DistantLampCount+" farLampTiles="+game.City.VisibleFarLampTiles+" litTiles="+game.City.VisibleLampPoolTiles+" meshMB="+game.City.VisualMeshMB+"/"+game.City.CinematicMeshBudgetMB;
+        if(game.City.Quality!=3||game.City.VisibleFarLampTiles<4||game.City.VisibleLampPoolTiles<4||game.City.SkylineCount<5||game.City.DetailsBeyond(hero.transform.position,1600)<1||
+            !game.City.DistantLampsWithinBudget||!game.City.ContinuousLoadedBuildings||game.Look.ActiveStreetLamps>game.Look.StreetLampBudget||
+            hero.View.farClipPlane<11000||Shader.GetGlobalFloat("_CityNight")<.9f||game.City.VisualMeshMB>game.City.CinematicMeshBudgetMB*1.25f)
+        {Log("FAILED Ultra resident geometry and lighting"+stats);yield return Shot("90_failed_ultra");Application.Quit(1);yield break;}
+        yield return Shot("90_ultra_night_city");
+        game.SetNight(false);for(int i=0;i<8;i++)yield return null;
+        if(Shader.GetGlobalFloat("_CityNight")>.01f||!game.City.ContinuousLoadedBuildings){Log("FAILED Ultra daytime lighting");Application.Quit(1);yield break;}
+        yield return Shot("91_ultra_day_city");
+        // Turn while the detail ring stays loaded, and verify proxy swaps remain mutually exclusive.
+        hero.TestOrbit(180,8);for(int i=0;i<20;i++)yield return null;
+        if(!game.City.ContinuousLoadedBuildings||game.City.VisibleFarLampTiles<1){Log("FAILED Ultra turn continuity");Application.Quit(1);yield break;}
+        yield return Shot("92_ultra_turned_city");
+        Log("Ultra resident geometry, lamp cap, continuity and night/day OK"+stats);
+        game.SetQuality(prior);game.Performance.SetAdaptive(adaptive);game.SetNight(night);
+    }
     IEnumerator AerialManeuverScenes(GameHud ui,RecoveredFlightHero recovered)
     {
         bool Fail(string reason){Log("FAILED aerial maneuvers "+reason);Application.Quit(1);return false;}
@@ -534,7 +568,7 @@ public sealed class AutoTest : MonoBehaviour
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="expansion"){yield return ExpansionScenes(ui,recovered);Log("DONE expansion");Application.Quit();yield break;}
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="world"){yield return WorldScenes(ui);Log("DONE world");Application.Quit();yield break;}
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="presentation"){yield return PresentationScenes(ui,recovered);Log("DONE presentation");Application.Quit();yield break;}
-        if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="quality"){yield return QualityScenes(ui);Log("DONE quality");Application.Quit();yield break;}
+        if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="quality"){yield return QualityScenes(ui);yield return UltraScenes();Log("DONE quality");Application.Quit();yield break;}
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="hero"){yield return HeroScenes(ui,recovered);Log("DONE hero");Application.Quit();yield break;}
         foreach(var v in Views)
         {

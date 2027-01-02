@@ -28,18 +28,18 @@ namespace OverPeak.World
         private sealed class Tile
         {
             public Vector2Int id; public Job detailJob,nearJob; public TileView view;
-            public bool detail,near,solid,shown,failed,sectionsInstalled; public int nearQuality,streetFixtures; public float lastWanted,score;
+            public bool detail,near,solid,shown,failed,sectionsInstalled; public int nearQuality,streetFixtures,distantLamps; public float lastWanted,score;
             public readonly List<CityBreakableSection> sections=new List<CityBreakableSection>(); public Mesh bakingMesh; public byte[] audioSurface; public CityRoad[] roads; public Vector3[] lamps;
         }
         private sealed class TileView { public GameObject root,visual; public MeshFilter[] filters; public MeshRenderer[] renderers; public MeshCollider collider; public readonly long[] sizes=new long[Layers]; }
-        private const int Buildings=0,Ground=1,FarTrees=2,RoofTrim=3,Props=4,Layers=5;
+        private const int Buildings=0,Ground=1,FarTrees=2,RoofTrim=3,Props=4,FarLamps=5,LampPools=6,Layers=7;
         private sealed class Chunk
         {
             public Vector2Int id; public Job job; public GameObject root; public bool ready,split; public long bytes;
             public readonly MeshRenderer[] parts=new MeshRenderer[ChunkTiles*ChunkTiles]; public readonly List<Mesh> meshes=new List<Mesh>();
         }
 
-        private CityPack pack; private CityMaterials materials; private CityBackdrop backdrop; private CityRings rings; private int quality=2;
+        private CityPack pack; private CityMaterials materials; private CityBackdrop backdrop; private CityRings rings; private int quality=2; private Material lampPoolMaterial; private bool budgetLimited; private float retryBudgetAt; private long cinematicMeshBudget;
         private readonly Dictionary<Vector2Int,Tile> tiles=new Dictionary<Vector2Int,Tile>();
         private readonly Dictionary<Vector2Int,Chunk> chunks=new Dictionary<Vector2Int,Chunk>();
         private readonly HashSet<Vector2Int> chunkIds=new HashSet<Vector2Int>();
@@ -62,7 +62,9 @@ namespace OverPeak.World
         public static CityStreamer Create(CityPack pack,CityMaterials materials,byte[] land,byte[] landmarks)
         {
             var s=new GameObject("New York City").AddComponent<CityStreamer>();
-            s.pack=pack;s.materials=materials;materials.StackGround();s.backdrop=new CityBackdrop(s.transform,materials,land,landmarks);s.Quality=2;
+            s.pack=pack;s.materials=materials;materials.StackGround();
+            int ram=SystemInfo.systemMemorySize;s.cinematicMeshBudget=(long)Mathf.Clamp(ram>0?ram*.10f:400,320,800)*1024*1024;
+            var poolShader=Shader.Find("Peak/CityLampPool");if(poolShader)s.lampPoolMaterial=new Material(poolShader){name="City distant lamp pools"};s.backdrop=new CityBackdrop(s.transform,materials,land,landmarks);s.Quality=2;
             foreach(var id in pack.Tiles)if(pack.HasSkyline(id.x,id.y))s.chunkIds.Add(ChunkOf(id));
             s.mainMesher=new CityMesher(s.Context);
             s.workers=new Thread[Mathf.Clamp(SystemInfo.processorCount-2,1,3)];
@@ -81,14 +83,56 @@ namespace OverPeak.World
         {
             get{foreach(var t in tiles.Values)if(t.streetFixtures<0||t.streetFixtures>CityMesher.StreetFixtureCap)return false;return true;}
         }
+        // Estimated uploaded visual mesh bytes only; the performance controller independently
+        // guards total Unity memory and Android low-memory notifications.
+        public long VisualMeshMB=>bytes>>20;
+        public long CinematicMeshBudgetMB=>cinematicMeshBudget>>20;
+        public bool CinematicBudgetLimited=>budgetLimited;
+        public float DetailRadius=>rings.far;
+        public float SkylineRadius=>rings.sky;
+        public float PreloadSeconds=>rings.lead;
+        public int DistantLampCount { get {int n=0;foreach(var t in tiles.Values)if(t.detail&&t.shown)n+=t.distantLamps;return n;} }
+        public int ShownDetailCount {get{int n=0;foreach(var t in tiles.Values)if(t.shown)n++;return n;}}
+        public int SkylineCount{get{int n=0;foreach(var c in chunks.Values)if(c.ready&&c.root)n++;return n;}}
+        public int VisibleFarLampTiles {get{int n=0;foreach(var t in tiles.Values)if(t.view!=null&&t.shown&&t.view.renderers[FarLamps].enabled)n++;return n;}}
+        public bool DistantLampsWithinBudget {get{foreach(var t in tiles.Values)if(t.distantLamps<0||t.distantLamps>CityMesher.DistantLampCap)return false;return true;}}
+        public int DetailsBeyond(Vector3 point,float radius){int n=0;foreach(var t in tiles.Values)if(t.shown&&CityRings.Distance(t.id.x,t.id.y,1,point.x,point.z)>radius)n++;return n;}
+        public int VisibleLampPoolTiles {get{int n=0;foreach(var t in tiles.Values)if(t.view!=null&&t.shown&&t.view.renderers[LampPools].enabled)n++;return n;}}
+        public bool ContinuousLoadedBuildings
+        {
+            get
+            {
+                foreach(var t in tiles.Values)
+                {
+                    if(!pack.HasSkyline(t.id.x,t.id.y))continue;
+                    if(!chunks.TryGetValue(ChunkOf(t.id),out var c)||!c.ready||!c.split)continue;
+                    var b=c.parts[Slot(t.id)];if(b&&b.enabled==t.shown)return false;
+                }
+                return true;
+            }
+        }
+        private void GuardCinematicBudget()
+        {
+            if(quality!=3)return;
+            float now=Time.realtimeSinceStartup;
+            if(!budgetLimited&&bytes>=cinematicMeshBudget)
+            {
+                budgetLimited=true;retryBudgetAt=now+90;rings=CityRings.For(2);rings.sky=CityRings.For(3).sky;
+                Debug.LogWarning("PeakCityUltra: geometry budget reached, keeping skyline and trimming detail "+VisualMeshMB+"/"+CinematicMeshBudgetMB+" MB");
+            }
+            else if(budgetLimited&&now>=retryBudgetAt&&bytes<cinematicMeshBudget*.62)
+            {
+                budgetLimited=false;rings=CityRings.For(3);
+            }
+        }
         public int Quality
         {
             get=>quality;
             set
             {
-                quality=Mathf.Clamp(value,0,2);rings=CityRings.For(quality);
+                int requested=Mathf.Clamp(value,0,3);if(requested!=quality||rings.far<=0){quality=requested;budgetLimited=false;rings=CityRings.For(quality);}
                 if(materials.city!=null){if(quality==0)materials.city.EnableKeyword("CITY_LOW");else materials.city.DisableKeyword("CITY_LOW");}
-                foreach(var t in tiles.Values)if(t.view!=null)SetShadows(t.view);
+                foreach(var t in tiles.Values)if(t.view!=null){SetShadows(t.view);LampVisibility(t);}
             }
         }
 
@@ -100,9 +144,9 @@ namespace OverPeak.World
 
         public void Tick(Vector3 hero,Vector3 cameraPosition,Vector3 cameraForward,Vector3 velocity)
         {
-            velocity.y=0;backdrop.Follow(hero,cameraPosition,quality==0?450:900);
+            velocity.y=0;GuardCinematicBudget();backdrop.Follow(hero,cameraPosition,quality==0?450:900);
             bool urgent=Choose(hero,cameraPosition,cameraForward,velocity);
-            clock.Restart();Upload(urgent?UrgentBudget:FrameBudget);lastFrame=(float)clock.Elapsed.TotalMilliseconds;
+            clock.Restart();Upload(urgent?UrgentBudget:quality==3?5f:FrameBudget);lastFrame=(float)clock.Elapsed.TotalMilliseconds;
             Release(2);
         }
 
@@ -117,7 +161,7 @@ namespace OverPeak.World
                 var limit=Stopwatch.StartNew();
                 while(limit.ElapsedMilliseconds<60000)
                 {
-                    Choose(position,position,forward,Vector3.zero);Release(int.MaxValue);
+                    GuardCinematicBudget();Choose(position,position,forward,Vector3.zero);Release(int.MaxValue);
                     Job job;lock(gate)job=Take();
                     if(job!=null)Execute(job,mainMesher);
                     clock.Restart();Upload(float.MaxValue);
@@ -213,7 +257,7 @@ namespace OverPeak.World
             while(finished.Count>0)Discard(finished.Dequeue());
             foreach(var m in bakes.Values)CityBackdrop.Dispose(m);bakes.Clear();
             while(views.Count>0)CityBackdrop.Dispose(views.Pop().root);
-            backdrop.Destroy();
+            backdrop.Destroy();if(lampPoolMaterial)CityBackdrop.Dispose(lampPoolMaterial);
         }
 
         // ---- what should exist -----------------------------------------------------------------------------------
@@ -223,7 +267,8 @@ namespace OverPeak.World
         {
             float now=Time.realtimeSinceStartup;bool urgent=false; // real time: LoadNow calls this many times within one frame
             // Window that holds both rings including the look-ahead.
-            float lead=CityRings.LeadSeconds,reach=rings.far+CityRings.Hold;
+            float lead=rings.lead,reach=rings.far+CityRings.Hold;
+            if(quality==3)reach+=Mathf.Min(800,velocity.magnitude*rings.detailLead);
             int x0=CityPack.TileOf(Mathf.Min(camera.x-reach,hero.x+velocity.x*lead-rings.near)),x1=CityPack.TileOf(Mathf.Max(camera.x+reach,hero.x+velocity.x*lead+rings.near));
             int z0=CityPack.TileOf(Mathf.Min(camera.z-reach,hero.z+velocity.z*lead-rings.near)),z1=CityPack.TileOf(Mathf.Max(camera.z+reach,hero.z+velocity.z*lead+rings.near));
             lock(gate)
@@ -236,10 +281,10 @@ namespace OverPeak.World
                     if(!detail)continue;
                     if(t==null){t=new Tile{id=id};tiles.Add(id,t);}
                     t.lastWanted=now;if(t.failed)continue;
-                    float distance=CityRings.Distance(tx,tz,1,hero.x,hero.z),path=near?CityRings.PathDistance(tx,tz,hero,velocity):0;
+                    float distance=CityRings.Distance(tx,tz,1,hero.x,hero.z),path=near?CityRings.PathDistance(tx,tz,hero,velocity,rings.lead):0;
                     t.score=near?-10000+Mathf.Min(distance,path+300):distance+(CityRings.InView(tx,tz,camera,forward)?0:1500);
                     if(!t.detail&&t.detailJob==null)t.detailJob=Queue(new Job{kind=Kind.Detail,tile=t});
-                    if(near&&(!t.near||t.nearQuality!=quality)&&t.nearJob==null)t.nearJob=Queue(new Job{kind=Kind.Near,tile=t,quality=quality});
+                    if(near&&(!t.near||t.nearQuality!=Mathf.Min(2,quality))&&t.nearJob==null)t.nearJob=Queue(new Job{kind=Kind.Near,tile=t,quality=Mathf.Min(2,quality)});
                     if(!near&&(t.near||t.nearJob!=null)){bool begun=t.near||t.nearJob.step>0;Cancel(ref t.nearJob);if(begun)DropNear(t);}
                     // The floor under the hero comes before anything one can only see.
                     if(t.detailJob!=null)t.detailJob.score=t.score;if(t.nearJob!=null)t.nearJob.score=t.score-(distance<150?400:-200);
@@ -249,7 +294,7 @@ namespace OverPeak.World
                 for(int i=0;i<backdrop.landmarks.Count;i++)
                 {
                     var l=backdrop.landmarks[i];if(l.solid==null)continue;
-                    var ahead=hero+velocity*CityRings.LeadSeconds;float r=l.radius+500;
+                    var ahead=hero+velocity*rings.lead;float r=l.radius+500;
                     if((l.position-hero).sqrMagnitude>r*r&&(l.position-ahead).sqrMagnitude>r*r)continue;
                     backdrop.StartCollider(l);Queue(new Job{kind=Kind.Bake,landmark=l,meshId=l.colliderMesh.GetInstanceID(),score=-20000});
                 }
@@ -268,13 +313,13 @@ namespace OverPeak.World
 
         private void ChooseSkyline(Vector3 camera,Vector3 velocity)
         {
-            float size=ChunkTiles*CityPack.TileSize,reach=rings.sky+size*.5f;
+            float size=ChunkTiles*CityPack.TileSize,sky=quality==3&&essentialsOnly?Mathf.Min(3500,rings.sky):rings.sky,reach=sky+size*.5f;
             int x0=Mathf.FloorToInt((camera.x-reach)/size),x1=Mathf.FloorToInt((camera.x+reach)/size),z0=Mathf.FloorToInt((camera.z-reach)/size),z1=Mathf.FloorToInt((camera.z+reach)/size);
             for(int cz=z0;cz<=z1;cz++)for(int cx=x0;cx<=x1;cx++)
             {
                 var id=new Vector2Int(cx,cz);if(!chunkIds.Contains(id))continue;
-                float d=ChunkDistance(id,camera),ahead=ChunkDistance(id,camera+velocity*3);chunks.TryGetValue(id,out var c);
-                if(c==null){if(Mathf.Min(d,ahead)>rings.sky)continue;c=new Chunk{id=id};chunks.Add(id,c);}
+                float d=ChunkDistance(id,camera),ahead=ChunkDistance(id,camera+velocity*rings.lead);chunks.TryGetValue(id,out var c);
+                if(c==null){if(Mathf.Min(d,ahead)>sky)continue;c=new Chunk{id=id};chunks.Add(id,c);}
                 float near=Mathf.Min(d,ahead);
                 bool split=near<rings.far+(c.split||c.job!=null&&c.job.split?MergeMargin:SplitMargin);
                 if(c.job!=null&&c.job.split!=split&&c.job.step==0)Cancel(ref c.job);
@@ -416,7 +461,9 @@ namespace OverPeak.World
                     if(t.view==null)t.view=TakeView(t.id);
                     if(step==0){Show(t,Buildings,d.A,0);InstallSections(t,d.sections);return true;}
                     if(step==1){Show(t,Ground,d.B,1);return true;}
-                    Show(t,FarTrees,d.C,2);t.detail=true;t.detailJob=null;Reveal(t);return false;
+                    if(step==2){Show(t,FarTrees,d.C,2);return true;}
+                    if(step==3){Show(t,FarLamps,d.D,4);return true;}
+                    if(lampPoolMaterial)Show(t,LampPools,d.E,5);t.distantLamps=d.distantLampCount;LampVisibility(t);t.detail=true;t.detailJob=null;Reveal(t);return false;
                 case Kind.Near:
                     if(t.view==null)t.view=TakeView(t.id);
                     if(step==0)
@@ -430,7 +477,7 @@ namespace OverPeak.World
                     if(step==1){Show(t,RoofTrim,d.A,3);return true;}
                     Show(t,Props,d.B,4);
                     bool first=!t.near;t.near=true;t.nearQuality=j.quality;t.streetFixtures=d.streetFixtures;t.nearJob=null;t.audioSurface=j.audioSurface;t.roads=d.roads;t.lamps=d.lamps.ToArray();lampsChanged=true;
-                    t.view.renderers[FarTrees].enabled=false;
+                    t.view.renderers[FarTrees].enabled=false;LampVisibility(t);
                     if(first)Notify(()=>RoadsLoaded?.Invoke(t.id,t.roads));
                     return false;
                 case Kind.Bake:FinishBake(j);return false;
@@ -480,11 +527,17 @@ namespace OverPeak.World
         {
             var filter=t.view.filters[layer];if(filter.sharedMesh!=null){Count(t,filter,-1);CityBackdrop.Dispose(filter.sharedMesh);}
             bool any=b.indexCount>0;filter.sharedMesh=any?CityUpload.Mesh(b,"City"):null;
-            var r=t.view.renderers[layer];r.enabled=any&&!(layer==FarTrees&&t.near);
+            var r=t.view.renderers[layer];r.enabled=any&&!(layer==FarTrees&&t.near)&&!(layer==FarLamps&&(quality!=3||t.near))&&!(layer==LampPools&&quality!=3);
             if(!any)return;
             int mask=0;for(int p=0;p<CityMeshBuffer.MaxParts;p++)if(b.parts[p].n>0)mask|=1<<p;
             r.sharedMaterials=Materials(set,mask);
             long size=b.v.n*36L+b.indexCount*(b.wide?4L:2L);t.view.sizes[layer]=size;bytes+=size;
+        }
+        private void LampVisibility(Tile t)
+        {
+            var v=t.view;if(v==null)return;
+            v.renderers[FarLamps].enabled=quality==3&&!t.near&&v.filters[FarLamps].sharedMesh;
+            v.renderers[LampPools].enabled=quality==3&&v.filters[LampPools].sharedMesh;
         }
         private void Count(Tile t,MeshFilter f,int sign){int i=Array.IndexOf(t.view.filters,f);bytes+=sign*t.view.sizes[i];t.view.sizes[i]=0;}
 
@@ -492,7 +545,7 @@ namespace OverPeak.World
         {
             int key=set*64+mask;if(materialSets.TryGetValue(key,out var found))return found;
             var m=materials;
-            Material[] all=set==1?new[]{m.ground,m.pavement,m.grass,m.garden,m.water,m.landmark}:set==2||set==4?new[]{m.metal,m.trunk,m.leaves,m.lampGlow,m.markings,m.landmark}:new[]{m.city,m.landmark};
+            Material[] all=set==5?new[]{lampPoolMaterial}:set==1?new[]{m.ground,m.pavement,m.grass,m.garden,m.water,m.landmark}:set==2||set==4?new[]{m.metal,m.trunk,m.leaves,m.lampGlow,m.markings,m.landmark}:new[]{m.city,m.landmark};
             var list=new List<Material>();for(int p=0;p<all.Length;p++)if((mask&1<<p)!=0)list.Add(all[p]);
             return materialSets[key]=list.ToArray();
         }
@@ -561,7 +614,7 @@ namespace OverPeak.World
             for(int i=RoofTrim;i<=Props;i++)Empty(t,i);
             if(t.view.filters[FarTrees].sharedMesh!=null)t.view.renderers[FarTrees].enabled=true;
             var solid=t.view.collider.sharedMesh;t.view.collider.sharedMesh=null;if(solid!=null)CityBackdrop.Dispose(solid);
-            bool told=t.near;t.bakingMesh=null;t.solid=false;t.near=false;t.streetFixtures=0;t.audioSurface=null;t.roads=null;t.lamps=null;lampsChanged=true;
+            bool told=t.near;t.bakingMesh=null;t.solid=false;t.near=false;LampVisibility(t);t.streetFixtures=0;t.audioSurface=null;t.roads=null;t.lamps=null;lampsChanged=true;
             if(told)Notify(()=>RoadsUnloaded?.Invoke(t.id));
         }
         private void Empty(Tile t,int layer)
@@ -579,7 +632,7 @@ namespace OverPeak.World
                 if(t.near)DropNear(t);
                 t.bakingMesh=null;var solid=t.view.collider.sharedMesh;if(solid!=null){t.view.collider.sharedMesh=null;CityBackdrop.Dispose(solid);}
                 for(int i=0;i<Layers;i++)Empty(t,i);
-                t.view.visual.SetActive(false);t.view.root.SetActive(false);views.Push(t.view);t.view=null;
+                t.view.visual.SetActive(false);t.view.root.SetActive(false);if(views.Count<64)views.Push(t.view);else CityBackdrop.Dispose(t.view.root);t.view=null;
             }
             t.detail=t.shown=t.solid=false;tiles.Remove(t.id);
         }
@@ -613,7 +666,7 @@ namespace OverPeak.World
         }
         private void SetShadows(TileView v)
         {
-            for(int i=0;i<Layers;i++)v.renderers[i].shadowCastingMode=i==Buildings&&quality>0||i==Props&&quality==2?ShadowCastingMode.On:ShadowCastingMode.Off;
+            for(int i=0;i<Layers;i++)v.renderers[i].shadowCastingMode=i==Buildings&&quality>0||i==Props&&quality>=2?ShadowCastingMode.On:ShadowCastingMode.Off;
         }
     }
 }

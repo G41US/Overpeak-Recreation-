@@ -47,7 +47,7 @@ public sealed class CityGame : MonoBehaviour
         Material M(string name)=>Resources.Load<Material>("NYC/Materials/"+name)??throw new InvalidOperationException("missing material "+name);
         City=CityStreamer.Create(pack,new CityMaterials{city=M("city"),ground=M("ground"),pavement=M("pavement"),grass=M("grass"),garden=M("garden"),water=M("water"),markings=M("markings"),trunk=M("trunk"),leaves=M("leaves"),metal=M("metal"),lampGlow=M("lampGlow"),landmark=M("landmark"),land=M("land")},Bytes("land"),Bytes("landmarks"));
         Life=new GameObject("City life").AddComponent<CityLife>();Life.Listen(City);
-        Quality=Mathf.Clamp(PlayerPrefs.GetInt("PeakQualityV9",2),0,2);City.Quality=MobilePerformanceController.StartupTier(Quality);
+        Quality=Mathf.Clamp(PlayerPrefs.GetInt("PeakQualityV9",2),0,3);City.Quality=MobilePerformanceController.StartupTier(Quality);
         hud.Loading("Building Times Square",.25f);yield return null;
         // The city is built by worker threads, so the screen keeps moving while it loads.
         var start=new Vector3(0,40,0);float began=Time.realtimeSinceStartup;
@@ -80,8 +80,8 @@ public sealed class CityGame : MonoBehaviour
         City.Tick(Player.transform.position,Player.View.transform.position,Player.View.transform.forward,Player.Velocity);
         if(Waypoint.HasValue){var d=Waypoint.Value-Player.transform.position;d.y=0;if(d.sqrMagnitude<30*30){Waypoint=null;hud.Say("You have arrived");}}
     }
-    public void SetQuality(int q){Quality=Mathf.Clamp(q,0,2);PlayerPrefs.SetInt("PeakQualityV9",Quality);if(Performance)Performance.SetCeiling(Quality);else ApplyEffectiveQuality(Quality);}
-    void ApplyEffectiveQuality(int q){City.Quality=q;Look.SetQuality(q);Life.SetQuality(q);Props?.SetQuality(q);}
+    public void SetQuality(int q){Quality=Mathf.Clamp(q,0,3);PlayerPrefs.SetInt("PeakQualityV9",Quality);if(Performance)Performance.SetCeiling(Quality);else ApplyEffectiveQuality(Quality);}
+    void ApplyEffectiveQuality(int q){City.Quality=q;Look.SetQuality(q);Life.SetQuality(Mathf.Min(q,2));Props?.SetQuality(Mathf.Min(q,2));}
     public void ApplyProgression(){if(Patrol)PeakProgression.SyncReputation(Patrol.Reputation);PlayerPrefs.Save();}
     public void SetNight(bool night){PlayerPrefs.SetInt("peak.night",night?1:0);Look.SetNight(night);}
     public void Travel(Vector3 place){if(!City.IsSolid(place))City.LoadNow(place,Vector3.forward,false);Player.MoveTo(place);}

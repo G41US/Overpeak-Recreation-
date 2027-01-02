@@ -7,7 +7,7 @@ using UnityEngine.Rendering.PostProcessing;
 public sealed class CityLook : MonoBehaviour
 {
     PeakPlayer player; OverPeak.World.CityStreamer city; Light sun,glow; Material sky; ReflectionProbe probe; PostProcessLayer layer; AmbientOcclusion occlusion; Bloom bloom; ColorGrading grade;
-    readonly Light[] lamps=new Light[6]; readonly List<Vector3> nearby=new List<Vector3>(); float nextProbe,nextLamps,nextClimate,nextFlash,flash; int quality=2,probeRender=-1,flashSerial; CityWeatherVisuals weatherVisuals; bool customSky; float cloud=.28f,rain,drive;
+    readonly Light[] lamps=new Light[6]; readonly List<Vector3> nearby=new List<Vector3>(); float nextProbe,nextLamps,nextClimate,nextFlash,flash; int quality=2,probeRender=-1,flashSerial; CityWeatherVisuals weatherVisuals; bool customSky,cinematic; float cloud=.28f,rain,drive;
     public bool Night { get; private set; }
     public int StreetLampBudget=>quality==0?1:quality==1?3:lamps.Length;
     public int ActiveStreetLamps {get{int total=0;foreach(var lamp in lamps)if(lamp&&lamp.enabled)total++;return total;}}
@@ -52,7 +52,7 @@ public sealed class CityLook : MonoBehaviour
     }
     public void SetQuality(int q)
     {
-        quality=q;
+        cinematic=q>=3;q=Mathf.Min(2,q);quality=q;player.View.farClipPlane=cinematic?11000:8000;nextClimate=0;
         QualitySettings.shadows=q==0?ShadowQuality.Disable:q==1?ShadowQuality.HardOnly:ShadowQuality.All;QualitySettings.shadowResolution=q==2?ShadowResolution.VeryHigh:ShadowResolution.Medium;QualitySettings.shadowCascades=q==2?4:2;
         QualitySettings.antiAliasing=q==2?4:0;QualitySettings.pixelLightCount=q==2?6:q==1?3:1;QualitySettings.vSyncCount=0;Application.targetFrameRate=q==2?60:30;
         sun.shadows=q==0?LightShadows.None:q==1?LightShadows.Hard:LightShadows.Soft;player.View.allowHDR=q>0;
@@ -80,7 +80,7 @@ public sealed class CityLook : MonoBehaviour
         RenderSettings.ambientEquatorColor=Color.Lerp(Night?new Color(.25f,.27f,.37f):new Color(.63f,.65f,.67f),Night?new Color(.11f,.13f,.18f):new Color(.44f,.48f,.52f),drive);
         RenderSettings.ambientGroundColor=Night?new Color(.15f,.16f,.20f):new Color(.35f,.35f,.36f);
         RenderSettings.fogColor=Color.Lerp(Night?new Color(.06f,.08f,.14f):new Color(.66f,.73f,.80f),Night?new Color(.045f,.055f,.075f):new Color(.45f,.51f,.58f),drive);
-        RenderSettings.fogDensity=(Night?.00018f:.00021f)+drive*.00068f;
+        RenderSettings.fogDensity=(Night?(cinematic?.000105f:.00018f):(cinematic?.00013f:.00021f))+drive*.00068f;
         if(customSky){sky.SetFloat("_Night",Night?1:0);sky.SetFloat("_CloudAmount",cloud);sky.SetFloat("_Drive",drive);sky.SetVector("_SunDirection",-sun.transform.forward);sky.SetFloat("_Flash",flash);}
         else {sky.SetFloat("_Exposure",(Night?.32f:1.25f)*(1-drive*.35f));sky.SetColor("_SkyTint",Night?new Color(.11f,.15f,.28f):new Color(.50f,.52f,.56f));}
         if(grade){grade.postExposure.value=Night?.33f:Mathf.Lerp(.38f,.20f,drive);grade.saturation.value=Mathf.Lerp(8,-11,drive);grade.temperature.value=Mathf.Lerp(Night?-5:6,-11,drive);}
