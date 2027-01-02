@@ -164,6 +164,7 @@ public sealed class AutoTest : MonoBehaviour
         hero.TestJoystickPointer(centre,true);yield return null;
         hero.TestJoystickPointer(centre+Vector2.right*radius*.72f,true);for(int i=0;i<30;i++)yield return null;
         if(!hero.Flying||hero.FlightEngaged||hero.StickExtended||recovered.CurrentState!="hover"||hero.Velocity.x<.5f||Mathf.Abs(hero.Velocity.y)>.15f||hero.Speed>PeakPlayer.HoverSpeed*1.5f){Log("FAILED directional hover "+recovered.CurrentState+" speed="+hero.Speed+" vel="+hero.Velocity);Application.Quit(1);yield break;}
+        if(!ui.TestCleanJoystickArt(false,false)){Log("FAILED clean joystick art on hover");Application.Quit(1);yield break;}
         yield return Shot("64_directional_hover");
         hero.TestJoystickPointer(centre+Vector2.down*radius*.95f,true);for(int i=0;i<16;i++)yield return null;
         if(hero.FlightEngaged||hero.StickExtended||recovered.CurrentState!="hover"){Log("FAILED ring edge must stay hovering");Application.Quit(1);yield break;}
@@ -200,7 +201,8 @@ public sealed class AutoTest : MonoBehaviour
         // the target within the flight corridor must reset the dwell timer.
         hero.TestJoystickPointer(centre,true);yield return null;
         hero.TestJoystickPointer(target,true);for(int i=0;i<31;i++)yield return null;
-        if(hero.Locked||hero.FlightLockProgress<.40f||hero.FlightLockProgress>.60f){Log("FAILED partial flight lock dwell "+hero.FlightLockProgress);Application.Quit(1);yield break;}
+        if(hero.Locked||hero.FlightLockProgress<.40f||hero.FlightLockProgress>.60f||!ui.TestCleanJoystickArt(false,true)){Log("FAILED partial flight lock dwell/art "+hero.FlightLockProgress);Application.Quit(1);yield break;}
+        yield return Shot("65b_joystick_hold_progress");
         hero.TestJoystickPointer(Vector2.Lerp(centre,target,.70f),true);for(int i=0;i<4;i++)yield return null;
         if(hero.Locked||hero.FlightLockProgress>.001f||!hero.StickExtended){Log("FAILED target exit must restart lock dwell");Application.Quit(1);yield break;}
         hero.TestJoystickPointer(target,true);for(int i=0;i<31;i++)yield return null;
@@ -218,7 +220,9 @@ public sealed class AutoTest : MonoBehaviour
         hero.TestJoystickPointer(target,false);for(int i=0;i<16;i++)yield return null;
         Vector2 visualPoint=centre+new Vector2(hero.StickVisual.x,-hero.StickVisual.y)*radius;
         if(!hero.Locked||!hero.FlightEngaged||hero.Speed<PeakPlayer.HoverSpeed*2||Vector2.Distance(visualPoint,target)>1){Log("FAILED latched release must retain flight and exact upper knob");Application.Quit(1);yield break;}
+        if(!ui.TestCleanJoystickArt(true,false)){Log("FAILED latched joystick art");Application.Quit(1);yield break;}
         yield return Shot("66b_joystick_latched");
+        Log("single-rim translucent joystick art and latch feedback OK");
         // Reclaim the visible upper knob with a new touch; dragging it down
         // unlocks and returning to centre must not leave a ghost flight lock.
         hero.TestJoystickPointer(target,true);for(int i=0;i<3;i++)yield return null;
@@ -593,8 +597,22 @@ public sealed class AutoTest : MonoBehaviour
             try{
                 var side=Vector3.Cross(Vector3.up,forward).normalized;
                 float range=service==EmergencyVehicleVisual.Service.Fire?8.0f:5.0f;
+                var aim=at+Vector3.up*1.25f;
                 var place=at+forward*range*.85f+side*range+Vector3.up*(service==EmergencyVehicleVisual.Service.Fire?3.4f:2.25f);
-                cam.transform.SetPositionAndRotation(place,Quaternion.LookRotation(at+Vector3.up*1.2f-place));
+                // Find a clear angle without moving the vehicle or hiding city traffic.
+                float best=-1;foreach(float angle in new[]{42f,-42f,66f,-66f,120f,-120f,155f,-155f})
+                {
+                    var candidate=at+Quaternion.AngleAxis(angle,Vector3.up)*forward*range*1.28f+Vector3.up*(service==EmergencyVehicleVisual.Service.Fire?3.4f:2.25f);
+                    if(Physics.CheckSphere(candidate,.30f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                    float visible=0;
+                    foreach(var point in new[]{aim,aim+forward*1.3f,aim-forward*1.3f,aim+Vector3.up*.85f})
+                    {
+                        if(!Physics.Linecast(candidate,point,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))visible++;
+                        else if(hit.collider.GetComponentInParent<EmergencyVehicleVisual>()?.Kind==service)visible++;
+                    }
+                    if(visible>best){best=visible;place=candidate;}if(visible>=4)break;
+                }
+                cam.transform.SetPositionAndRotation(place,Quaternion.LookRotation(aim-place));
                 cam.fieldOfView=48;cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;
                 image=new Texture2D(1280,720,TextureFormat.RGB24,false);image.ReadPixels(new Rect(0,0,1280,720),0,0);image.Apply();
                 File.WriteAllBytes(Path.Combine(dir,name+".png"),image.EncodeToPNG());return true;

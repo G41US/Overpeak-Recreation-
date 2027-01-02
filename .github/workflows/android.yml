@@ -2,7 +2,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2, dot/overpeak-gameplay-1.0.3, development/hero-polish, dot/camera-map-peaceful-1.0.5, dot/original-expansion-1.0.6, dot/flight-polish-1.0.7]
+    branches: [main, development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2, dot/overpeak-gameplay-1.0.3, development/hero-polish, dot/camera-map-peaceful-1.0.5, dot/original-expansion-1.0.6, dot/flight-polish-1.0.7, dot/flight-polish-1.0.7-ui]
     paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','Tools/restore_recovered_pedestrians.py','AssetPacks/Pedestrians/**','AssetPacks/PedestrianMotions/**','AssetPacks/RecoveredTraffic.json.gz','Tools/verify_recovered_apk.py','.github/workflows/android.yml']
 concurrency:
   group: android-${{ github.ref }}

@@ -91,7 +91,9 @@ public sealed class EmergencyVehicleVisual : MonoBehaviour
     {
         if(quad)return quad;
         quad=new Mesh{name="Side livery decal"};quad.vertices=new[]{new Vector3(-.5f,-.5f,0),new Vector3(.5f,-.5f,0),new Vector3(.5f,.5f,0),new Vector3(-.5f,.5f,0)};
-        quad.triangles=new[]{0,1,2,0,2,3};quad.uv=new[]{Vector2.zero,Vector2.right,Vector2.one,Vector2.up};quad.RecalculateNormals();quad.RecalculateBounds();return quad;
+        quad.triangles=new[]{0,1,2,0,2,3};// LookRotation points the quad toward an outside observer. Its local X is
+        // opposite screen-right when seen from that side; flip UV X, not the geometry.
+        quad.uv=new[]{Vector2.right,Vector2.zero,Vector2.up,Vector2.one};quad.RecalculateNormals();quad.RecalculateBounds();return quad;
     }
     Material MaterialFor(string key,Color color,float metallic=0,float shine=.35f,bool emission=false)
     {
@@ -206,13 +208,17 @@ public sealed class EmergencyVehicleVisual : MonoBehaviour
     }
     void Signals(float x,float y,float front,float rear)
     {
+        // All front and rear emitters sit in continuous physical bumper housings.
+        // Keep the lightbar on the roof; no unsupported extra bulbs in front of the hood.
+        Box("dark",new Vector3(0,y,front-.055f),new Vector3(x*2+.32f,.23f,.16f));
+        Box("silver",new Vector3(0,y-.10f,front-.04f),new Vector3(x*2+.2f,.045f,.13f));
         for(int s=-1;s<=1;s+=2)
         {
-            Box("dark",new Vector3(s*x,y,front),new Vector3(.32f,.14f,.09f));
-            Box(s<0?"ledRed":"ledBlue",new Vector3(s*x,y,front+.045f),new Vector3(.27f,.09f,.06f));
-            Box("ledWhite",new Vector3(s*x*.67f,y+.14f,front+.045f),new Vector3(.20f,.08f,.055f));
-            Box("tail",new Vector3(s*x,y,rear-.04f),new Vector3(.27f,.10f,.055f));
-            Box(s<0?"ledRed":"ledBlue",new Vector3(s*x*.69f,y+.12f,rear-.035f),new Vector3(.23f,.075f,.055f));
+            Box(s<0?"ledRed":"ledBlue",new Vector3(s*x,y,front+.025f),new Vector3(.27f,.09f,.05f));
+            Box("ledWhite",new Vector3(s*x*.63f,y,front+.025f),new Vector3(.20f,.08f,.05f));
+            Box("dark",new Vector3(s*x,y,rear-.01f),new Vector3(.36f,.31f,.11f));
+            Box("tail",new Vector3(s*x,y-.05f,rear-.075f),new Vector3(.27f,.10f,.04f));
+            Box(s<0?"ledRed":"ledBlue",new Vector3(s*x,y+.07f,rear-.075f),new Vector3(.23f,.075f,.04f));
         }
     }
     void Cruiser(float width,float length,float height)
@@ -251,7 +257,7 @@ public sealed class EmergencyVehicleVisual : MonoBehaviour
         }
         Label("EMS",Navy,new Vector3(0,1.49f,rear-.047f),Vector3.back,.72f,.19f);
         Box("silver",new Vector3(0,.56f,rear-.08f),new Vector3(bodyW,.12f,.25f));
-        Bar(2.53f,.38f,bodyW*.80f);Signals(.75f,1.20f,length*.5f-.06f,rear);
+        Bar(2.53f,.38f,bodyW*.80f);Signals(.69f,.65f,length*.5f-.055f,rear);
     }
     void FirePumper(float width,float length,float height)
     {
@@ -280,7 +286,7 @@ public sealed class EmergencyVehicleVisual : MonoBehaviour
             // Pump manifold and hose outlet fittings add visibly different apparatus detail.
             for(int j=0;j<3;j++)Cylinder("dark",new Vector3(s*(x+.07f),1.20f,.18f-j*.24f),new Vector3(.14f,.08f,.14f),Quaternion.Euler(0,0,90));
             for(int j=0;j<2;j++)Box(j==0?"ledRed":"ledWhite",new Vector3(s*(x+.04f),2.71f,-.1f-j*3.48f),new Vector3(.085f,.12f,.31f));
-            Label("FIRE RESCUE",Red,new Vector3(s*(x+.035f),2.49f,z),Vector3.right*s,2.23f,.19f);
+            Label("FIRE RESCUE",Red,new Vector3(s*(x+.043f),2.49f,z),Vector3.right*s,2.23f,.19f);
             Label("41",White,new Vector3(s*(x+.028f),2.75f,-.30f),Vector3.right*s,.48f,.22f);
         }
         // Proper ladder rails/rungs and hose bed, not a smooth recolored truck box.
@@ -294,8 +300,22 @@ public sealed class EmergencyVehicleVisual : MonoBehaviour
             Box(j%2==0?"orange":"reflective",new Vector3(s*.82f,.97f+j*.105f,rear-.045f),new Vector3(.68f,.078f,.035f),Quaternion.Euler(0,0,s*18));
         Label("FIRE 41",Red,new Vector3(0,2.51f,rear-.05f),Vector3.back,1.40f,.23f);
         float cabFront=.95f+length*.5f;
+        // Give the otherwise very dark recovered cab identifiable rescue-truck
+        // door panels, side glass, a bright front fascia and a grille.
+        float cabSide=width*.5f,doorZ=cabFront-Mathf.Min(1.25f,length*.28f);
+        for(int s=-1;s<=1;s+=2)
+        {
+            Box("red",new Vector3(s*(cabSide-.02f),height*.43f,doorZ),new Vector3(.12f,height*.34f,1.18f));
+            Box("dark",new Vector3(s*(cabSide+.036f),height*.73f,doorZ+.08f),new Vector3(.055f,height*.24f,1.12f));
+            Box("glass",new Vector3(s*(cabSide+.065f),height*.74f,doorZ+.08f),new Vector3(.034f,height*.19f,.99f));
+            Box("silver",new Vector3(s*(cabSide+.051f),height*.48f,doorZ-.32f),new Vector3(.045f,.055f,.22f));
+            Label("FIRE 41",White,new Vector3(s*(cabSide+.051f),height*.43f,doorZ),Vector3.right*s,.88f,.20f);
+        }
+        Box("red",new Vector3(0,height*.36f,cabFront-.07f),new Vector3(width*.93f,height*.25f,.16f));
+        Box("dark",new Vector3(0,height*.38f,cabFront+.02f),new Vector3(width*.62f,height*.20f,.055f));
+        for(int j=0;j<5;j++)Box("silver",new Vector3(0,height*(.30f+j*.037f),cabFront+.054f),new Vector3(width*.60f,.036f,.035f));
         Bar(height+.035f,1.40f,1.85f);Bar(3.08f,-3.66f,1.9f);
-        Signals(.86f,1.04f,cabFront-.055f,rear);
+        Signals(width*.34f,.70f,cabFront-.035f,rear);
     }
     void SetupAudio()
     {
@@ -346,6 +366,7 @@ public sealed class EmergencyVehicleVisual : MonoBehaviour
     public bool TestHardware()
     {
         if(Kind==Service.Ambulance&&(string.IsNullOrEmpty(SourceArt)||!SourceArt.StartsWith("Strada Borgo",StringComparison.Ordinal)))return false;
+        if(!quad||quad.uv[0].x!=1||quad.uv[1].x!=0)return false;
         if(string.IsNullOrEmpty(SourceArt)||BodyTriangles<120||EquipmentGroups<4||!sirenClip||sirenClip.length<2||sirenClip.channels!=1)return false;
         if(!groups.TryGetValue("ledRed",out var r)||!r||!groups.TryGetValue("ledBlue",out var b)||!b||!groups.ContainsKey("ledWhite"))return false;
         if(!r.GetComponent<MeshFilter>().sharedMesh||!b.GetComponent<MeshFilter>().sharedMesh||ColliderSize.z<4||ColliderSize.x<1.5f)return false;

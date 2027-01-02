@@ -15,7 +15,7 @@ public sealed class GameHud : MonoBehaviour
 
     CityGame game; UpdateCheck updates; Font medium,bold; Sprite round,disc;
     RectTransform screen,safe,play,page,loading,bar; Text loadingText,status,speed,street,toast,incidentText,combatText,wantedText; Image shield,beamMeter; CanvasGroup controls,playOpacity; RoadMap radar; RawImage radarLand; Text radarScale; RectTransform radarRoot,heroArrow,radarDrone,radarPin,radarIncident,radarBearing; float radarMetres=380,radarUnits;
-    RectTransform droneMark,pinMark,incidentMark; Text droneText,pinText,incidentDistance; Image droneHealth; RectTransform stickBase,stick; Image reticle,flightLockRing; RawImage stickKnob; Texture2D stickRing;
+    RectTransform droneMark,pinMark,incidentMark; Text droneText,pinText,incidentDistance; Image droneHealth; RectTransform stickBase,stick; Image reticle,flightLockRing; RawImage stickKnob; Texture2D stickSurface,stickThumb;
     readonly Dictionary<Pad,(RectTransform root,Image back,RawImage icon)> pads=new Dictionary<Pad,(RectTransform,Image,RawImage)>();
     readonly Dictionary<string,Texture2D> icons=new Dictionary<string,Texture2D>(); string current=""; float toastUntil,nextText; float mapZoom=8; Vector2 mapCenter; Rect safeArea; RectTransform dot;
     int suitPreview,skillPage,challengePage,photoIndex;bool previewCamera,photoMode,photoCapture;
@@ -61,19 +61,47 @@ public sealed class GameHud : MonoBehaviour
     {
         var image=r.gameObject.AddComponent<RawImage>();image.texture=texture;image.raycastTarget=false;return image;
     }
-    static Texture2D StickRing()
+    // Simple football-style glass control: one translucent circular surface
+    // and a clean solid thumb. No concentric trim or baked-in inner ring.
+    static Texture2D StickDisc(bool thumb)
     {
-        const int size=150;var texture=new Texture2D(size,size,TextureFormat.RGBA32,false);
+        const int size=128;var texture=new Texture2D(size,size,TextureFormat.RGBA32,false)
+        {name=thumb?"Peak clean joystick thumb":"Peak single-rim joystick pad",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
         var c=new Vector2((size-1)*.5f,(size-1)*.5f);var pixels=new Color32[size*size];
         for(int y=0;y<size;y++)for(int x=0;x<size;x++)
         {
             float d=(new Vector2(x,y)-c).magnitude;
-            float outer=Mathf.Clamp01(1.35f-Mathf.Abs(d-73)),inner=Mathf.Clamp01(.85f-Mathf.Abs(d-54));
-            if(outer>0||inner>0)pixels[y*size+x]=new Color32(255,255,255,(byte)(Mathf.Max(outer*.325f,inner*.27f)*255));
-            else if(d<74)pixels[y*size+x]=new Color32(0,0,0,34);
+            float coverage=Mathf.Clamp01(62.5f-d);
+            if(thumb)pixels[y*size+x]=new Color32(255,255,255,(byte)Mathf.RoundToInt(coverage*216));
+            else
+            {
+                // Tone only the outer 1.5 pixels; all interior pixels are identical.
+                float rim=Mathf.SmoothStep(0,1,Mathf.InverseLerp(59.8f,61.3f,d));
+                var shade=Color32.Lerp(new Color32(20,27,37,36),new Color32(245,249,255,77),rim);
+                shade.a=(byte)Mathf.RoundToInt(shade.a*coverage);pixels[y*size+x]=shade;
+            }
         }
-        texture.SetPixels32(pixels);texture.Apply(false,true);return texture;
+        texture.SetPixels32(pixels);
+#if PEAK_AUTOTEST
+        texture.Apply(false,false);
+#else
+        texture.Apply(false,true);
+#endif
+        return texture;
     }
+#if PEAK_AUTOTEST
+    public bool TestCleanJoystickArt(bool locked,bool dwelling)
+    {
+        if(!stickSurface||!stickThumb||stickBase.GetComponent<RawImage>().texture!=stickSurface||
+            stickKnob.texture!=stickThumb||flightLockRing.enabled!=dwelling)return false;
+        // Check actual texture radial samples, not a name or a screenshot mock.
+        var px=stickSurface.GetPixels32();var knob=stickThumb.GetPixels32();
+        Color32 fill=px[64*128+64];if(fill.a<20||fill.a>55||px[0].a!=0||knob[0].a!=0)return false;
+        for(int x=64;x<=120;x++)if(px[64*128+x].a!=fill.a||knob[64*128+x].a!=knob[64*128+64].a)return false;
+        if(px[64*128+125].a<=fill.a||knob[64*128+64].a<190)return false;
+        return locked?stickKnob.color.r>.95f&&stickKnob.color.b<.55f:stickKnob.color.b>.95f;
+    }
+#endif
     public void Begin(CityGame g)
     {
         game=g;medium=Resources.Load<Font>("UI/Medium");bold=Resources.Load<Font>("UI/Bold");round=Shape(64,22);disc=Shape(128,64);updates=gameObject.AddComponent<UpdateCheck>();updates.Changed+=()=>{if(current=="updates")OpenUpdates();};
@@ -81,10 +109,10 @@ public sealed class GameHud : MonoBehaviour
         // Touch pads use real pixels, because PeakPlayer reads the fingers in pixels.
         var pixels=new GameObject("Controls",typeof(Canvas),typeof(CanvasGroup)).GetComponent<Canvas>();pixels.transform.SetParent(transform);pixels.renderMode=RenderMode.ScreenSpaceOverlay;pixels.sortingOrder=1;controls=pixels.GetComponent<CanvasGroup>();controls.blocksRaycasts=false;controls.alpha=0;
         RectTransform Spot(string n){var r=Box(n,pixels.transform,Vector2.zero,Vector2.one*.5f,Vector2.zero,Vector2.one);return r;}
-        stickBase=Spot("Stick area");stickRing=StickRing();DrawTexture(stickBase,stickRing);
+        stickBase=Spot("Stick area");stickSurface=StickDisc(false);DrawTexture(stickBase,stickSurface);
         flightLockRing=Paint(Spot("Flight lock hold progress"),Orange,disc);
         flightLockRing.type=Image.Type.Filled;flightLockRing.fillMethod=Image.FillMethod.Radial360;flightLockRing.fillOrigin=(int)Image.Origin360.Top;flightLockRing.fillClockwise=true;flightLockRing.fillAmount=0;flightLockRing.enabled=false;
-        stick=Spot("Stick");stickKnob=DrawTexture(stick,OriginalControl("Knob"));
+        stick=Spot("Stick");stickThumb=StickDisc(true);stickKnob=DrawTexture(stick,stickThumb);
         foreach(var p in new[]{Pad.Fly,Pad.Boost,Pad.Punch,Pad.Beam,Pad.Pulse}){var r=Spot(p.ToString());var back=Paint(r,Color.clear,disc);var icon=DrawTexture(Box("Original icon",r,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*10),OriginalControl("Button_Attack"));pads[p]=(r,back,icon);}
         var canvas=new GameObject("Screen",typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster)).GetComponent<Canvas>();canvas.transform.SetParent(transform);canvas.renderMode=RenderMode.ScreenSpaceOverlay;canvas.sortingOrder=2;
         var scaler=canvas.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1280,720);scaler.matchWidthOrHeight=1;
@@ -185,10 +213,10 @@ public sealed class GameHud : MonoBehaviour
         Vector2 Px(Rect r)=>new Vector2(r.center.x,Screen.height-r.center.y);
         var c=Px(p.PadRect(Pad.Walk));stickBase.anchoredPosition=c;stickBase.sizeDelta=Vector2.one*PeakPlayer.JoystickBaseSize*u;
         stick.anchoredPosition=c+p.StickVisual*p.JoystickRadius;stick.sizeDelta=Vector2.one*PeakPlayer.JoystickKnobSize*u;
-        float lockProgress=p.FlightLockProgress;flightLockRing.enabled=p.Flying&&lockProgress>.001f;
+        float lockProgress=p.FlightLockProgress;flightLockRing.enabled=p.Flying&&!p.Locked&&lockProgress>.001f;
         flightLockRing.fillAmount=lockProgress;flightLockRing.rectTransform.anchoredPosition=stick.anchoredPosition;flightLockRing.rectTransform.sizeDelta=Vector2.one*(PeakPlayer.JoystickKnobSize+10)*u;
         flightLockRing.color=p.Locked?new Color(1,.74f,.20f,1):new Color(.99f,.67f,.22f,.88f);
-        stickKnob.color=p.Locked?new Color(1,.86f,.48f,1):Color.white;
+        stickKnob.color=p.Locked?new Color(1,.73f,.25f,1):Color.white;
         if(flightLockRing.enabled)flightLockRing.rectTransform.SetAsLastSibling();
         if(stick.GetSiblingIndex()!=stick.parent.childCount-1)stick.SetAsLastSibling();
         foreach(var pair in pads)
@@ -242,7 +270,7 @@ public sealed class GameHud : MonoBehaviour
         return card;
     }
     public void Close(){if(current=="wardrobe"||current=="paint")EndWardrobePreview();if(current=="photo")EndPhoto();if(current=="gallery")DisposeGallery();if(page)Destroy(page.gameObject);page=null;current="";Time.timeScale=1;}
-    void OnDestroy(){skylinePortrait?.Dispose();if(skylineShade)Destroy(skylineShade);DisposeGallery();}
+    void OnDestroy(){skylinePortrait?.Dispose();if(skylineShade)Destroy(skylineShade);if(stickSurface)Destroy(stickSurface);if(stickThumb)Destroy(stickThumb);DisposeGallery();}
     RectTransform Row(RectTransform card,int index,string icon,Color tint,string title,string value,Action tap)
     {
         var r=Box(title,card,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-76-index*70),new Vector2(card.sizeDelta.x-40,62));Paint(r,RowTint,round,true);

@@ -48,6 +48,17 @@ public sealed class LivingCityTransport : MonoBehaviour
         }
         return result;
     }
+    public float ResponderForwardGap(Vector3 at,Vector3 heading,float front,float halfWidth,Transform ignore)
+    {
+        float gap=float.PositiveInfinity;
+        foreach(var u in units)
+        {
+            if(u.t==ignore||!u.t.gameObject.activeSelf||u.actor.Detached||u.actor.VisualDestroyed||(u.t.position-at).sqrMagnitude>42*42)continue;
+            var center=u.t.TransformPoint(u.visual.ColliderCenter);
+            gap=Mathf.Min(gap,CityLife.VehicleForwardGap(at,heading,front,halfWidth,center,u.t.forward,u.visual.ColliderSize.z,u.visual.ColliderSize.x*.5f));
+        }
+        return gap;
+    }
     public int ActiveCarriers{get{int n=0;foreach(var c in carriers)if(c.t.gameObject.activeSelf)n++;return n;}}
     public void SetQuality(int tier){quality=Mathf.Clamp(tier,0,2);}
     public int CarrierCount=>carriers.Count;
@@ -171,8 +182,13 @@ public sealed class LivingCityTransport : MonoBehaviour
             float bend=Vector3.Angle(heading,ahead),remaining=Mathf.Max(0,u.path.total-u.distance);
             float wanted=u.speed*Mathf.Lerp(1,.32f,Mathf.InverseLerp(10,100,bend));
             wanted=Mathf.Min(wanted,Mathf.Sqrt(2*4.5f*remaining));if(remaining<.16f)wanted=0;
+            float front=u.visual.ColliderSize.z*.5f+u.visual.ColliderCenter.z,halfWidth=u.visual.ColliderSize.x*.5f;
+            float gap=Mathf.Min(life.CivilianForwardGap(u.t.position,heading,front,halfWidth),
+                ResponderForwardGap(u.t.position,heading,front,halfWidth,u.t));
+            if(!float.IsPositiveInfinity(gap))wanted=Mathf.Min(wanted,PeakTrafficPolicy.StopSpeed(Mathf.Max(0,gap-1.0f)));
             float old=u.now;u.now=Mathf.MoveTowards(u.now,wanted,(wanted>old?4.4f:6.2f)*Time.deltaTime);
-            u.distance=Mathf.Min(u.path.total,u.distance+Time.deltaTime*u.now);
+            float advance=Mathf.Min(Time.deltaTime*u.now,Mathf.Max(0,gap-.65f));u.now=Mathf.Min(u.now,advance/Time.deltaTime);
+            u.distance=Mathf.Min(u.path.total,u.distance+advance);
             var pos=u.path.At(u.distance,out Vector3 dir);
             u.t.SetPositionAndRotation(pos,Quaternion.Slerp(u.t.rotation,Quaternion.LookRotation(dir.sqrMagnitude>.01f?dir:Vector3.forward),1-Mathf.Exp(-7*Time.deltaTime)));
             if(u.distance>=u.path.total-.16f)u.nextPath=Mathf.Min(u.nextPath,Time.time+1);
@@ -193,6 +209,11 @@ public sealed class LivingCityTransport : MonoBehaviour
 #if PEAK_AUTOTEST
     public bool TestResponderFleet()
     {
+        float straight=CityLife.VehicleForwardGap(Vector3.zero,Vector3.forward,2,1,new Vector3(0,0,8),Vector3.forward,4,1);
+        float crossing=CityLife.VehicleForwardGap(Vector3.zero,Vector3.forward,2,1,new Vector3(0,0,6),Vector3.right,4,1);
+        if(Mathf.Abs(straight-4)>.01f||Mathf.Abs(crossing-3)>.01f||
+           !float.IsPositiveInfinity(CityLife.VehicleForwardGap(Vector3.zero,Vector3.forward,2,1,new Vector3(4,0,8),Vector3.forward,4,1))||
+           !float.IsPositiveInfinity(CityLife.VehicleForwardGap(Vector3.zero,Vector3.forward,2,1,new Vector3(0,0,-8),Vector3.forward,4,1)))return false;
         int police=0,ambulance=0,fireEngine=0;
         foreach(var u in units)
         {

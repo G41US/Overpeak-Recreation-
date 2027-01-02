@@ -145,6 +145,42 @@ public sealed class CityLife : MonoBehaviour
     public void ReportEmergency(Vector3 at,bool fire=false)=>Transport?.ReportEmergency(at,fire);
 
     // Directed road graph routing. Search real loaded street segments; never teleport directly to a target.
+    // Conservative road-plane envelopes prevent responder bodies passing through
+    // traffic. Front gap is measured from the actual vehicle nose, not its pivot.
+    public static float VehicleForwardGap(Vector3 at,Vector3 forward,float ownFront,float ownHalfWidth,
+        Vector3 other,Vector3 otherForward,float otherLength,float otherHalfWidth)
+    {
+        if(Mathf.Abs(at.y-other.y)>2.2f)return float.PositiveInfinity;
+        forward=Vector3.ProjectOnPlane(forward,Vector3.up).normalized;
+        otherForward=Vector3.ProjectOnPlane(otherForward,Vector3.up).normalized;
+        if(forward.sqrMagnitude<.5f||otherForward.sqrMagnitude<.5f)return float.PositiveInfinity;
+        var right=Vector3.Cross(Vector3.up,forward);var delta=other-at;
+        float ahead=Vector3.Dot(delta,forward),side=Mathf.Abs(Vector3.Dot(delta,right));
+        float same=Mathf.Abs(Vector3.Dot(forward,otherForward)),cross=Mathf.Abs(Vector3.Dot(right,otherForward));
+        float otherFront=otherLength*.5f*same+otherHalfWidth*cross;
+        float otherSide=otherLength*.5f*cross+otherHalfWidth*same;
+        if(ahead<-.05f||side>ownHalfWidth+otherSide+.15f)return float.PositiveInfinity;
+        return Mathf.Max(0,ahead-ownFront-otherFront);
+    }
+    public float CivilianForwardGap(Vector3 at,Vector3 forward,float ownFront,float ownHalfWidth)
+    {
+        float gap=float.PositiveInfinity;
+        foreach(var c in cars)
+        {
+            if(c.lane<0||!c.t.gameObject.activeSelf||c.actor.Detached||c.actor.VisualDestroyed||(c.t.position-at).sqrMagnitude>42*42)continue;
+            float len=c.rear+c.length*.5f;
+            var center=c.t.position+c.t.forward*(c.length*.5f-c.rear)*.5f;
+            gap=Mathf.Min(gap,VehicleForwardGap(at,forward,ownFront,ownHalfWidth,center,c.t.forward,len,1.15f));
+        }
+        return gap;
+    }
+    bool ResponderEntryClear(Vector3 at,Vector3 dir)
+    {
+        // Large vehicles use the same route spawn; check both directions.
+        if(CivilianForwardGap(at,dir,4.3f,1.3f)<1.5f||CivilianForwardGap(at,-dir,4.3f,1.3f)<1.5f)return false;
+        return Transport==null||Transport.ResponderForwardGap(at,dir,4.3f,1.3f,null)>1.5f
+            &&Transport.ResponderForwardGap(at,-dir,4.3f,1.3f,null)>1.5f;
+    }
     public bool TryResponderPath(Vector3 target,Vector3? source,out Vector3[] points)
     {
         points=System.Array.Empty<Vector3>();if(lanes.Count==0)return false;
@@ -178,7 +214,7 @@ public sealed class CityLife : MonoBehaviour
             for(int i=0;i<lanes.Count;i++)
             {
                 var l=lanes[i];var v=Flat((l.a+l.b)*.5f-target);float d=v.magnitude;
-                if(d<65||d>145||l.a.y>20||i==goal)continue;
+                if(d<65||d>145||l.a.y>20||i==goal||!ResponderEntryClear(OnLane(l,.15f),(l.b-l.a).normalized))continue;
                 float visible=player&&player.View?Mathf.Max(0,Vector3.Dot(v.normalized,Flat(player.View.transform.forward).normalized)):0;
                 startsNear.Add((Mathf.Abs(d-90)+visible*50,i));
             }
@@ -356,6 +392,11 @@ public sealed class CityLife : MonoBehaviour
             }
             c.want=FollowTarget(c,l,length,c.want);
             c.want*=Transport?.YieldMultiplier(c.t.position,(l.b-l.a).normalized)??1f;
+            if(Transport!=null)
+            {
+                float gap=Transport.ResponderForwardGap(c.t.position,(l.b-l.a).normalized,c.length*.5f,1.15f,null);
+                if(!float.IsPositiveInfinity(gap))c.want=Mathf.Min(c.want,PeakTrafficPolicy.StopSpeed(Mathf.Max(0,gap-1.0f)));
+            }
         }
     }
     void Update()
@@ -454,6 +495,11 @@ public sealed class CityLife : MonoBehaviour
             c.waiting=stop&&remaining-margin<1.1f;
             c.now=Mathf.MoveTowards(c.now,want,dt*(want<c.now?PeakTrafficPolicy.Braking:PeakTrafficPolicy.Acceleration));
             float step=c.now*dt;
+            if(Transport!=null)
+            {
+                float gap=Transport.ResponderForwardGap(c.t.position,(l.b-l.a).normalized,c.length*.5f,1.15f,null);
+                if(step>Mathf.Max(0,gap-.65f)){step=Mathf.Max(0,gap-.65f);c.now=Mathf.Min(c.now,step/dt);}
+            }
             if(stop&&step>=Mathf.Max(0,remaining-margin))
             {
                 // A finite integration step cannot overshoot a red/blocked stop line.
