@@ -765,7 +765,7 @@ public sealed class PeakPlayer : MonoBehaviour
         var section=target.GetComponentInParent<CityBreakableSection>();
         if(section){if(section.Impact(damage,contact??target.ClosestPoint(transform.position+Vector3.up),View?View.transform.forward:transform.forward))CityGame.Instance?.Life?.ReportCrime(section.transform.position,damage*.75f);return;}
         var actor=target.GetComponentInParent<CityInteractable>();
-        if(actor){actor.Impact(damage,View?View.transform.forward:transform.forward);CityGame.Instance?.Life?.ScareNearby(target.transform.position,14);if(!actor.Reserved)CityGame.Instance?.Life?.ReportCrime(actor.transform.position,damage);}
+        if(actor){actor.Impact(damage,View?View.transform.forward:transform.forward,contact??target.ClosestPoint(transform.position+Vector3.up));CityGame.Instance?.Life?.ScareNearby(target.transform.position,14);if(!actor.Reserved)CityGame.Instance?.Life?.ReportCrime(actor.transform.position,damage);}
         else {
             var enemy=target.GetComponentInParent<PatrolDrone>();
             if(enemy)enemy.React(damage,View?View.transform.forward:transform.forward);
@@ -792,7 +792,7 @@ public sealed class PeakPlayer : MonoBehaviour
         var target=collision.collider.GetComponentInParent<CityInteractable>();
         if(!target){if(Mathf.Abs(collision.normal.y)<.45f){nextHit=Time.time+.5f;if(velocity.sqrMagnitude>4225)ReactToImpact(collision.normal,velocity.magnitude);else if(velocity.sqrMagnitude>1600)PosePower("wallhit",.6f);else ReactToImpact(collision.normal,velocity.magnitude);}return;}
         if(target.IsHeld)return;
-        nextHit=Time.time+.18f;float impact=Mathf.Min(85,velocity.magnitude*2.5f);target.Impact(impact,velocity);if(!target.Reserved)CityGame.Instance?.Life?.ReportCrime(target.transform.position,impact);
+        nextHit=Time.time+.18f;float impact=Mathf.Min(85,velocity.magnitude*2.5f);target.Impact(impact,velocity,collision.point);if(!target.Reserved)CityGame.Instance?.Life?.ReportCrime(target.transform.position,impact);
         CityGame.Instance?.Life?.ScareNearby(target.transform.position,18);
     }
 

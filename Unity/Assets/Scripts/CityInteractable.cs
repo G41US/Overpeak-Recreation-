@@ -24,6 +24,7 @@ public sealed class CityInteractable : MonoBehaviour
     public bool CanRecycle => Detached && !IsHeld && !Reserved && Time.time >= recycleAt;
     Rigidbody body; Collider shape;readonly List<Collider> compoundShapes=new List<Collider>(); Animator animator; RecoveredPedestrian recovered;
     float health, maximum, recycleAt, lastImpact;
+    VehiclePanelDamage vehicleDamage; public int DamageStage=>vehicleDamage?vehicleDamage.Stage:0;
     Vector3 originalScale;Renderer[] originalRenderers;bool[] originalVisibility;
     public static CityInteractable Attach(GameObject go,Kind kind,Collider collider,string title,Animator anim=null)
     {
@@ -41,6 +42,7 @@ public sealed class CityInteractable : MonoBehaviour
     public void ResetForPool()
     {
         if(!body)return;
+        if(vehicleDamage)vehicleDamage.Restore();
         if(!body.isKinematic){body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
         body.collisionDetectionMode=CollisionDetectionMode.Discrete;
         body.interpolation=RigidbodyInterpolation.None; // moved by its transform; interpolation would pull it back every frame
@@ -88,9 +90,9 @@ public sealed class CityInteractable : MonoBehaviour
         if(Type==Kind.Person&&!Detached)FearUntil=Mathf.Max(FearUntil,Time.time+seconds);
     }
     public void Hit(float damage)=>Impact(damage,Vector3.up+transform.forward);
-    public void Impact(float damage,Vector3 direction)
+    public void Impact(float damage,Vector3 direction,Vector3? contact=null)
     {
-        if(damage<=0||!isActiveAndEnabled||IsHeld||(Type!=Kind.Person&&IsDamaged)||Time.time<lastImpact+.09f)return;
+        if(damage<=0||float.IsNaN(damage)||float.IsInfinity(damage)||!isActiveAndEnabled||IsHeld||(Type!=Kind.Person&&IsDamaged)||Time.time<lastImpact+.09f)return;
         lastImpact=Time.time;health=Mathf.Max(0,health-damage);
         if(Type==Kind.Person&&damage<12){if(recovered)recovered.TryStartContact(direction,false);Scare(4);return;}
         var dir=direction.sqrMagnitude>.01f?direction.normalized:Vector3.up;
@@ -98,7 +100,12 @@ public sealed class CityInteractable : MonoBehaviour
         var velocity=dir*force+Vector3.up*Mathf.Min(5,force*.22f);
         if(Detached&&!body.isKinematic){body.AddForce(velocity,ForceMode.VelocityChange);recycleAt=Time.time+10;}
         else Detach(velocity,Vector3.Cross(dir,Vector3.up)*1.8f);
-        if(Type==Kind.Vehicle&&IsDamaged){BreakVehicle(transform.position+Vector3.up*.7f,dir);return;}
+        if(Type==Kind.Vehicle)
+        {
+            Vector3 at=contact??(shape?shape.ClosestPoint(transform.position+Vector3.up*.7f-dir*4):transform.position+Vector3.up*.7f);
+            if(IsDamaged){BreakVehicle(at,dir);return;}
+            DamagePanel(at,dir);
+        }
         if(Type==Kind.Prop&&IsDamaged)
         {
             if(!body.isKinematic){body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
@@ -107,6 +114,12 @@ public sealed class CityInteractable : MonoBehaviour
             CityGame.Instance?.IncidentFx?.Shatter(transform.position+Vector3.up*.35f);return;
         }
         CityGame.Instance?.IncidentFx?.Burst(transform.position+Vector3.up*.4f,false);
+    }
+    void DamagePanel(Vector3 point,Vector3 direction)
+    {
+        if(health>maximum*.8f)return;
+        if(!vehicleDamage)vehicleDamage=gameObject.AddComponent<VehiclePanelDamage>();
+        vehicleDamage.Apply(point,direction,health/maximum);
     }
     void BreakVehicle(Vector3 point,Vector3 direction)
     {
@@ -123,13 +136,13 @@ public sealed class CityInteractable : MonoBehaviour
         lastImpact=Time.time;
         CityGame.Instance?.IncidentFx?.Burst(collision.GetContact(0).point,false);
         var other=collision.collider.GetComponentInParent<CityInteractable>();
-        if(other&&other!=this&&!other.Detached)other.Impact(Mathf.Min(80,collision.relativeVelocity.magnitude*5),body.linearVelocity);
+        if(other&&other!=this&&!other.Detached)other.Impact(Mathf.Min(80,collision.relativeVelocity.magnitude*5),body.linearVelocity,collision.GetContact(0).point);
         var section=collision.collider.GetComponentInParent<CityBreakableSection>();
         if(section)section.Impact(Mathf.Min(160,collision.relativeVelocity.magnitude*3.5f),collision.GetContact(0).point,body.linearVelocity);
         if(Type==Kind.Vehicle&&collision.relativeVelocity.sqrMagnitude>225)
         {
             health=Mathf.Max(0,health-Mathf.Min(160,collision.relativeVelocity.magnitude*3));
-            if(health<=0)BreakVehicle(collision.GetContact(0).point,body.linearVelocity);
+            if(health<=0)BreakVehicle(collision.GetContact(0).point,body.linearVelocity);else DamagePanel(collision.GetContact(0).point,-collision.GetContact(0).normal);
         }
     }
 }

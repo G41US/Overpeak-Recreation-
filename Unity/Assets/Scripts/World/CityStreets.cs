@@ -304,6 +304,9 @@ if(l>.01f)Sheet(m,Markings,a+up,b+up,c+up,e+up,CityMeshBuffer.Up,width,l);
         {
             if(!Kerb(s,side,half+(city?.55f:-.15f),id,out var p,out var dir,out var right))return;
             var m=o.B;float h=city?8.2f:10.5f,arm=city?1.9f:2.6f;
+            // A small deterministic subset of the real generated poles becomes independent geometry.
+            // Remaining poles stay batched, and Ultra's distant proxy never becomes a dynamic object.
+            if(AddBreakableLamp(p,right,h,arm,dir,side))return;
             m.Plain(Rgb(0x4B5450,110));
             m.Post(Metal,p,.13f,.07f,h,5,false);m.Box(Metal,p,dir,.2f,.2f,.55f,.8f,.8f);
             var tip=p+Vector3.up*(h+.25f)-right*arm;var axis=new Vector2(right.x,right.z);
@@ -313,6 +316,15 @@ if(l>.01f)Sheet(m,Markings,a+up,b+up,c+up,e+up,CityMeshBuffer.Up,width,l);
             Vector3 x=right*.34f,z=new Vector3(dir.x,0,dir.y)*.13f*side,c=tip-Vector3.up*.215f;
             m.Quad(Glow,c-x+z,c-x-z,c+x-z,c+x+z,CityMeshBuffer.Down);
             o.lamps.Add(new Vector3(c.x+ox,c.y-.15f,c.z+oz));
+        }
+        private bool AddBreakableLamp(Vector3 foot,Vector3 right,float height,float arm,Vector2 dir,int side)
+        {
+            int count=0;foreach(var spec in o.sections)if(spec.kind==CityBreakableSection.Kind.StreetLamp)count++;
+            if(count>=CityBreakableSection.LampsPerTile)return false;
+            o.sections.Add(new CityBreakableSection.Spec{kind=CityBreakableSection.Kind.StreetLamp,left=foot,right=foot+right,height=height,thickness=arm,tint=Rgb(0x4B5450,110)});
+            Vector3 tip=foot+Vector3.up*(height+.25f)-right*arm;
+            o.lamps.Add(new Vector3(tip.x+ox,tip.y-.365f,tip.z+oz));
+            return true;
         }
         private void Hydrant(float s,int side,float half,int id)
         {

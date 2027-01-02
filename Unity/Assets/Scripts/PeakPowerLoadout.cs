@@ -47,7 +47,7 @@ public static class PeakPowerLoadout
             var actor=hit.GetComponentInParent<CityInteractable>();var drone=hit.GetComponentInParent<PatrolDrone>();var breakable=hit.GetComponentInParent<CityBreakableSection>();
             Component root=actor?(Component)actor:drone?(Component)drone:breakable;if(!root||!seen.Add(root.GetInstanceID()))continue;
             Vector3 impulse=(delta.normalized+Vector3.up*.14f).normalized;
-            if(actor)actor.Impact(slam?45:32,impulse);
+            if(actor)actor.Impact(slam?45:32,impulse,point);
             else if(drone)drone.React(slam?55:38,impulse);
             else if(breakable)breakable.Impact(slam?80:55,point,impulse);
             OnForceContact(hit,point);affected++;

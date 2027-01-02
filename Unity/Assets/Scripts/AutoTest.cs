@@ -655,6 +655,10 @@ public sealed class AutoTest : MonoBehaviour
         if(!wall||!wall.CollisionEnabled){Log("FAILED loaded facade section");Application.Quit(1);yield break;}
         Physics.SyncTransforms();
         if(!Physics.Raycast(wall.transform.position+wall.SurfaceNormal*.5f,-wall.SurfaceNormal,out var wallHit,1f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||wallHit.collider.GetComponentInParent<OverPeak.World.CityBreakableSection>()!=wall){Log("FAILED intact facade collision");Application.Quit(1);yield break;}
+        int chipBefore=game.IncidentFx.StructureChipEvents;
+        wall.Impact(25,wallHit.point,-wall.SurfaceNormal);
+        if(wall.Broken||!wall.CollisionEnabled||wall.DamageStage!=1||game.IncidentFx.StructureChipEvents!=chipBefore+1){Log("FAILED staged facade impact");Application.Quit(1);yield break;}
+        for(float until=Time.time+.11f;Time.time<until;)yield return null;
         wall.Impact(200,wall.transform.position,Vector3.forward);Physics.SyncTransforms();
         if(!wall.Broken||wall.CollisionEnabled){Log("FAILED breakable facade");Application.Quit(1);yield break;}
         if(Physics.Raycast(wall.transform.position+wall.SurfaceNormal*.5f,-wall.SurfaceNormal,out var afterHit,1f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&afterHit.collider.GetComponentInParent<OverPeak.World.CityBreakableSection>()==wall){Log("FAILED facade collision still active");Application.Quit(1);yield break;}
@@ -662,6 +666,9 @@ public sealed class AutoTest : MonoBehaviour
         for(int i=0;i<50;i++)yield return null;
         var bridge=game.City.FindBreakable(hero.transform.position,OverPeak.World.CityBreakableSection.Kind.BridgeGuardrail,700);
         if(!bridge||!bridge.CollisionEnabled){Log("FAILED loaded bridge guardrail");Application.Quit(1);yield break;}
+        bridge.Impact(28,bridge.transform.position,-bridge.SurfaceNormal);
+        if(bridge.Broken||!bridge.CollisionEnabled||bridge.DamageStage!=1){Log("FAILED staged bridge guardrail");Application.Quit(1);yield break;}
+        for(float until=Time.time+.11f;Time.time<until;)yield return null;
         bridge.Impact(200,bridge.transform.position,Vector3.forward);
         if(!bridge.Broken||bridge.CollisionEnabled){Log("FAILED bridge section destruction");Application.Quit(1);yield break;}
         var wreck=GameObject.CreatePrimitive(PrimitiveType.Cube);wreck.transform.position=hero.transform.position+Vector3.up;
@@ -670,6 +677,10 @@ public sealed class AutoTest : MonoBehaviour
         if(!wreckActor.IsDamaged||!wreckActor.VisualDestroyed||wreck.GetComponent<Collider>().enabled||game.IncidentFx.RecoveredFragmentCount!=8||game.IncidentFx.ActiveDebrisCount>game.IncidentFx.DebrisCapacity||game.IncidentFx.DebrisCapacity!=24){Log("FAILED vehicle destruction or recovered debris pool");Application.Quit(1);yield break;}
         wreckActor.ResetForPool();if(wreckActor.VisualDestroyed||!wreck.GetComponent<Collider>().enabled){Log("FAILED reset pooled wreck");Application.Quit(1);yield break;}
         Destroy(wreck);Log("facade bridge vehicle and bounded recovered debris OK");yield return Shot("24_bridge_destruction");
+        bool deepDestruction=false;
+        yield return DeepDestructionAutotest.Run(game,hero,dir,ok=>deepDestruction=ok);
+        if(!deepDestruction){Log("FAILED deeper destruction runtime checks");Application.Quit(1);yield break;}
+        Log("staged facade guardrail damage, streetlamp fracture, real vehicle panel dent and collision glass, bounded pooled debris OK");
         // Verified actual municipal vehicle art/geometry and real directed road routing.
         game.Travel(new Vector3(0,8,0));hero.TestPose(0,0,true,Vector2.zero,false);
         for(int i=0;i<35;i++)yield return null;

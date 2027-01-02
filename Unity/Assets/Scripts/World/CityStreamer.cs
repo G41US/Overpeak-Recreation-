@@ -421,7 +421,7 @@ namespace OverPeak.World
                     if(t.view==null)t.view=TakeView(t.id);
                     if(step==0)
                     {
-                        InstallSections(t,d.sections);
+                        InstallSections(t,d.sections);InstallLampSections(t,d.sections);
                         if(d.solid.t.n==0){t.solid=true;SetSectionsNear(t,true);return true;}
                         var mesh=CityUpload.Solid(d.solid.v.a,d.solid.v.n,d.solid.t.a,d.solid.t.n,"City");
                         t.bakingMesh=mesh;lock(gate){Queue(new Job{kind=Kind.Bake,tile=t,meshId=mesh.GetInstanceID(),score=t.score-500});Monitor.Pulse(gate);}
@@ -456,8 +456,20 @@ namespace OverPeak.World
             if(t.sectionsInstalled)return;t.sectionsInstalled=true;
             foreach(var spec in specs)
             {
+                if(spec.kind==CityBreakableSection.Kind.StreetLamp)continue;
                 var section=CityBreakableSection.Create(t.view.root.transform,spec,materials.city,materials.landmark);
                 section.SetVisible(t.shown);section.SetNear(t.solid);t.sections.Add(section);
+            }
+        }
+        private void InstallLampSections(Tile t,List<CityBreakableSection.Spec> specs)
+        {
+            foreach(var spec in specs)
+            {
+                if(spec.kind!=CityBreakableSection.Kind.StreetLamp)continue;
+                bool exists=false;foreach(var section in t.sections)if(section&&section.Type==spec.kind&&(section.LampFoot-t.view.root.transform.TransformPoint(spec.left)).sqrMagnitude<.01f){exists=true;break;}
+                if(exists)continue;
+                var lamp=CityBreakableSection.Create(t.view.root.transform,spec,materials.city,materials.landmark);
+                lamp.SetVisible(t.shown);lamp.SetNear(t.solid);t.sections.Add(lamp);
             }
         }
         private void SetSectionsNear(Tile t,bool near){foreach(var section in t.sections)if(section)section.SetNear(near);}
@@ -558,6 +570,7 @@ namespace OverPeak.World
         private void DropNear(Tile t)
         {
             SetSectionsNear(t,false);
+            for(int i=t.sections.Count-1;i>=0;i--){var s=t.sections[i];if(s&&s.Type==CityBreakableSection.Kind.StreetLamp){s.gameObject.SetActive(false);CityBackdrop.Dispose(s.gameObject);t.sections.RemoveAt(i);}}
             for(int i=RoofTrim;i<=Props;i++)Empty(t,i);
             if(t.view.filters[FarTrees].sharedMesh!=null)t.view.renderers[FarTrees].enabled=true;
             var solid=t.view.collider.sharedMesh;t.view.collider.sharedMesh=null;if(solid!=null)CityBackdrop.Dispose(solid);
@@ -591,7 +604,7 @@ namespace OverPeak.World
 
         private void RefreshLamps()
         {
-            lampsChanged=false;LampSpots.Clear();foreach(var t in tiles.Values)if(t.lamps!=null)LampSpots.AddRange(t.lamps);
+            lampsChanged=false;LampSpots.Clear();foreach(var t in tiles.Values)if(t.lamps!=null)foreach(var p in t.lamps)if(!CityBreakableSection.IsLampBroken(p))LampSpots.Add(p);
         }
 
         private TileView TakeView(Vector2Int id)
