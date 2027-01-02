@@ -541,7 +541,12 @@ public sealed class CityLife : MonoBehaviour
         for(int i=0;i<lanes.Count;i++)
         {
             var l=lanes[i];float len=Vector3.Distance(l.a,l.b),d=(l.b-focus).sqrMagnitude;
-            if(l.junction==2&&len>32&&d>30*30&&d<best){signalLane=i;best=d;}
+            // This test measures signal release on an unobstructed approach. Keep
+            // the hero outside the car's 26m obstacle detection corridor.
+            var heading=(l.b-l.a).normalized;
+            var stopAt=Vector3.Lerp(l.a,l.b,1-PeakTrafficPolicy.StopMargin(l.crossWidth,5,len)/Mathf.Max(.1f,len))
+                +Vector3.Cross(Vector3.up,heading)*l.width*.16f;
+            if(l.junction==2&&len>32&&d>30*30&&(stopAt-focus).sqrMagnitude>29*29&&d<best){signalLane=i;best=d;}
         }
         var test=cars.FirstOrDefault(c=>!c.parked&&!c.trailer&&c.strada!=null&&!c.actor.Detached&&!c.actor.Reserved);
         var lead=cars.FirstOrDefault(c=>c!=test&&!c.parked&&!c.trailer&&c.strada!=null&&!c.actor.Detached&&!c.actor.Reserved);
@@ -571,7 +576,13 @@ public sealed class CityLife : MonoBehaviour
             lead.lane=-1;lead.t.gameObject.SetActive(false);ReleaseJunction(lead);
             test.along=bar;test.now=0;Place(test);testTrafficClock=east?1:25;nextTrafficPlan=0;
             for(int i=0;i<18;i++)yield return null;
-            if(test.now<.4f||!test.committed||test.along<=bar+.004f){result(false,"green release failed");yield break;}
+            // Use metres rather than a fraction of a street segment: NYC block
+            // lengths vary substantially. At 30Hz with acceleration 2.6 m/s²
+            // the expected unobstructed displacement in 18 frames is ~.49m.
+            float travelled=(test.along-bar)*len;
+            if(test.now<.9f||!test.committed||travelled<.30f){
+                result(false,$"green release failed: speed={test.now:F2} wanted={test.want:F2} committed={test.committed} distance={travelled:F3}m laneLength={len:F1} light={PeakTrafficPolicy.Signal(east,TrafficTime)} blocked={JunctionBlocked(test,l)} waiting={test.waiting}");yield break;
+            }
             // The car has claimed its junction. Place it just before the boundary and let
             // the next normal gameplay frame carry it onto the planned directed successor.
             int successor=test.planned;if(successor<0){result(false,"missing route");yield break;}
