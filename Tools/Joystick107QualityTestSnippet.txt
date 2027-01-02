@@ -1,0 +1,61 @@
+        // The compact joystick remains disjoint from the closer upper icon.
+        var walkBox=hero.PadRect(PeakPlayer.Pad.Walk);var flightBox=hero.PadRect(PeakPlayer.Pad.Boost);
+        if(walkBox.Overlaps(flightBox)||Mathf.Abs(Vector2.Distance(centre,target)/radius-2f)>.01f||PeakPlayer.JoystickBaseSize>=150||PeakPlayer.JoystickKnobSize>=64){Log("FAILED compact joystick geometry");Application.Quit(1);yield break;}
+        // Entering the flight icon is not enough to lock. Briefly leaving
+        // the target within the flight corridor must reset the dwell timer.
+        hero.TestJoystickPointer(centre,true);yield return null;
+        hero.TestJoystickPointer(target,true);for(int i=0;i<31;i++)yield return null;
+        if(hero.Locked||hero.FlightLockProgress<.40f||hero.FlightLockProgress>.60f){Log("FAILED partial flight lock dwell "+hero.FlightLockProgress);Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(Vector2.Lerp(centre,target,.70f),true);for(int i=0;i<4;i++)yield return null;
+        if(hero.Locked||hero.FlightLockProgress>.001f||!hero.StickExtended){Log("FAILED target exit must restart lock dwell");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(target,true);for(int i=0;i<31;i++)yield return null;
+        if(hero.Locked||hero.FlightLockProgress<.40f||hero.FlightLockProgress>.60f){Log("FAILED disjoint dwell must not accumulate");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(target,false);yield return null;
+        if(hero.Locked||hero.FlightEngaged||hero.FlightLockProgress>.001f){Log("FAILED early release must not latch flight");Application.Quit(1);yield break;}
+        // Hold continuously for two seconds, then release at the top icon.
+        // Real joystick input, flight state and visible knob coordinates are checked.
+        hero.TestJoystickPointer(centre,true);yield return null;
+        hero.TestJoystickPointer(target,true);float beganLock=Time.time;
+        for(int i=0;i<59;i++)yield return null;
+        if(hero.Locked||hero.FlightLockProgress<.9f){Log("FAILED joystick latched before two seconds "+hero.FlightLockProgress);Application.Quit(1);yield break;}
+        for(int i=0;i<8&&!hero.Locked;i++)yield return null;
+        if(!hero.Locked||!hero.FlightEngaged||Time.time-beganLock<PeakPlayer.FlightLockHoldSeconds-.04f||hero.FlightLockProgress<.999f){Log("FAILED two-second auto flight lock");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(target,false);for(int i=0;i<16;i++)yield return null;
+        Vector2 visualPoint=centre+new Vector2(hero.StickVisual.x,-hero.StickVisual.y)*radius;
+        if(!hero.Locked||!hero.FlightEngaged||hero.Speed<PeakPlayer.HoverSpeed*2||Vector2.Distance(visualPoint,target)>1){Log("FAILED latched release must retain flight and exact upper knob");Application.Quit(1);yield break;}
+        yield return Shot("66b_joystick_latched");
+        // Reclaim the visible upper knob with a new touch; dragging it down
+        // unlocks and returning to centre must not leave a ghost flight lock.
+        hero.TestJoystickPointer(target,true);for(int i=0;i<3;i++)yield return null;
+        if(!hero.Locked||!hero.StickExtended||!hero.FlightEngaged){Log("FAILED reclaim latched upper knob");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(centre,true);yield return null;
+        if(hero.Locked||hero.FlightEngaged||hero.StickExtended||hero.FlightLockProgress>.001f){Log("FAILED pull latched knob back to unlock");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(centre,false);for(int i=0;i<30;i++)yield return null;
+        if(hero.Locked||hero.FlightEngaged||hero.Speed>1.5f){Log("FAILED released reclaimed knob left flight on");Application.Quit(1);yield break;}
+        // The same continuous owner can also pull back immediately after
+        // locking. Use the existing explicit second-finger latch path here.
+        hero.TestJoystickPointer(centre,true);yield return null;hero.TestJoystickPointer(target,true);yield return null;
+        hero.TestFlightLockTap();yield return null;
+        if(!hero.Locked){Log("FAILED same-owner lock setup");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(centre,true);yield return null;
+        if(hero.Locked||hero.FlightEngaged){Log("FAILED same owner pull down did not clear latch");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(centre,false);yield return null;
+        // Pause, explicit landing and travel each cancel a latched cruise.
+        hero.TestJoystickPointer(centre,true);yield return null;hero.TestJoystickPointer(target,true);yield return null;hero.TestFlightLockTap();yield return null;
+        if(!hero.Locked){Log("FAILED pause lock setup");Application.Quit(1);yield break;}
+        ui.OpenPause();yield return null;
+        if(hero.Locked||hero.FlightEngaged||hero.FlightLockProgress>.001f){Log("FAILED pause did not clear flight latch");Application.Quit(1);yield break;}
+        ui.Close();yield return null;
+        hero.TestJoystickPointer(centre,true);yield return null;hero.TestJoystickPointer(target,true);yield return null;hero.TestFlightLockTap();yield return null;
+        hero.TestJoystickPointer(target,false);yield return null;
+        if(!hero.Locked){Log("FAILED landing lock setup");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(hero.PadRect(PeakPlayer.Pad.Fly).center,true);yield return null;
+        if(hero.Flying||hero.Locked||hero.FlightEngaged||hero.FlightLockProgress>.001f){Log("FAILED landing did not clear flight latch");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(centre,false);yield return null;
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(0,-20,true,Vector2.zero,false);yield return null;
+        hero.TestJoystickPointer(centre,true);yield return null;hero.TestJoystickPointer(target,true);yield return null;hero.TestFlightLockTap();yield return null;
+        hero.TestJoystickPointer(target,false);yield return null;
+        if(!hero.Locked){Log("FAILED travel lock setup");Application.Quit(1);yield break;}
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(0,-20,true,Vector2.zero,false);yield return null;
+        if(hero.Locked||hero.FlightEngaged||hero.FlightLockProgress>.001f){Log("FAILED travel did not clear latch");Application.Quit(1);yield break;}
+        Log("compact joystick and two-second flight latch OK");

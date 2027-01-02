@@ -15,7 +15,7 @@ public sealed class GameHud : MonoBehaviour
 
     CityGame game; UpdateCheck updates; Font medium,bold; Sprite round,disc;
     RectTransform screen,safe,play,page,loading,bar; Text loadingText,status,speed,street,toast,incidentText,combatText,wantedText; Image shield,beamMeter; CanvasGroup controls,playOpacity; RoadMap radar; RawImage radarLand; Text radarScale; RectTransform radarRoot,heroArrow,radarDrone,radarPin,radarIncident,radarBearing; float radarMetres=380,radarUnits;
-    RectTransform droneMark,pinMark,incidentMark; Text droneText,pinText,incidentDistance; Image droneHealth; RectTransform stickBase,stick; Image reticle; Texture2D stickRing;
+    RectTransform droneMark,pinMark,incidentMark; Text droneText,pinText,incidentDistance; Image droneHealth; RectTransform stickBase,stick; Image reticle,flightLockRing; RawImage stickKnob; Texture2D stickRing;
     readonly Dictionary<Pad,(RectTransform root,Image back,RawImage icon)> pads=new Dictionary<Pad,(RectTransform,Image,RawImage)>();
     readonly Dictionary<string,Texture2D> icons=new Dictionary<string,Texture2D>(); string current=""; float toastUntil,nextText; float mapZoom=8; Vector2 mapCenter; Rect safeArea; RectTransform dot;
     int suitPreview,skillPage,challengePage,photoIndex;bool previewCamera,photoMode,photoCapture;
@@ -81,7 +81,10 @@ public sealed class GameHud : MonoBehaviour
         // Touch pads use real pixels, because PeakPlayer reads the fingers in pixels.
         var pixels=new GameObject("Controls",typeof(Canvas),typeof(CanvasGroup)).GetComponent<Canvas>();pixels.transform.SetParent(transform);pixels.renderMode=RenderMode.ScreenSpaceOverlay;pixels.sortingOrder=1;controls=pixels.GetComponent<CanvasGroup>();controls.blocksRaycasts=false;controls.alpha=0;
         RectTransform Spot(string n){var r=Box(n,pixels.transform,Vector2.zero,Vector2.one*.5f,Vector2.zero,Vector2.one);return r;}
-        stickBase=Spot("Stick area");stickRing=StickRing();DrawTexture(stickBase,stickRing);stick=Spot("Stick");DrawTexture(stick,OriginalControl("Knob"));
+        stickBase=Spot("Stick area");stickRing=StickRing();DrawTexture(stickBase,stickRing);
+        flightLockRing=Paint(Spot("Flight lock hold progress"),Orange,disc);
+        flightLockRing.type=Image.Type.Filled;flightLockRing.fillMethod=Image.FillMethod.Radial360;flightLockRing.fillOrigin=(int)Image.Origin360.Top;flightLockRing.fillClockwise=true;flightLockRing.fillAmount=0;flightLockRing.enabled=false;
+        stick=Spot("Stick");stickKnob=DrawTexture(stick,OriginalControl("Knob"));
         foreach(var p in new[]{Pad.Fly,Pad.Boost,Pad.Punch,Pad.Beam,Pad.Pulse}){var r=Spot(p.ToString());var back=Paint(r,Color.clear,disc);var icon=DrawTexture(Box("Original icon",r,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,Vector2.one*10),OriginalControl("Button_Attack"));pads[p]=(r,back,icon);}
         var canvas=new GameObject("Screen",typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster)).GetComponent<Canvas>();canvas.transform.SetParent(transform);canvas.renderMode=RenderMode.ScreenSpaceOverlay;canvas.sortingOrder=2;
         var scaler=canvas.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1280,720);scaler.matchWidthOrHeight=1;
@@ -180,7 +183,14 @@ public sealed class GameHud : MonoBehaviour
     {
         float u=p.Unit/60;if(u<=0)return;
         Vector2 Px(Rect r)=>new Vector2(r.center.x,Screen.height-r.center.y);
-        var c=Px(p.PadRect(Pad.Walk));stickBase.anchoredPosition=c;stickBase.sizeDelta=Vector2.one*150*u;stick.anchoredPosition=c+p.StickVisual*p.JoystickRadius;stick.sizeDelta=Vector2.one*64*u;if(stick.GetSiblingIndex()!=stick.parent.childCount-1)stick.SetAsLastSibling();
+        var c=Px(p.PadRect(Pad.Walk));stickBase.anchoredPosition=c;stickBase.sizeDelta=Vector2.one*PeakPlayer.JoystickBaseSize*u;
+        stick.anchoredPosition=c+p.StickVisual*p.JoystickRadius;stick.sizeDelta=Vector2.one*PeakPlayer.JoystickKnobSize*u;
+        float lockProgress=p.FlightLockProgress;flightLockRing.enabled=p.Flying&&lockProgress>.001f;
+        flightLockRing.fillAmount=lockProgress;flightLockRing.rectTransform.anchoredPosition=stick.anchoredPosition;flightLockRing.rectTransform.sizeDelta=Vector2.one*(PeakPlayer.JoystickKnobSize+10)*u;
+        flightLockRing.color=p.Locked?new Color(1,.74f,.20f,1):new Color(.99f,.67f,.22f,.88f);
+        stickKnob.color=p.Locked?new Color(1,.86f,.48f,1):Color.white;
+        if(flightLockRing.enabled)flightLockRing.rectTransform.SetAsLastSibling();
+        if(stick.GetSiblingIndex()!=stick.parent.childCount-1)stick.SetAsLastSibling();
         foreach(var pair in pads)
         {
             var r=p.PadRect(pair.Key);var (root,back,icon)=pair.Value;bool on=r.width>1;if(root.gameObject.activeSelf!=on)root.gameObject.SetActive(on);if(!on)continue;

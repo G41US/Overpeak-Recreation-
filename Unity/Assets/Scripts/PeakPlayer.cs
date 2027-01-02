@@ -53,7 +53,11 @@ public sealed class PeakPlayer : MonoBehaviour
     public float LookPitch => pitch;
     public Vector2 Stick => movement;
     public Vector2 StickVisual => stickVisual;
-    public float JoystickRadius=>65*(unit/60);
+    public const float JoystickRadiusUnits=57f,JoystickBaseSize=132f,JoystickKnobSize=56f,FlightLockHoldSeconds=2f;
+    public float JoystickRadius=>JoystickRadiusUnits*(unit/60);
+    public float FlightLockProgress=>locked?1:flightLockStarted>=0?Mathf.Clamp01((Time.time-flightLockStarted)/FlightLockHoldSeconds):0;
+    float flightLockStarted=-1;
+    bool flightLockSuppressed;
     public const float HoverSpeed=5;
     public bool FlightEngaged {get;private set;}
     bool wasEngaged,launchEventSent;float launchAt,groundLaunchAt,uturnAt,uturnUntil,reactionUntil,approachAt;
@@ -204,25 +208,55 @@ public sealed class PeakPlayer : MonoBehaviour
     }
 
     // Called when a menu opens: fingers that are still down must not keep steering afterwards.
-    public void ReleaseInput() { fingers.Clear(); joystickFinger=-1;locked=stickExtended=FlightEngaged=wasEngaged=launchEventSent=false;launchAt=groundLaunchAt=uturnAt=uturnUntil=reactionUntil=0; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose=Holding?"carlift":"";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false; }
+    public void ReleaseInput() { fingers.Clear(); joystickFinger=-1;locked=stickExtended=FlightEngaged=wasEngaged=launchEventSent=false;ResetFlightLockDwell();launchAt=groundLaunchAt=uturnAt=uturnUntil=reactionUntil=0; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose=Holding?"carlift":"";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false;
+#if PEAK_AUTOTEST
+        testGestureHeld=testGestureWasHeld=testFlightLockTap=false;
+#endif
+    }
 
+    void ResetFlightLockDwell(){flightLockStarted=-1;flightLockSuppressed=false;}
+    void ClearFlightLatch(bool dropStickOwner=false)
+    {
+        locked=stickExtended=FlightEngaged=false;ResetFlightLockDwell();
+        touchMovement=stickVisual=Vector2.zero;
+        if(!dropStickOwner)return;
+        // A collision/landing must not instantly restart cruise with a finger
+        // that is still held down; require a new gesture but retain other pads.
+        if(joystickFinger>=0)fingers.Remove(joystickFinger);
+        joystickFinger=-1;
+        if(mouseDown&&mousePad==Pad.Walk)mouseDown=false;
+#if PEAK_AUTOTEST
+        testGestureHeld=testGestureWasHeld=false;
+#endif
+    }
     void Layout() {
         Rect safe=Screen.safeArea;
         float u=Mathf.Pow(Screen.width/800f,.9f)*Mathf.Pow(Screen.height/600f,.1f)*PeakOptions.ControlScale;
         unit=60*u;
         float left=safe.xMin,right=safe.xMax,bottom=Screen.height-safe.yMin,middle=(Screen.height-safe.yMax+Screen.height-safe.yMin)*.5f;
         void Place(Pad p,float x,float y,float w,float h) => pads[(int)p]=new Rect(x-w*u/2,y-h*u/2,w*u,h*u);
-        Place(Pad.Walk,left+125*u,bottom-121.5f*u,250,243);
+        // Compact original-style joystick. The upper target is closer but its
+        // touch box remains just outside the ordinary joystick zone at every scale.
+        Place(Pad.Walk,left+114*u,bottom-105*u,228,176);
         Place(Pad.Fly,left+33*u,middle-47*u,62,62);
-        Place(Pad.Boost,left+125*u,bottom-271*u,Flying?40:0,Flying?40:0);
+        Place(Pad.Boost,left+114*u,bottom-219*u,Flying?40:0,Flying?40:0);
         Place(Pad.Punch,right-60*u,bottom-60*u,100,100);
         Place(Pad.Beam,right-37.5f*u,bottom-159.8f*u,55,55);
         Place(Pad.Pulse,right-170.1f*u,bottom-42*u,55,55);
         pads[(int)Pad.Look]=pads[(int)Pad.Lift]=pads[(int)Pad.Drop]=pads[(int)Pad.Reset]=new Rect();
     }
 
-    Pad Pick(Vector2 point)
+    Pad Pick(Vector2 point,bool canReclaim)
     {
+        // A latched knob remains a real grab target even after the initial
+        // finger leaves. Use the visible knob radius (slightly larger than
+        // its icon) so a new finger can pull it back down naturally.
+        if(canReclaim&&Flying&&locked&&
+            Vector2.Distance(point,pads[(int)Pad.Boost].center)<=JoystickKnobSize*(unit/60)*.5f)
+            return Pad.Walk;
+        // At the largest HUD scales the hover button can overlap the outer
+        // invisible stick touch zone; its actual icon remains directly tappable.
+        if(pads[(int)Pad.Fly].Contains(point))return Pad.Fly;
         for(int i=0;i<pads.Length;i++)if(pads[i].width>0&&pads[i].Contains(point))return (Pad)i;
         return Pad.Look;
     }
@@ -243,9 +277,24 @@ public sealed class PeakPlayer : MonoBehaviour
         // One uninterrupted joystick drag. Enter only at the real upper icon;
         // on the way down, hold until re-entering the ordinary ring.
         bool corridor=Flying&&targetRise>radius&&halfTarget>0&&pixels.y>radius&&Mathf.Abs(pixels.x)<=halfTarget+radius*.24f;
-        if(!Flying||!corridor)stickExtended=false;
-        else if(!stickExtended&&pixels.y>=targetRise-halfTarget&&Mathf.Abs(pixels.x)<=halfTarget)
-            stickExtended=true;
+        bool atTarget=corridor&&pixels.y>=targetRise-halfTarget&&Mathf.Abs(pixels.x)<=halfTarget;
+        if(!corridor){
+            // Deliberate return to the ordinary ring (or sideways out of the
+            // vertical flight lane) cancels the latch, even with the same finger.
+            locked=stickExtended=false;ResetFlightLockDwell();
+        }
+        else {
+            if(!stickExtended&&(atTarget||locked))stickExtended=true;
+            // Only uninterrupted ownership of the extended target can latch.
+            // Moving off the target, even inside the lane, restarts the hold.
+            if(!atTarget||!stickExtended)ResetFlightLockDwell();
+            else if(!locked&&!flightLockSuppressed){
+                if(flightLockStarted<0)flightLockStarted=Time.time;
+                if(Time.time-flightLockStarted>=FlightLockHoldSeconds){
+                    locked=true;lockVector=Vector2.up;flightLockStarted=-1;
+                }
+            }
+        }
         if(corridor)
         {
             float y=Mathf.Min(pixels.y,targetRise);
@@ -258,14 +307,17 @@ public sealed class PeakPlayer : MonoBehaviour
     }
     void FinishStick(bool usingStick,bool lockToggle)
     {
-        // Tapping the upper target alone never starts flight: a second touch can
-        // intentionally lock an already-extended stick. Tap again while locked to stop.
+        // Preserve deliberate second-finger lock/unlock for an already
+        // extended stick. The normal one-finger route is a two-second dwell;
+        // a standalone upper tap while unlocked cannot start flight.
         if(lockToggle&&Flying&&(locked||usingStick&&stickExtended)){
             locked=!locked;
             if(locked)lockVector=Vector2.up;
+            flightLockStarted=-1;
+            flightLockSuppressed=!locked&&usingStick; // no auto-relatch until leaving target
         }
         if(!usingStick){
-            stickExtended=false;
+            stickExtended=false;ResetFlightLockDwell();
             if(locked&&Flying){
                 touchMovement=lockVector;
                 float rise=pads[(int)Pad.Walk].center.y-pads[(int)Pad.Boost].center.y;
@@ -309,12 +361,15 @@ public sealed class PeakPlayer : MonoBehaviour
             if(begin){
                 if(OverUi(t.position))fingers.Remove(t.fingerId);
                 else {
-                    Pad picked=Pick(point);
-                    if(picked!=Pad.Walk||joystickFinger<0){fingers[t.fingerId]=picked;if(picked==Pad.Walk)joystickFinger=t.fingerId;}
+                    Pad picked=Pick(point,joystickFinger<0);
+                    if(picked!=Pad.Walk||joystickFinger<0){fingers[t.fingerId]=picked;if(picked==Pad.Walk){joystickFinger=t.fingerId;ResetFlightLockDwell();}}
                 }
             }
             if(t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled){
-                if(joystickFinger==t.fingerId){joystickFinger=-1;stickExtended=false;}
+                if(joystickFinger==t.fingerId){
+                    joystickFinger=-1;stickExtended=false;ResetFlightLockDwell();
+                    if(t.phase==TouchPhase.Canceled)locked=false;
+                }
                 fingers.Remove(t.fingerId);continue;
             }
             if(!fingers.TryGetValue(t.fingerId,out Pad p))continue;
@@ -326,7 +381,7 @@ public sealed class PeakPlayer : MonoBehaviour
             fingers.Clear();joystickFinger=-1;Vector3 pos=Input.mousePosition;
             var point=new Vector2(pos.x,Screen.height-pos.y);
             bool begin=Input.GetMouseButtonDown(0);
-            if(begin){mouseDown=!OverUi(pos);mousePad=Pick(point);}
+            if(begin){mouseDown=!OverUi(pos);mousePad=Pick(point,true);if(mousePad==Pad.Walk)ResetFlightLockDwell();}
             if(!Input.GetMouseButton(0))mouseDown=false;
             if(mouseDown)
             {
@@ -341,9 +396,9 @@ public sealed class PeakPlayer : MonoBehaviour
             // Test uses the same production Pointer->ReadStick and FinishStick
             // pipeline as the live primary finger. No separate gesture maths.
             bool begin=testGestureHeld&&!testGestureWasHeld;lockToggle=false;
-            if(begin)testGesturePad=Pick(testGesturePoint);
+            if(begin){testGesturePad=Pick(testGesturePoint,true);if(testGesturePad==Pad.Walk)ResetFlightLockDwell();}
             usingStick=testGestureHeld&&testGesturePad==Pad.Walk;
-            if(testGestureHeld&&(testGesturePad==Pad.Walk||testGesturePad==Pad.Boost))
+            if(testGestureHeld&&(testGesturePad==Pad.Walk||testGesturePad==Pad.Boost||testGesturePad==Pad.Fly))
                 Pointer(testGesturePad,testGesturePoint,Vector2.zero,begin,ref lockToggle);
             testGestureWasHeld=testGestureHeld;
             if(testFlightLockTap){Pointer(Pad.Boost,pads[(int)Pad.Boost].center,Vector2.zero,true,ref lockToggle);testFlightLockTap=false;}
@@ -361,13 +416,15 @@ public sealed class PeakPlayer : MonoBehaviour
         if(testing){
             if(!testGesture){movement=testStick;stickVisual=testStick;FlightEngaged=Flying&&testStick.sqrMagnitude>.01f;turbo=testTurbo;}
             else {movement=touchMovement;turbo=false;FlightEngaged=Flying&&(usingStick?stickExtended:locked);}
-            beam=testBeamHeld;lift=drop=pulse=punch=reset=toggleFlight=meleeHeld=false;
+            beam=testBeamHeld;lift=drop=pulse=punch=reset=meleeHeld=false;
+            if(!testGesture||testGesturePad!=Pad.Fly)toggleFlight=false;
         }
 #endif
         turbo&=FlightEngaged;Turbo=turbo;Strafe=movement.x;
     }
 
     void OnApplicationFocus(bool hasFocus){if(!hasFocus)ReleaseInput();}
+    void OnApplicationPause(bool paused){if(paused)ReleaseInput();}
 
     void Update()
     {
@@ -383,7 +440,7 @@ public sealed class PeakPlayer : MonoBehaviour
         Quaternion look=Quaternion.Euler(pitch,yaw,0);
         if (toggleFlight) {
             Flying=!Flying;
-            if(!Flying){locked=stickExtended=FlightEngaged=false;touchMovement=stickVisual=Vector2.zero;}
+            if(!Flying){ClearFlightLatch();}
             vertical=0;
             if(Flying){groundLaunchAt=Time.time+PeakAnimationTiming.GroundLaunch;launchEventSent=false;if(body.isGrounded)velocity.y=12;}
         }
@@ -415,7 +472,10 @@ public sealed class PeakPlayer : MonoBehaviour
         velocity=(transform.position-before)/dt;
         Speed=velocity.magnitude;
         if ((flags & CollisionFlags.Above)!=0) vertical=Mathf.Min(vertical,0);
-        if(Flying&&(flags&CollisionFlags.Below)!=0&&wish.y<-.2f)velocity.y=0;
+        if(Flying&&(flags&CollisionFlags.Below)!=0&&wish.y<-.2f){
+            velocity.y=0;
+            if(locked)ClearFlightLatch(true);
+        }
         flightPitch=Mathf.Lerp(flightPitch,Flying&&FlightEngaged?Steering.Climb(velocity):0,1-Mathf.Exp(-8*dt));
     }
 
@@ -671,7 +731,7 @@ public sealed class PeakPlayer : MonoBehaviour
     public void TestQueueMelee(bool charged){nextPunch=0;QueueMelee(charged);}
     public void TestCombatBeam(float dt,bool pressed){beam=pressed;TickCombatInput(dt);}
     public bool TestHold(CityInteractable actor){if(!actor.TryHold())return false;heldWorld=actor;return true;}
-    public void TestPose(float y,float p,bool fly,Vector2 stick,bool fast){testing=true;testGesture=testGestureHeld=testGestureWasHeld=testFlightLockTap=testBeamHeld=false;stickExtended=locked=false;yaw=heading=y;pitch=p;glide=Vector2.zero;turnSide=0;Flying=fly;testStick=stick;testTurbo=fast;}
+    public void TestPose(float y,float p,bool fly,Vector2 stick,bool fast){testing=true;testGesture=testGestureHeld=testGestureWasHeld=testFlightLockTap=testBeamHeld=false;stickExtended=locked=false;ResetFlightLockDwell();yaw=heading=y;pitch=p;glide=Vector2.zero;turnSide=0;Flying=fly;testStick=stick;testTurbo=fast;}
     // point in top-left-origin pixels, matching PadRect. Call with held:false to release.
     public void TestJoystickPointer(Vector2 point,bool held){testing=true;testGesture=true;testGesturePoint=point;testGestureHeld=held;}
     public void TestFlightLockTap(){testing=true;testGesture=true;testFlightLockTap=true;}
