@@ -91,7 +91,7 @@ namespace OverPeak.EditorTools
         {
             Prepare();
             PlayerSettings.productName="Peak";PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,"com.g41us.peaksandbox");
-            PlayerSettings.bundleVersion="1.0.7";PlayerSettings.Android.bundleVersionCode=23;
+            PlayerSettings.bundleVersion="1.0.8";PlayerSettings.Android.bundleVersionCode=24;
             PlayerSettings.defaultInterfaceOrientation=UIOrientation.AutoRotation;PlayerSettings.allowedAutorotateToLandscapeLeft=PlayerSettings.allowedAutorotateToLandscapeRight=true;PlayerSettings.allowedAutorotateToPortrait=PlayerSettings.allowedAutorotateToPortraitUpsideDown=false;
             PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;PlayerSettings.Android.targetSdkVersion=AndroidSdkVersions.AndroidApiLevelAuto;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
@@ -103,7 +103,7 @@ namespace OverPeak.EditorTools
         public static void TestPlayer()
         {
             Prepare();
-            PlayerSettings.productName="Peak";PlayerSettings.bundleVersion="1.0.7";PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone,ScriptingImplementation.Mono2x);PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64,false);PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64,new[]{GraphicsDeviceType.OpenGLCore});
+            PlayerSettings.productName="Peak";PlayerSettings.bundleVersion="1.0.8";PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone,ScriptingImplementation.Mono2x);PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64,false);PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64,new[]{GraphicsDeviceType.OpenGLCore});
             PlayerSettings.fullScreenMode=FullScreenMode.Windowed;PlayerSettings.runInBackground=true;
             Build(new BuildPlayerOptions{locationPathName="Build/Test/PeakTest",target=BuildTarget.StandaloneLinux64,options=BuildOptions.Development,extraScriptingDefines=new[]{"PEAK_AUTOTEST"}});
         }

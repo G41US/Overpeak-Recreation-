@@ -59,6 +59,7 @@ public sealed class CityGame : MonoBehaviour
         Physics.SyncTransforms();while(start.y<400&&Physics.CheckSphere(start+Vector3.up,3))start.y+=10;
         var hero=new GameObject("Hero",typeof(CharacterController));Player=hero.AddComponent<PeakPlayer>();Player.city=City;Player.spawn=start;Player.lookSpeed=PlayerPrefs.GetFloat("peak.look",1);yield return null;
         var restored=RecoveredFlightHero.Attach(Player);if(!restored.Ready||hero.GetComponentInChildren<HeroBody>())throw new InvalidOperationException("Recovered player hero did not initialize");PeakWardrobe.Attach(hero);Look=new GameObject("Look").AddComponent<CityLook>();Look.Begin(Player,City);
+        hero.AddComponent<LowAltitudeFlightEffects>();
         Life.player=Player;Life.Populate();Patrol=new GameObject("Patrol").AddComponent<Patrol>();Patrol.player=Player;
         IncidentFx=new GameObject("Street impact pool").AddComponent<CityIncidentEffects>();
         Props=new GameObject("Interactive street props").AddComponent<CityStreetProps>();Props.Begin(Life,Player);

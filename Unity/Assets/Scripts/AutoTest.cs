@@ -97,6 +97,7 @@ public sealed class AutoTest : MonoBehaviour
         foreach(int suit in new[]{1,3,5,8}){wardrobe.PreviewSuit(suit);yield return Look("50_suit_"+suit,suit%2==0?200:25,3.2f,1);}wardrobe.CancelPreview();
         foreach(bool charged in new[]{false,true}){hero.TestMelee(charged);for(int i=0;i<4;i++){for(int k=0;k<5;k++)yield return null;yield return Look("51_punch_"+(charged?"charged_":"")+i,100,3.6f,1);}for(int i=0;i<30;i++)yield return null;}
         hero.TestSide=false;
+        yield return PeakCinematicTakeoff.RuntimeTest(game,hero,recovered,road,Shot);
     }
     // Runs separately from city/hero rendering tests; actual in-game camera and peaceful patrol behavior.
     IEnumerator QualityScenes(GameHud ui)
@@ -123,6 +124,38 @@ public sealed class AutoTest : MonoBehaviour
         hero.SetCameraDistancePreset(prior);for(int i=0;i<50;i++)yield return null;
         if(hero.CameraObstructed||Mathf.Abs(hero.CameraActualDistance-hero.CameraDesiredDistance)>.25f){Log("FAILED camera collision recovery");Application.Quit(1);yield break;}
         Log("camera framing presets OK");
+        // Run the actual high-speed flight camera, not a stationary pose/fake camera.
+        var cinematicFx=hero.GetComponent<FlightEffects>();
+        if(!cinematicFx||!PeakCameraFraming.CinematicSelfTest()){Log("FAILED cinematic camera tuning bounds");Application.Quit(1);yield break;}
+        float previousMotion=cinematicFx.MotionEffectsStrength;cinematicFx.MotionEffectsStrength=1;
+        hero.SetCameraDistancePreset(1);game.Travel(new Vector3(-1900,650,-5200));
+        hero.TestPose(25,0,true,Vector2.up,true);
+        for(int i=0;i<55;i++)yield return null;
+        float cinemaDistance=hero.CameraActualDistance,cinemaFov=hero.View.fieldOfView;
+        if(hero.Speed<90||hero.CameraObstructed||hero.CameraDesiredDistance<7.9f||
+           Mathf.Abs(hero.CameraActualDistance-hero.CameraDesiredDistance)>.5f||cinematicFx.CinematicSpeedShake<.45f||
+           cinematicFx.CinematicSpeedShake>.85f||Mathf.Abs(Mathf.DeltaAngle(hero.LookYaw,25))>.1f)
+        {Log("FAILED live cinematic pullback speed="+hero.Speed+" actual="+cinemaDistance+" desired="+hero.CameraDesiredDistance+" shake="+cinematicFx.CinematicSpeedShake);Application.Quit(1);yield break;}
+        yield return Shot("60b_cinematic_supersonic");
+        // The existing Camera shake setting turns off the additional pullback,
+        // any sustained bank and vibration, while retaining the ordinary preset.
+        cinematicFx.MotionEffectsStrength=0;
+        for(int i=0;i<40;i++)yield return null;
+        if(hero.CameraObstructed||hero.Speed<84||hero.CameraActualDistance>=cinemaDistance-1.1f||
+           hero.View.fieldOfView>cinemaFov-2f||cinematicFx.CinematicSpeedShake!=0||cinematicFx.CameraRoll!=0)
+        {Log("FAILED reduced-motion flight camera");Application.Quit(1);yield break;}
+        cinematicFx.MotionEffectsStrength=1;hero.TestPose(25,0,true,new Vector2(.6f,.8f),true);
+        float bankPeak=0;for(int i=0;i<24;i++){yield return null;bankPeak=Mathf.Max(bankPeak,Mathf.Abs(cinematicFx.CameraRoll));}
+        if(bankPeak<.65f||bankPeak>6.01f||Mathf.Abs(Mathf.DeltaAngle(hero.LookYaw,25))>.1f)
+        {Log("FAILED cinematic bank "+bankPeak);Application.Quit(1);yield break;}
+        yield return Shot("60c_cinematic_banked_turn");
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(0,0,true,Vector2.zero,false);
+        for(int i=0;i<35;i++)yield return null;
+        if(cinematicFx.CinematicSpeedShake>.01f||Mathf.Abs(cinematicFx.CameraRoll)>.1f||hero.CameraObstructed||
+           Mathf.Abs(hero.CameraActualDistance-PeakCameraFraming.Target(true,false,0,1).Distance)>.3f)
+        {Log("FAILED cinematic hover/travel camera reset");Application.Quit(1);yield break;}
+        cinematicFx.MotionEffectsStrength=previousMotion;hero.SetCameraDistancePreset(prior);
+        Log("cinematic flight pullback, turn bank, sonic vibration and reduced motion OK");
         // More than five virtual seconds have already elapsed, including the old Patrol spawn threshold.
         if(!patrol.FreeRoamQuiet||patrol.HostileShotCount!=0||patrol.Shield!=patrol.MaxShield){Log("FAILED ambient enemy or shot in free roam");Application.Quit(1);yield break;}
         if(!patrol.StartBossEncounter()){Log("FAILED opt-in boss");Application.Quit(1);yield break;}
@@ -258,6 +291,78 @@ public sealed class AutoTest : MonoBehaviour
         game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(0,-20,true,Vector2.zero,false);yield return null;
         if(hero.Locked||hero.FlightEngaged||hero.FlightLockProgress>.001f){Log("FAILED travel did not clear latch");Application.Quit(1);yield break;}
         Log("compact joystick and two-second flight latch OK");
+        yield return AerialManeuverScenes(ui,recovered);
+    }
+    IEnumerator AerialManeuverScenes(GameHud ui,RecoveredFlightHero recovered)
+    {
+        bool Fail(string reason){Log("FAILED aerial maneuvers "+reason);Application.Quit(1);return false;}
+        if(!PeakAerialManeuvers.PolicySelfTest()){Fail("gesture/frame policy");yield break;}
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(20,0,true,Vector2.zero,false);hero.TestSide=false;
+        for(int i=0;i<8;i++)yield return null;
+        var centre=hero.PadRect(PeakPlayer.Pad.Walk).center;var target=hero.PadRect(PeakPlayer.Pad.Boost).center;
+        if(hero.PadRect(PeakPlayer.Pad.Stunt).width>1){Fail("stunt pad visible in ordinary hover");yield break;}
+        hero.TestJoystickPointer(centre,true);yield return null;hero.TestJoystickPointer(target,true);yield return null;
+        hero.TestFlightLockTap();yield return null;hero.TestJoystickPointer(target,false);for(int i=0;i<28;i++)yield return null;
+        var pad=hero.PadRect(PeakPlayer.Pad.Stunt);
+        if(!hero.Locked||!hero.FlightEngaged||hero.Speed<20||pad.width<=1||!hero.TestStuntPadPick(pad.center))
+        {Fail("context button or latch missing");yield break;}
+        foreach(var other in new[]{PeakPlayer.Pad.Walk,PeakPlayer.Pad.Boost,PeakPlayer.Pad.Beam,PeakPlayer.Pad.Punch,PeakPlayer.Pad.Pulse,PeakPlayer.Pad.Fly})
+            if(pad.Overlaps(hero.PadRect(other))||hero.TestStuntPadPick(hero.PadRect(other).center)){Fail("control overlap "+other);yield break;}
+        float cameraYaw=hero.LookYaw,cameraPitch=hero.LookPitch;
+        // Real independent right-finger pipeline, short taps do not rotate.
+        hero.TestStuntPointer(pad.center,true);yield return null;hero.TestStuntPointer(pad.center,false);yield return null;
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.None||!hero.Locked){Fail("quick tap or latch");yield break;}
+        // Start in the pad and swipe away; the same finger keeps ownership.
+        Vector2 Swipe(Vector2 direction)=>pad.center+direction*(pad.width*.8f);
+        hero.TestStuntPointer(pad.center,true);yield return null;
+        hero.TestStuntPointer(Swipe(Vector2.right),true);yield return null;hero.TestStuntPointer(Swipe(Vector2.right),false);
+        for(int i=0;i<13;i++)yield return null;
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.RollRight||hero.AerialRoll>-100||hero.AerialRoll<-270||
+            recovered.TestAppliedAerialRoll<75||!hero.Locked||Mathf.Abs(Mathf.DeltaAngle(cameraYaw,hero.LookYaw))>.01f||Mathf.Abs(cameraPitch-hero.LookPitch)>.01f)
+        {Fail("barrel roll rig/camera/latch roll="+hero.AerialRoll+" rig="+recovered.TestAppliedAerialRoll);yield break;}
+        hero.TestSide=true;hero.TestAngle=150;hero.TestRange=5;hero.TestAim=1;yield return Shot("82_air_barrel_roll");hero.TestSide=false;
+        for(int i=0;i<23;i++)yield return null;
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.None||Mathf.Abs(hero.AerialRoll)>.01f||!hero.Locked)
+        {Fail("barrel recovery");yield break;}
+        hero.TestStuntPointer(pad.center,true);yield return null;
+        hero.TestStuntPointer(Swipe(Vector2.up*-1),true);yield return null;hero.TestStuntPointer(Swipe(Vector2.up*-1),false);
+        float startY=hero.transform.position.y;
+        for(int i=0;i<19;i++)yield return null;
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.Climb||hero.Velocity.y<10||hero.transform.position.y<startY+2||!hero.Locked)
+        {Fail("climbing arc vertical="+hero.Velocity.y);yield break;}
+        yield return Shot("83_air_climbing_arc");for(int i=0;i<27;i++)yield return null;
+        hero.TestStuntPointer(pad.center,true);yield return null;
+        hero.TestStuntPointer(Swipe(Vector2.up),true);yield return null;hero.TestStuntPointer(Swipe(Vector2.up),false);
+        startY=hero.transform.position.y;
+        for(int i=0;i<17;i++)yield return null;
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.Dive||hero.Velocity.y>-12||hero.transform.position.y>startY-2||!hero.Locked)
+        {Fail("steep dive vertical="+hero.Velocity.y);yield break;}
+        yield return Shot("84_air_steep_dive");for(int i=0;i<28;i++)yield return null;
+        // Hold the center to brake, not a tap or a replacement for latch.
+        float before=hero.Speed;hero.TestStuntPointer(pad.center,true);for(int i=0;i<8;i++)yield return null;
+        if(!hero.AerialBraking||hero.Speed>=before||hero.Speed<3||!hero.Locked){Fail("smooth brake initial speed="+hero.Speed);yield break;}
+        float previous=hero.Speed;
+        for(int i=0;i<24;i++){yield return null;if(hero.Speed>previous+.2f){Fail("brake acceleration");yield break;}previous=hero.Speed;}
+        if(hero.Speed>before*.2f||!hero.AerialBraking||!hero.Locked){Fail("held brake not stopping");yield break;}
+        yield return Shot("85_air_brake");hero.TestStuntPointer(pad.center,false);for(int i=0;i<17;i++)yield return null;
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.None||hero.Speed<before*.6f||!hero.Locked){Fail("brake release/latch");yield break;}
+        // A genuine wall collision must interrupt a trick before its normal
+        // duration. The capsule stays upright, no flipping through the wall.
+        hero.TestStuntPointer(pad.center,true);yield return null;
+        hero.TestStuntPointer(Swipe(Vector2.left),true);yield return null;hero.TestStuntPointer(Swipe(Vector2.left),false);
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.RollLeft){Fail("left roll");yield break;}
+        var forward=Vector3.ProjectOnPlane(hero.Velocity,Vector3.up).normalized;
+        var wall=GameObject.CreatePrimitive(PrimitiveType.Cube);wall.name="Aerial stunt collision regression";
+        wall.transform.SetPositionAndRotation(hero.transform.position+forward*6+Vector3.up,Quaternion.LookRotation(forward));
+        wall.transform.localScale=new Vector3(10,8,1);Physics.SyncTransforms();
+        for(int i=0;i<14;i++)yield return null;
+        bool cancelled=hero.AerialMove==PeakAerialManeuvers.Move.None&&hero.AerialRoll==0;
+        Destroy(wall);yield return null;
+        if(!cancelled){Fail("collision did not cancel roll");yield break;}
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(20,0,true,Vector2.zero,false);yield return null;
+        if(hero.AerialMove!=PeakAerialManeuvers.Move.None||hero.Locked||hero.PadRect(PeakPlayer.Pad.Stunt).width>1)
+        {Fail("travel cleanup");yield break;}
+        Log("contextual aerial stunts, physical dive/climb and latch-safe brake OK");
     }
     // Presentation checks run separately; compare actual beam renderers against Unity-baked eye surfaces.
     IEnumerator PresentationScenes(GameHud ui,RecoveredFlightHero recovered)
@@ -326,6 +431,7 @@ public sealed class AutoTest : MonoBehaviour
         ui.OpenPause();yield return null;MenuButton("RESUME GAME").onClick.Invoke();
         if(ui.SkylinePauseVisible||Time.timeScale!=1||Vector3.Distance(at,hero.transform.position)>.01f){Log("FAILED Skyline resume returns to same place");Application.Quit(1);yield break;}
         yield return null;Log("Skyline pause menu OK");
+        yield return LowAltitudeFlightAutotest.Run(game,hero,Shot,Log);
     }
     // Newly recovered content and working menu/power/challenge paths, separate from long city regression tours.
     IEnumerator ExpansionScenes(GameHud ui,RecoveredFlightHero recovered)

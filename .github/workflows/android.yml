@@ -2,7 +2,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2, dot/overpeak-gameplay-1.0.3, development/hero-polish, dot/camera-map-peaceful-1.0.5, dot/original-expansion-1.0.6, dot/flight-polish-1.0.7, dot/flight-polish-1.0.7-ui]
+    branches: [main, development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2, dot/overpeak-gameplay-1.0.3, development/hero-polish, dot/camera-map-peaceful-1.0.5, dot/original-expansion-1.0.6, dot/flight-polish-1.0.7, dot/flight-polish-1.0.7-ui, dot/cinematic-flight-1.0.8]
     paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','Tools/restore_recovered_pedestrians.py','AssetPacks/Pedestrians/**','AssetPacks/PedestrianMotions/**','AssetPacks/RecoveredTraffic.json.gz','Tools/verify_recovered_apk.py','.github/workflows/android.yml']
 concurrency:
   group: android-${{ github.ref }}
@@ -101,15 +101,18 @@ jobs:
           cp Unity/Build/Android/PeakSandbox.apk "$RUNNER_TEMP/" && cd "$RUNNER_TEMP" && sha256sum PeakSandbox.apk > PeakSandbox.apk.sha256
           gh release create "$tag" PeakSandbox.apk PeakSandbox.apk.sha256 --target "$GITHUB_SHA" --title "Peak $version" --notes "Peak $version for Android" --prerelease --latest=false
   install:
-    if: github.ref == 'refs/heads/dot/flight-polish-1.0.7' || github.ref == 'refs/heads/dot/flight-polish-1.0.7-ui'
+    if: github.ref == 'refs/heads/dot/flight-polish-1.0.7' || github.ref == 'refs/heads/dot/flight-polish-1.0.7-ui' || github.ref == 'refs/heads/dot/cinematic-flight-1.0.8'
     needs: android
     permissions:
       contents: read
       actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    env:
+      EXPECTED_VERSION: ${{ github.ref == 'refs/heads/dot/cinematic-flight-1.0.8' && '1.0.8' || '1.0.7' }}
+      EXPECTED_CODE: ${{ github.ref == 'refs/heads/dot/cinematic-flight-1.0.8' && '24' || '23' }}
     steps:
-      - name: Fetch exact 1.0.7 build artifact
+      - name: Fetch exact candidate build artifact
         uses: actions/download-artifact@v4
         with:
           name: Peak-APK
@@ -117,7 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           test -s PeakSandbox.apk
-          mv PeakSandbox.apk Peak-1.0.7.apk
+          mv PeakSandbox.apk Peak-candidate.apk
           curl -fL --retry 3 "https://github.com/G41US/Overpeak-Recreation-/releases/download/peak-android-v1.0.6/PeakSandbox.apk" -o Peak-1.0.6.apk
           printf '%s  %s\n' 82d5bf4a90bf7bea05e0c509194b81f294f2ad1431e4991fec950fb1d0e4801d Peak-1.0.6.apk | sha256sum -c -
       - name: Install official Android SDK command-line tools
@@ -139,9 +142,9 @@ jobs:
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
           sdkmanager 'platform-tools' 'emulator' 'build-tools;36.0.0' 'system-images;android-35;google_apis;x86_64'
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs Peak-1.0.7.apk
-          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 Peak-1.0.7.apk
-          unzip -tq Peak-1.0.7.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs Peak-candidate.apk
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 Peak-candidate.apk
+          unzip -tq Peak-candidate.apk
           echo no | avdmanager create avd --force --name peak_api35 --package 'system-images;android-35;google_apis;x86_64'
           "$ANDROID_HOME/emulator/emulator" -avd peak_api35 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
           timeout 300 adb wait-for-device
@@ -157,14 +160,18 @@ jobs:
         run: |
           set -euxo pipefail
           adb logcat -c
-          adb install --no-streaming Peak-1.0.7.apk | tee -a install.log
-          adb shell dumpsys package com.g41us.peaksandbox | grep -E 'versionCode=23 |versionName=1.0.7' | tee -a install.log
+          adb install --no-streaming Peak-candidate.apk | tee -a install.log
+          adb shell dumpsys package com.g41us.peaksandbox | tr -d '\r' | tee package-version.log
+          grep -F "versionCode=$EXPECTED_CODE " package-version.log | tee -a install.log
+          sed 's/^[[:space:]]*//' package-version.log | grep -Fx "versionName=$EXPECTED_VERSION" | tee -a install.log
           adb uninstall com.g41us.peaksandbox
           adb install --no-streaming Peak-1.0.6.apk | tee -a install.log
           adb shell dumpsys package com.g41us.peaksandbox | grep -E 'versionCode=22 |versionName=1.0.6' | tee -a install.log
-          adb install -r --no-streaming Peak-1.0.7.apk | tee -a install.log
-          adb shell dumpsys package com.g41us.peaksandbox | grep -E 'versionCode=23 |versionName=1.0.7' | tee -a install.log
-          echo 'ANDROID 1.0.7 INSTALL AND UPGRADE VERIFIED' | tee -a install.log
+          adb install -r --no-streaming Peak-candidate.apk | tee -a install.log
+          adb shell dumpsys package com.g41us.peaksandbox | tr -d '\r' | tee package-version.log
+          grep -F "versionCode=$EXPECTED_CODE " package-version.log | tee -a install.log
+          sed 's/^[[:space:]]*//' package-version.log | grep -Fx "versionName=$EXPECTED_VERSION" | tee -a install.log
+          echo "ANDROID $EXPECTED_VERSION INSTALL AND UPGRADE VERIFIED" | tee -a install.log
       - name: Capture package manager logs
         if: always()
         run: adb logcat -d -s PackageManager PackageInstaller installd AndroidRuntime > package-manager.log || true

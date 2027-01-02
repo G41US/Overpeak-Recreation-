@@ -45,7 +45,7 @@ certs={c.sha256_fingerprint.replace(" ","").lower() for c in app.get_certificate
 assert "bba55463e4f727b0d64372d2b20c041b9527e1f1caabe64f3d75ceeee702abf8" in certs, "Wrong APK signing certificate"
 with zipfile.ZipFile(path) as z:
     metadata=z.read("assets/bin/Data/Managed/Metadata/global-metadata.dat")
-    assert all(name in metadata for name in (b"RecoveredFlightHero",b"PeakSkylinePortrait",b"SonicBoom",b"EyeLaserPass",b"FlightChallengeDirector",b"PeakPaintStudio",b"PeakPowerLoadout",b"RecoveredCityLife",b"CityRecoveredRoom",b"PeakFoley",b"StradaTrafficVisual",b"PeakTrafficPolicy",b"PeakGroundGait",b"PeakFlightResponse",b"EmergencyVehicleVisual")), "Required gameplay classes missing"
+    assert all(name in metadata for name in (b"RecoveredFlightHero",b"PeakSkylinePortrait",b"SonicBoom",b"EyeLaserPass",b"FlightChallengeDirector",b"PeakPaintStudio",b"PeakPowerLoadout",b"RecoveredCityLife",b"CityRecoveredRoom",b"PeakFoley",b"StradaTrafficVisual",b"PeakTrafficPolicy",b"PeakGroundGait",b"PeakFlightResponse",b"EmergencyVehicleVisual",b"PeakCinematicTakeoff",b"LowAltitudeFlightEffects",b"PeakAerialManeuvers")), "Required gameplay classes missing"
     env=UnityPy.load(z.read("assets/bin/Data/data.unity3d"))
     assets={}
     npc_seen=set();other_seen=set();game_objects=set()

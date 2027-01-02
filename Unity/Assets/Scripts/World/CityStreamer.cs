@@ -147,6 +147,8 @@ namespace OverPeak.World
             return true;
         }
 
+        public bool IsBackdropWater(Vector3 p)=>backdrop!=null&&backdrop.IsOpenWater(p);
+
         // Foley uses the resident near tile's audio-only grid and the real road width/deck height.
         public FoleySurface AudioSurface(Vector3 p)
         {

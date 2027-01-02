@@ -53,6 +53,9 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     public float GaitRootLean {get;private set;}
     sealed class Leg { public int hip,knee,ankle,toe; public Quaternion ankleRest,toeRest; public Vector3 heel,ball,tip,toeBall; }
     public float Bank => bank;
+#if PEAK_AUTOTEST
+    public float TestAppliedAerialRoll {get;private set;}
+#endif
     public Vector2 DirectionalBlend => direction;
     public float AnimationTime=>clock;
     public float AnimationDuration=>clips.TryGetValue(state,out var c)?(c.gaitPeriod>0?c.gaitPeriod:c.duration):0;
@@ -269,10 +272,18 @@ public sealed class RecoveredFlightHero : MonoBehaviour
             return running?"run":speed>.45f?"walk":"idle";
         }
         airTime=0;
+        if(player.GroundTakeoffPreparing)return "boost";
         if(!wasFlying)return "boost";
         if(state=="boost"&&clock<Mathf.Max(.95f,PeakAnimationTiming.GroundLaunch))return "boost";
         if(player.ReactionState=="hitfly"||player.ReactionState=="pushback"||player.ReactionState=="losecontrol")return player.ReactionState;
         if(player.UTurnActive)return player.UTurnSign<0?"uturnleft":"uturnright";
+        // The original brake clips supply the visual weight of the dedicated
+        // air-brake, even when the pilot leaves the existing cruise latch on.
+        if(player.AerialBraking){
+            if(speed<2.6f)return "hover";
+            if(state=="turbo"||state=="heavybrake"||speed>45)return "heavybrake";
+            return "brake";
+        }
         if(player.FlightEngaged&&!player.FlightLaunchReady)return "takeoff";
         if(player.Turbo&&moving)return "turbo";
         if(!moving)
@@ -395,9 +406,25 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         GaitRootLean=PeakGroundGait.ForwardLean(root);
         if(player.Flying&&air>.05f)
             root=Quaternion.Euler(player.Pitch*.75f*air,0,bank*air)*root;
+        // A barrel roll is a full visual revolution about the actual flight
+        // vector; leave the CharacterController upright and collision-safe.
+#if PEAK_AUTOTEST
+        TestAppliedAerialRoll=0;
+#endif
+        if(player.Flying&&Mathf.Abs(player.AerialRoll)>.01f){
+            var axis=player.transform.InverseTransformDirection(player.Velocity);
+            if(axis.sqrMagnitude<.01f)axis=Vector3.forward;
+            var before=root;
+            root=Quaternion.AngleAxis(player.AerialRoll,axis.normalized)*root;
+#if PEAK_AUTOTEST
+            TestAppliedAerialRoll=Quaternion.Angle(before,root);
+#endif
+        }
         visual.localRotation=root;Vector3 pivot=Vector3.up*Hip;visual.localPosition=pivot-root*pivot;
 
-        bool down=!player.Flying&&state!="fall";float ease=1-Mathf.Exp(-(state.EndsWith("land")?40:14)*dt);
+        // The original boost track has no root-height translation. Plant its
+        // contact until the source event actually launches the controller.
+        bool down=player.GroundTakeoffPreparing||(!player.Flying&&state!="fall");float ease=1-Mathf.Exp(-(state.EndsWith("land")?40:14)*dt);
         standing=Mathf.Lerp(standing,down?1:0,ease);firm=Mathf.Lerp(firm,down&&(state=="idle"||state.EndsWith("land"))?1:0,ease);
         floor=Physics.Raycast(player.transform.position+Vector3.up*.7f,Vector3.down,out var hit,4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)?hit.point.y:float.NegativeInfinity;
         if(float.IsNegativeInfinity(floor)){ResetStance();return;}

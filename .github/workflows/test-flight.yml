@@ -2,7 +2,7 @@ name: Test flight
 on:
   workflow_dispatch:
   push:
-    branches: [development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2, dot/overpeak-gameplay-1.0.3, development/hero-polish, dot/camera-map-peaceful-1.0.5, dot/original-expansion-1.0.6, dot/flight-polish-1.0.7, dot/flight-polish-1.0.7-ui]
+    branches: [development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2, dot/overpeak-gameplay-1.0.3, development/hero-polish, dot/camera-map-peaceful-1.0.5, dot/original-expansion-1.0.6, dot/flight-polish-1.0.7, dot/flight-polish-1.0.7-ui, dot/cinematic-flight-1.0.8]
     paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','Tools/restore_recovered_pedestrians.py','AssetPacks/Pedestrians/**','AssetPacks/PedestrianMotions/**','AssetPacks/RecoveredTraffic.json.gz','.github/workflows/test-flight.yml']
 concurrency:
   group: test-flight-${{ github.ref }}
@@ -92,6 +92,7 @@ jobs:
           if [ "${{ matrix.part }}" = hero ]; then
             grep -q "PeakTest: recovered sprint cadence posture footplant and walk transition OK" shots/player.log
             grep -q "PeakTest: measured landing impact and bounded dust shake OK" shots/player.log
+            grep -q "PeakTest: cinematic grounded takeoff marker, planted pose, bounded dust fissures and cancel OK" shots/player.log
             grep -q "PeakTest: eased flight speed and progressive wind cape OK" shots/player.log
             grep -q "PeakTest: DONE hero" shots/player.log
             exit
@@ -116,17 +117,20 @@ jobs:
             grep -q "PeakTest: animated pupil eye lasers OK" shots/player.log
             grep -q "PeakTest: sonic boom effect OK" shots/player.log
             grep -q "PeakTest: thick irregular condensation and thunder report OK" shots/player.log
+            grep -q "PeakTest: real street dust, facade wind and Hudson spray with altitude/hover gates and cleanup OK" shots/player.log
             grep -q "PeakTest: Skyline pause menu OK" shots/player.log
             grep -q "PeakTest: DONE presentation" shots/player.log
             exit
           fi
           if [ "${{ matrix.part }}" = quality ]; then
             grep -q "PeakTest: camera framing presets OK" shots/player.log
+            grep -q "PeakTest: cinematic flight pullback, turn bank, sonic vibration and reduced motion OK" shots/player.log
             grep -q "PeakTest: minimap navigation OK" shots/player.log
             grep -q "PeakTest: peaceful free roam OK" shots/player.log
             grep -q "PeakTest: two-stage joystick hover and flight OK" shots/player.log
             grep -q "PeakTest: compact joystick and two-second flight latch OK" shots/player.log
             grep -q "PeakTest: single-rim translucent joystick art and latch feedback OK" shots/player.log
+            grep -q "PeakTest: contextual aerial stunts, physical dive/climb and latch-safe brake OK" shots/player.log
             grep -q "PeakTest: DONE quality" shots/player.log
             exit
           fi

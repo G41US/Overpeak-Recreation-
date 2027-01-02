@@ -11,13 +11,24 @@ public sealed class PeakPlayer : MonoBehaviour
     public CityStreamer city;
     public float lookSpeed = 1;
     public bool Flying { get; private set; } = true;
+    PeakCinematicTakeoff takeoff;
+    public bool GroundTakeoffPreparing=>takeoff&&takeoff.Preparing;
+    public float GroundTakeoffPressure=>takeoff?takeoff.Pressure:0;
+    public float GroundTakeoffThrust=>takeoff?takeoff.Thrust:0;
     public float AttackTime { get; private set; }
     public float Speed { get; private set; }
     public Camera View { get; private set; }
 
-    public enum Pad { Walk, Look, Lift, Drop, Boost, Fly, Beam, Pulse, Reset, Punch }
+    public enum Pad { Walk, Look, Lift, Drop, Boost, Fly, Beam, Pulse, Reset, Punch, Stunt }
     readonly Dictionary<int, Pad> fingers = new Dictionary<int, Pad>();
-    readonly Rect[] pads = new Rect[10];
+    readonly Rect[] pads = new Rect[11];
+    readonly PeakAerialManeuvers aerial=new PeakAerialManeuvers();
+    int stuntFinger=-1;
+    public PeakAerialManeuvers.Move AerialMove=>aerial.Current;
+    public bool AerialBraking=>aerial.Braking;
+    public float AerialRoll=>aerial.RollDegrees;
+    public bool AerialPadHeld=>aerial.InputHeld;
+    public string AerialLabel=>aerial.Label;
     readonly Collider[] targets = new Collider[160];
     readonly HashSet<GameObject> struck = new HashSet<GameObject>();
     CharacterController body;
@@ -28,6 +39,7 @@ public sealed class PeakPlayer : MonoBehaviour
     float tuck, slideTuck, slipTuck;
     float vertical, nextHit, nextPunch, nextPulse, unit,nextSoftContact;
     float chaseDistance=4.25f, cameraHeight=.65f, cameraShoulder=.2f, cameraFocusHeight=1.23f;
+    FlightEffects cameraMotion;
     public int CameraDistancePreset {get;private set;}=PeakCameraFraming.DefaultPreset;
     public string CameraDistanceLabel=>PeakCameraFraming.Label(CameraDistancePreset);
     public float CameraDesiredDistance {get;private set;}
@@ -76,6 +88,7 @@ public sealed class PeakPlayer : MonoBehaviour
     public void ReactToImpact(Vector3 direction,float strength)
     {
         if(strength<=0)return;
+        aerial.Cancel();
         reactionState=Flying?(strength>65?"losecontrol":"hitfly"):"pushback";reactionUntil=Time.time+Mathf.Clamp(strength*.012f,.25f,reactionState=="losecontrol"?1.3f:.75f);
         velocity+=Vector3.ClampMagnitude(direction.normalized*strength*.1f,8);
         EmitAnimationEvent("ImpactReaction");
@@ -169,6 +182,7 @@ public sealed class PeakPlayer : MonoBehaviour
             ring.loop = true;
         }
         gameObject.AddComponent<EyeLaserPass>();
+        takeoff=gameObject.AddComponent<PeakCinematicTakeoff>();
         Respawn();
     }
 
@@ -190,6 +204,7 @@ public sealed class PeakPlayer : MonoBehaviour
 
     public void MoveTo(Vector3 place)
     {
+        if(takeoff)takeoff.ResetEffect();
         if(heldWorld){heldWorld.Release(Vector3.zero);heldWorld=null;}
         if(heldDrone){heldDrone.IsHeld=false;heldDrone=null;}
         body.enabled = false;
@@ -206,13 +221,14 @@ public sealed class PeakPlayer : MonoBehaviour
         ComboCount=0;comboUntil=0;BeamEnergy=1;BeamCooling=false;
         LastMeleeHits=0;LastMeleeDamage=0;impactPending=false;
         if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;if(beamImpact)beamImpact.Clear();
+        GetComponent<LowAltitudeFlightEffects>()?.ResetEnvironmentalWake();
         GetComponent<RecoveredFlightHero>()?.ResetPose();
     }
 
     // Called when a menu opens: fingers that are still down must not keep steering afterwards.
-    public void ReleaseInput() { fingers.Clear(); joystickFinger=-1;locked=stickExtended=FlightEngaged=wasEngaged=launchEventSent=false;ResetFlightLockDwell();launchAt=groundLaunchAt=uturnAt=uturnUntil=reactionUntil=0; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose=Holding?"carlift":"";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false;
+    public void ReleaseInput() { aerial.Reset();stuntFinger=-1; if(takeoff){if(takeoff.Preparing){Flying=false;vertical=0;velocity=Vector3.zero;}takeoff.ResetEffect();} fingers.Clear(); joystickFinger=-1;locked=stickExtended=FlightEngaged=wasEngaged=launchEventSent=false;ResetFlightLockDwell();launchAt=groundLaunchAt=uturnAt=uturnUntil=reactionUntil=0; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose=Holding?"carlift":"";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false;
 #if PEAK_AUTOTEST
-        testGestureHeld=testGestureWasHeld=testFlightLockTap=false;
+        testGestureHeld=testGestureWasHeld=testFlightLockTap=testStuntHeld=testStuntWasHeld=testStuntPicked=false;
 #endif
     }
 
@@ -245,6 +261,11 @@ public sealed class PeakPlayer : MonoBehaviour
         Place(Pad.Punch,right-60*u,bottom-60*u,100,100);
         Place(Pad.Beam,right-37.5f*u,bottom-159.8f*u,55,55);
         Place(Pad.Pulse,right-170.1f*u,bottom-42*u,55,55);
+        // Contextual stunt pad: flies clear of beam/punch/force and left latch.
+        // On short landscape screens keep it below the safe top and energy HUD.
+        float stuntY=Mathf.Max(Screen.height-safe.yMax+70*u,bottom-231*u);
+        bool showStunt=Flying&&FlightEngaged&&stuntY<bottom-181*u;
+        Place(Pad.Stunt,right-117*u,stuntY,showStunt?63:0,showStunt?63:0);
         pads[(int)Pad.Look]=pads[(int)Pad.Lift]=pads[(int)Pad.Drop]=pads[(int)Pad.Reset]=new Rect();
     }
 
@@ -348,11 +369,12 @@ public sealed class PeakPlayer : MonoBehaviour
                 if(padMelee)meleeHeld=true;else if(Flying)turbo=true;
                 break;
             case Pad.Reset:reset|=begin;break;
+            case Pad.Stunt:aerial.Pointer(point,begin,Mathf.Max(.5f,unit/60));break;
         }
     }
     void ReadInput()
     {
-        Layout();movement=drag=Vector2.zero;
+        Layout();aerial.BeginInputFrame();movement=drag=Vector2.zero;
         lift=drop=boost=beam=jump=pulse=toggleFlight=reset=punch=turbo=false;
         bool lockToggle=false,usingStick=false;meleeHeld=false;
         float degrees=163.3f/Mathf.Max(330,Mathf.Min(Screen.width,Screen.height)); // per pixel, the same swipe on every screen
@@ -364,7 +386,11 @@ public sealed class PeakPlayer : MonoBehaviour
                 if(OverUi(t.position))fingers.Remove(t.fingerId);
                 else {
                     Pad picked=Pick(point,joystickFinger<0);
-                    if(picked!=Pad.Walk||joystickFinger<0){fingers[t.fingerId]=picked;if(picked==Pad.Walk){joystickFinger=t.fingerId;ResetFlightLockDwell();}}
+                    if((picked!=Pad.Walk||joystickFinger<0)&&(picked!=Pad.Stunt||stuntFinger<0)){
+                        fingers[t.fingerId]=picked;
+                        if(picked==Pad.Walk){joystickFinger=t.fingerId;ResetFlightLockDwell();}
+                        else if(picked==Pad.Stunt)stuntFinger=t.fingerId;
+                    }
                 }
             }
             if(t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled){
@@ -372,6 +398,7 @@ public sealed class PeakPlayer : MonoBehaviour
                     joystickFinger=-1;stickExtended=false;ResetFlightLockDwell();
                     if(t.phase==TouchPhase.Canceled)locked=false;
                 }
+                if(stuntFinger==t.fingerId){stuntFinger=-1;if(t.phase==TouchPhase.Canceled)aerial.Cancel();}
                 fingers.Remove(t.fingerId);continue;
             }
             if(!fingers.TryGetValue(t.fingerId,out Pad p))continue;
@@ -380,7 +407,7 @@ public sealed class PeakPlayer : MonoBehaviour
         }
         if(Input.touchCount==0)
         {
-            fingers.Clear();joystickFinger=-1;Vector3 pos=Input.mousePosition;
+            fingers.Clear();joystickFinger=stuntFinger=-1;Vector3 pos=Input.mousePosition;
             var point=new Vector2(pos.x,Screen.height-pos.y);
             bool begin=Input.GetMouseButtonDown(0);
             if(begin){mouseDown=!OverUi(pos);mousePad=Pick(point,true);if(mousePad==Pad.Walk)ResetFlightLockDwell();}
@@ -405,6 +432,14 @@ public sealed class PeakPlayer : MonoBehaviour
             testGestureWasHeld=testGestureHeld;
             if(testFlightLockTap){Pointer(Pad.Boost,pads[(int)Pad.Boost].center,Vector2.zero,true,ref lockToggle);testFlightLockTap=false;}
         }
+        // Independent test finger still traverses Pick and Pointer, exactly as
+        // the right-side touch used alongside the left joystick/latch.
+        if(testing){
+            bool stuntBegin=testStuntHeld&&!testStuntWasHeld;
+            if(stuntBegin)testStuntPicked=Pick(testStuntPoint,true)==Pad.Stunt;
+            if(testStuntHeld&&testStuntPicked)Pointer(Pad.Stunt,testStuntPoint,Vector2.zero,stuntBegin,ref lockToggle);
+            testStuntWasHeld=testStuntHeld;
+        }
 #endif
         FinishStick(usingStick,lockToggle);
         int Held(KeyCode k)=>Input.GetKey(k)?1:0;
@@ -414,6 +449,10 @@ public sealed class PeakPlayer : MonoBehaviour
         boost|=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
         turbo|=Flying&&Input.GetKey(KeyCode.Space);
         toggleFlight|=Input.GetKeyDown(KeyCode.T);beam|=Input.GetKey(KeyCode.E);meleeHeld|=Input.GetKey(KeyCode.Q);pulse|=Input.GetKeyDown(KeyCode.R);reset|=Input.GetKeyDown(KeyCode.F9);
+        aerial.Keyboard(Input.GetKeyDown(KeyCode.Z)?PeakAerialManeuvers.Move.RollLeft:
+            Input.GetKeyDown(KeyCode.X)?PeakAerialManeuvers.Move.RollRight:
+            Input.GetKeyDown(KeyCode.C)?PeakAerialManeuvers.Move.Climb:
+            Input.GetKeyDown(KeyCode.V)?PeakAerialManeuvers.Move.Dive:PeakAerialManeuvers.Move.None,Input.GetKey(KeyCode.B));
 #if PEAK_AUTOTEST
         if(testing){
             if(!testGesture){movement=testStick;stickVisual=testStick;FlightEngaged=Flying&&testStick.sqrMagnitude>.01f;turbo=testTurbo;}
@@ -442,11 +481,15 @@ public sealed class PeakPlayer : MonoBehaviour
         Quaternion level=Quaternion.Euler(0,yaw,0);
         Quaternion look=Quaternion.Euler(pitch,yaw,0);
         if (toggleFlight) {
+            // Catch the real grounded toggle before Flying changes. Ground boost
+            // crouches on the street until the recovered .875s launch marker.
+            bool staged=!Flying&&takeoff&&takeoff.Begin(Time.time,body.isGrounded);
             Flying=!Flying;
-            if(!Flying){ClearFlightLatch();}
+            if(!Flying){ClearFlightLatch();if(takeoff)takeoff.CancelMotion();}
             vertical=0;
-            if(Flying){groundLaunchAt=Time.time+PeakAnimationTiming.GroundLaunch;launchEventSent=false;if(body.isGrounded)velocity.y=12;}
+            if(Flying){groundLaunchAt=Time.time+PeakAnimationTiming.GroundLaunch;launchEventSent=false;if(body.isGrounded&&!staged)velocity.y=12;}
         }
+        if(takeoff){if(!Flying&&takeoff.Preparing)takeoff.CancelMotion();takeoff.Tick(Time.time);}
         TickFlightMarkers();
         Turn(dt);
         Vector3 wish=level*Vector3.right*movement.x + (Flying&&FlightEngaged?look:level)*Vector3.forward*movement.y;
@@ -459,25 +502,47 @@ public sealed class PeakPlayer : MonoBehaviour
                 uturnAt=Time.time+PeakAnimationTiming.UTurn;uturnUntil=Time.time+.65f;
             }
             if(UTurnActive&&uturnAt>0&&Time.time>=uturnAt){uturnAt=0;EmitAnimationEvent("UTurnFlightForce");EmitAnimationEvent("SFX_SonicBoom");}
+            // Stunt control uses only an independent contextual pad. Never
+            // reinterpret an ordinary joystick drag, lock dwell or camera swipe.
+            bool stuntAllowed=FlightLaunchReady&&!UTurnActive&&!body.isGrounded&&!beam&&!meleeHeld&&!pulse&&!Holding&&!PowerPoseActive&&Time.time>=AttackTime&&ReactionState=="";
+            bool safeRoll=true,safeDive=true;
+            if(aerial.NeedsClearance)
+            {
+                float range=Mathf.Max(8,Speed*.24f+3);
+                if(Physics.Raycast(transform.position+Vector3.up*.35f,Vector3.down,out RaycastHit floor,range,Mask,QueryTriggerInteraction.Ignore))
+                {safeRoll=floor.distance>3.5f;safeDive=floor.distance>range*.90f;}
+            }
+            aerial.Tick(dt,stuntAllowed,safeRoll,safeDive,transform.position.y<890,Speed);
+            if(aerial.Braking){turbo=false;Turbo=false;}
             float maxSpeed=FlightLaunchReady?(turbo?105:boost?45:32)*PeakProgression.FlightMultiplier*Mathf.Clamp(FlightSpeedMultiplier,.1f,5):HoverSpeed;
             Vector3 desiredVelocity=UTurnActive&&uturnAt>0?Vector3.zero:Vector3.ClampMagnitude(wish,1)*maxSpeed;
             if(!FlightLaunchReady)desiredVelocity.y=0;
-            velocity=PeakFlightResponse.Step(velocity,desiredVelocity,dt,FlightEngaged,FlightLaunchReady,UTurnActive&&uturnAt>0);
+            if(aerial.Braking)velocity=PeakAerialManeuvers.BrakeVelocity(velocity,dt);
+            else {
+                desiredVelocity=aerial.ShapeTarget(desiredVelocity,level*Vector3.forward,transform.position.y);
+                velocity=PeakFlightResponse.Step(velocity,desiredVelocity,dt,FlightEngaged,FlightLaunchReady,UTurnActive&&uturnAt>0);
+            }
         } else {
+            aerial.Reset();
             velocity=Vector3.MoveTowards(Vector3.ProjectOnPlane(velocity,Vector3.up),wish*(boost?15:6),100*dt);
             vertical=body.isGrounded && vertical<=0 ? (jump?10:-2) : Mathf.Max(-70,vertical-27*dt);
             velocity.y=vertical;
         }
+        // Keep the recovered ground windup stationary, then blend a short upward
+        // impulse into normal flight. CharacterController still handles all contacts.
+        if(takeoff&&Flying)velocity=takeoff.ResolveVelocity(velocity);
         // Never outrun the loader into a building that is not solid yet.
         if (city && !city.IsSolid(transform.position+velocity*.3f)) velocity*=Mathf.Exp(-9*dt);
         Vector3 before=transform.position;
         bool groundedBefore=body.isGrounded;float descending=Mathf.Max(0,-velocity.y);
+        bool stuntBeforeCollision=aerial.Active;
         CollisionFlags flags=body.Move(velocity*dt);
+        if(stuntBeforeCollision&&flags!=CollisionFlags.None)aerial.Cancel();
         if(!groundedBefore&&(flags&CollisionFlags.Below)!=0&&descending>=PeakFlightResponse.LandingThreshold)LandingImpactSpeed=descending;
         velocity=(transform.position-before)/dt;
         Speed=velocity.magnitude;
-        if ((flags & CollisionFlags.Above)!=0) vertical=Mathf.Min(vertical,0);
-        if(Flying&&(flags&CollisionFlags.Below)!=0&&wish.y<-.2f){
+        if ((flags & CollisionFlags.Above)!=0){vertical=Mathf.Min(vertical,0);if(takeoff)takeoff.StopThrust();}
+        if(Flying&&(flags&CollisionFlags.Below)!=0&&(wish.y<-.2f||stuntBeforeCollision)){
             velocity.y=0;
             if(locked)ClearFlightLatch(true);
         }
@@ -515,7 +580,8 @@ public sealed class PeakPlayer : MonoBehaviour
         if (!View || Time.deltaTime<=0) return;
         Quaternion aim=Quaternion.Euler(pitch,yaw,0);
         Vector3 focus=transform.position+Vector3.up*(Flying?1.4f:1.6f);
-        var framing=PeakCameraFraming.Target(Flying,Turbo,Speed,CameraDistancePreset);
+        if(!cameraMotion)cameraMotion=GetComponent<FlightEffects>();
+        var framing=PeakCameraFraming.Target(Flying,Turbo,Speed,CameraDistancePreset,cameraMotion?cameraMotion.MotionEffectsStrength:1f);
         float dt=Time.deltaTime;
         chaseDistance=PeakCameraFraming.Smooth(chaseDistance,framing.Distance,dt);
         cameraHeight=PeakCameraFraming.Smooth(cameraHeight,framing.Height,dt);
@@ -731,15 +797,17 @@ public sealed class PeakPlayer : MonoBehaviour
     }
 
 #if PEAK_AUTOTEST
-    bool testing,testTurbo,testGesture,testGestureHeld,testGestureWasHeld,testFlightLockTap,testBeamHeld; Vector2 testStick,testGesturePoint; Pad testGesturePad; [System.NonSerialized] public bool TestSide; [System.NonSerialized] public float TestAngle=115,TestRange=4.2f,TestAim=1;
+    bool testing,testTurbo,testGesture,testGestureHeld,testGestureWasHeld,testFlightLockTap,testBeamHeld,testStuntHeld,testStuntWasHeld,testStuntPicked; Vector2 testStick,testGesturePoint,testStuntPoint; Pad testGesturePad; [System.NonSerialized] public bool TestSide; [System.NonSerialized] public float TestAngle=115,TestRange=4.2f,TestAim=1;
     public void TestMelee(bool charged){nextPunch=0;QueueMelee(charged);if(impactPending){impactPending=false;LastMeleeImpactTime=Time.time;ResolveMelee();}}
     public void TestQueueMelee(bool charged){nextPunch=0;QueueMelee(charged);}
     public void TestCombatBeam(float dt,bool pressed){beam=pressed;TickCombatInput(dt);}
     public bool TestHold(CityInteractable actor){if(!actor.TryHold())return false;heldWorld=actor;return true;}
-    public void TestPose(float y,float p,bool fly,Vector2 stick,bool fast){testing=true;testGesture=testGestureHeld=testGestureWasHeld=testFlightLockTap=testBeamHeld=false;stickExtended=locked=false;ResetFlightLockDwell();yaw=heading=y;pitch=p;glide=Vector2.zero;turnSide=0;Flying=fly;testStick=stick;testTurbo=fast;}
+    public void TestPose(float y,float p,bool fly,Vector2 stick,bool fast){aerial.Reset();testStuntHeld=testStuntWasHeld=testStuntPicked=false;testing=true;testGesture=testGestureHeld=testGestureWasHeld=testFlightLockTap=testBeamHeld=false;stickExtended=locked=false;ResetFlightLockDwell();yaw=heading=y;pitch=p;glide=Vector2.zero;turnSide=0;Flying=fly;testStick=stick;testTurbo=fast;}
     // point in top-left-origin pixels, matching PadRect. Call with held:false to release.
     public void TestJoystickPointer(Vector2 point,bool held){testing=true;testGesture=true;testGesturePoint=point;testGestureHeld=held;}
     public void TestFlightLockTap(){testing=true;testGesture=true;testFlightLockTap=true;}
+    public void TestStuntPointer(Vector2 point,bool held){testing=true;testStuntPoint=point;testStuntHeld=held;}
+    public bool TestStuntPadPick(Vector2 point)=>Pick(point,false)==Pad.Stunt;
     public void TestHoldBeam(bool held){testing=true;testBeamHeld=held;}
     // GetPosition reads the actual world-space LineRenderer starts, not cached origin values.
     public bool TestBeamStarts(out Vector3 left,out Vector3 right,out Vector3 leftGlow,out Vector3 rightGlow)
