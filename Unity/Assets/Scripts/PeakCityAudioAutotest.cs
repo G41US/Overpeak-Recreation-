@@ -48,7 +48,9 @@ public static class PeakCityAudioAutotest
                 for(int i=0;i<10;i++)yield return null;
             }
             for(int i=0;i<195&&person&&(!city.ReactionReady||Time.time<person.FearUntil);i++)yield return null;
-            if(!person){Fail(log,"reaction actor recycled");yield break;}
+            bool Eligible(CityInteractable a)=>a&&a.isActiveAndEnabled&&!a.Detached&&!a.Reserved&&!a.IsHeld&&Vector3.Distance(a.transform.position,hero.transform.position)<36;
+            if(!Eligible(person))person=game.Life.TargetNear(CityInteractable.Kind.Person,hero.transform.position,0,32);
+            if(!Eligible(person)||!city.ReactionReady||Time.time<person.FearUntil){Fail(log,"no eligible resident reaction actor after wait");yield break;}
             int reactions=city.ReactionEvents;Vector3 at=person.transform.position;
             game.Life.ScareNearby(at,10);
             if(city.ReactionEvents!=reactions+1||Vector3.Distance(city.LastReactionPosition,at)>13)

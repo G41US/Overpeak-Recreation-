@@ -348,11 +348,36 @@ if(l>.01f)Sheet(m,Markings,a+up,b+up,c+up,e+up,CityMeshBuffer.Up,width,l);
                 Vector3 at=p-right*arm;at.y=Mathf.Max(.045f,At(s,out _).y+.055f);
                 Vector3 across=right*Mathf.Min(5.8f,half*.74f+1),alongRoad=new Vector3(dir.x,0,dir.y)*8;
                 o.E.Plain(new Color32(255,187,104,255));
+                // UV1 is the same center on all four vertices. Split integer metres and
+                // fractional metres into half4, avoiding half precision drift near tile edges.
+                o.E.uv1=LampPoolCenterUV(at);
                 o.E.Quad(0,at-across-alongRoad,at-across+alongRoad,at+across+alongRoad,at+across-alongRoad,CityMeshBuffer.Up);
                 o.distantLampCount++;
             }
             else o.lamps.Add(new Vector3(c.x+ox,c.y-.15f,c.z+oz));
         }
+        internal static ulong LampPoolCenterUV(Vector3 at)
+        {
+            float x=Mathf.Floor(at.x),z=Mathf.Floor(at.z);
+            return (ulong)CityMeshBuffer.Half(x)|((ulong)CityMeshBuffer.Half(z)<<16)|((ulong)CityMeshBuffer.Half(at.x-x)<<32)|((ulong)CityMeshBuffer.Half(at.z-z)<<48);
+        }
+#if PEAK_AUTOTEST
+        internal static bool TestLampPoolCenterUV()
+        {
+            float Half(ushort h)
+            {
+                int exponent=(h>>10)&31;float sign=(h&0x8000)!=0?-1:1;
+                if(exponent==0)return 0;return sign*Mathf.Pow(2,exponent-15)*(1+(h&1023)/1024f);
+            }
+            foreach(var p in new[]{new Vector3(-8.1257f,0,511.8753f),new Vector3(512.0259f,0,-.9993f),new Vector3(.004f,0,-.063f),new Vector3(30,0,40)})
+            {
+                ulong u=LampPoolCenterUV(p);
+                float x=Half((ushort)u)+Half((ushort)(u>>32)),z=Half((ushort)(u>>16))+Half((ushort)(u>>48));
+                if(Mathf.Abs(x-p.x)>.001f||Mathf.Abs(z-p.z)>.001f)return false;
+            }
+            return true;
+        }
+#endif
         private bool AddBreakableLamp(Vector3 foot,Vector3 right,float height,float arm,Vector2 dir,int side)
         {
             int count=0;foreach(var spec in o.sections)if(spec.kind==CityBreakableSection.Kind.StreetLamp)count++;

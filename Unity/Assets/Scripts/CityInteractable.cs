@@ -57,6 +57,7 @@ public sealed class CityInteractable : MonoBehaviour
     public float CarrySpeedScale=>Type==Kind.Person?.90f:HeavyCarry?.58f:Type==Kind.Vehicle?.74f:.94f;
     public float ThrowSpeed=>Type==Kind.Person?8:Mathf.Clamp(34*Mathf.Pow(1200/Mathf.Max(CarryMass,40),.20f),15,47);
     float holdStarted;
+    bool carryPoseClear;
     Vector3 holdOrigin;
     Quaternion holdRotation;
     const int CarrySceneryMask=Physics.DefaultRaycastLayers&~(1<<2)&~(1<<4);
@@ -128,7 +129,7 @@ public sealed class CityInteractable : MonoBehaviour
     {
         if(!isActiveAndEnabled||!body||IsHeld||(Type!=Kind.Person&&IsDamaged))return false;
         CancelRagdollForHold();RagdollRecovered=false;
-        CaptureCarryBounds();holdOrigin=transform.position;holdRotation=transform.rotation;holdStarted=Time.time;
+        carryPoseClear=false;CaptureCarryBounds();holdOrigin=transform.position;holdRotation=transform.rotation;holdStarted=Time.time;
         if(!body.isKinematic){body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
         body.collisionDetectionMode=CollisionDetectionMode.Discrete;
         body.interpolation=RigidbodyInterpolation.None;body.isKinematic=true;body.useGravity=false;
@@ -137,16 +138,23 @@ public sealed class CityInteractable : MonoBehaviour
     }
     public bool Follow(Vector3 position,Quaternion rotation,float dt)
     {
-        if(!IsHeld)return false;
+        carryPoseClear=false;if(!IsHeld)return false;
         // Weight-dependent acquisition arc, followed by an exact hand attachment.
         // A permanently smoothed world target would trail metres behind in fast flight.
         float t=Mathf.Clamp01((Time.time-holdStarted)/LiftWindup),ease=t*t*(3-2*t);
         Vector3 next=Vector3.Lerp(holdOrigin,position,ease)+Vector3.up*Mathf.Sin(t*Mathf.PI)*(Type==Kind.Person?.11f:.30f);
         Quaternion facing=Quaternion.Slerp(holdRotation,rotation,ease);
         if(!CarryPlacementClear(next,facing))return false;
-        transform.SetPositionAndRotation(next,facing);return true;
+        if(t>=1){
+            // Swept actual bounds prevent a fast carrier tunnelling a held
+            // vehicle through narrow scenery even when both endpoints are clear.
+            Vector3 from=CarryWorldCenter,delta=next+facing*CarryBounds.center-from;
+            float distance=delta.magnitude;
+            if(distance>.02f&&Physics.BoxCast(from,Vector3.Max(Vector3.one*.035f,CarryBounds.extents*.85f),delta/distance,out _,transform.rotation,distance,CarrySceneryMask,QueryTriggerInteraction.Ignore))return false;
+        }
+        transform.SetPositionAndRotation(next,facing);carryPoseClear=true;return true;
     }
-    public bool CarryAttached=>IsHeld&&Time.time>=holdStarted+LiftWindup;
+    public bool CarryAttached=>IsHeld&&carryPoseClear&&Time.time>=holdStarted+LiftWindup;
 
     public void Release(Vector3 velocity)
     {

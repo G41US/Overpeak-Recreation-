@@ -114,6 +114,13 @@ jobs:
             test -s shots/86_social_handshake.png
             test -s shots/87_social_highfive.png
             test -s shots/88_social_hug.png
+            grep -q "PeakTest: original eleven facial blendshapes, smile deformation, fear, gaze, blink and held/pool reset OK" shots/player.log
+            test -s shots/89a_civilian_smile.png
+            test -s shots/89b_civilian_fear_gaze.png
+            grep -q "PeakTest: water entry splash, submerged motion/camera, buoyancy, surface swim and exit OK" shots/player.log
+            grep -q "PeakTest: actual boat hold and release, wreck mesh and localized railway damage OK" shots/player.log
+            grep -q "PeakTest: moving balloon/wreck, animated lit wheel and walkable medical pavilion OK" shots/player.log
+            for picture in 93a_water_entry 93b_underwater 93c_surface_swim 94a_held_boat 94b_boat_wreck 95_rail_gap 96a_balloon 96b_balloon_wreck 97a_wheel_day 97b_wheel_night 98a_hospital_entry 98b_hospital_interior; do test -s "shots/$picture.png"; done
             grep -q "PeakTest: DONE world" shots/player.log
             exit
           fi
@@ -176,6 +183,7 @@ jobs:
           grep -q "PeakTest: recovered transport routes OK" shots/player.log
           grep -q "PeakTest: facade bridge vehicle and bounded recovered debris OK" shots/player.log
           grep -q "PeakTest: staged facade guardrail damage, streetlamp fracture, real vehicle panel dent and collision glass, bounded pooled debris OK" shots/player.log
+          grep -q "PeakTest: Ultra lamp pool UV and per-tile extinction OK" shots/player.log
           test -s shots/26a_destroyed_streetlight.png
           test -s shots/26b_dented_vehicle.png
           grep -q "PeakTest: police and emergency responder routing OK" shots/player.log

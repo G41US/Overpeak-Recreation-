@@ -24,6 +24,7 @@ other_sources={"transport_routes":root/"Unity/Assets/Resources/NYC/transport_rou
 other_sources["SkylinePose"]=root/"Unity/Assets/Resources/UI/SkylinePose.json"
 other_sources["FlightRoutes"]=root/"Unity/Assets/Resources/Challenges/FlightRoutes.json"
 other_sources["Rooms"]=root/"Unity/Assets/Resources/RecoveredDestruction/Rooms.bytes"
+other_sources["LandmarkMeshes"]=root/"Unity/Assets/Resources/RecoveredDestruction/LandmarkMeshes.bytes"
 other_sources["CityLife"]=root/"Unity/Assets/Resources/RecoveredCityLife/CityLife.bytes"
 other_sources["Props"]=root/"Unity/Assets/Resources/RecoveredPedestrianProps/Props.json"
 geo=wardrobe.parent/"Geometry"
@@ -42,6 +43,10 @@ social=root/"Unity/Assets/Resources/SocialPoses"
 social_files=sorted(social.glob("*Social.json"))
 assert len(social_files)==11
 for p in social_files:other_sources[p.stem]=p
+face=root/"Unity/Assets/Resources/PedestrianFaces"
+face_files=sorted(face.glob("*Face.json"))
+assert len(face_files)==11
+for p in face_files:other_sources[p.stem]=p
 other_expected={n:p.read_bytes() for n,p in other_sources.items()}
 app=APK(str(path))
 assert app.get_package()=="com.g41us.peaksandbox"
@@ -50,7 +55,7 @@ certs={c.sha256_fingerprint.replace(" ","").lower() for c in app.get_certificate
 assert "bba55463e4f727b0d64372d2b20c041b9527e1f1caabe64f3d75ceeee702abf8" in certs, "Wrong APK signing certificate"
 with zipfile.ZipFile(path) as z:
     metadata=z.read("assets/bin/Data/Managed/Metadata/global-metadata.dat")
-    assert all(name in metadata for name in (b"RecoveredFlightHero",b"PeakSkylinePortrait",b"SonicBoom",b"EyeLaserPass",b"FlightChallengeDirector",b"PeakPaintStudio",b"PeakPowerLoadout",b"RecoveredCityLife",b"CityRecoveredRoom",b"PeakFoley",b"StradaTrafficVisual",b"PeakTrafficPolicy",b"PeakGroundGait",b"PeakFlightResponse",b"EmergencyVehicleVisual",b"PeakCinematicTakeoff",b"LowAltitudeFlightEffects",b"PeakAerialManeuvers",b"PeakPedestrianRagdoll",b"VehiclePanelDamage",b"PeakCarryRig",b"PeakSocialInteractions",b"PeakFlightAltitude",b"PeakCityAmbience")), "Required gameplay classes missing"
+    assert all(name in metadata for name in (b"RecoveredFlightHero",b"PeakSkylinePortrait",b"SonicBoom",b"EyeLaserPass",b"FlightChallengeDirector",b"PeakPaintStudio",b"PeakPowerLoadout",b"RecoveredCityLife",b"CityRecoveredRoom",b"PeakFoley",b"StradaTrafficVisual",b"PeakTrafficPolicy",b"PeakGroundGait",b"PeakFlightResponse",b"EmergencyVehicleVisual",b"PeakCinematicTakeoff",b"LowAltitudeFlightEffects",b"PeakAerialManeuvers",b"PeakPedestrianRagdoll",b"VehiclePanelDamage",b"PeakCarryRig",b"PeakSocialInteractions",b"PeakFlightAltitude",b"PeakCityAmbience",b"PedestrianFaceDriver",b"PeakWaterMovement",b"PeakLivingLandmarks",b"PeakFloatingCarrier",b"PeakLandmarkMeshes")), "Required gameplay classes missing"
     env=UnityPy.load(z.read("assets/bin/Data/data.unity3d"))
     assets={}
     npc_seen=set();other_seen=set();game_objects=set()

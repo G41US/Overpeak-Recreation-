@@ -595,6 +595,8 @@ public sealed class GameHud : MonoBehaviour
         Marker("Waypoint",Green,22,()=>game.Waypoint);
         Marker("Incident",Orange,18,()=>game.Missions?game.Missions.Marker:null);
         Marker("Challenge",Red,16,()=>game.Patrol.BossActive&&game.Patrol.Drone?game.Patrol.Drone.transform.position:(Vector3?)null);
+        Write(Marker("Medical pavilion",new Color(.16f,.66f,.83f),20,()=>PeakLivingLandmarks.HospitalSite),"H",12,Color.white,TextAnchor.MiddleCenter,true);
+        Write(Marker("Coney Island observation wheel",new Color(.85f,.49f,.21f),20,()=>PeakLivingLandmarks.WheelSite),"F",12,Color.white,TextAnchor.MiddleCenter,true);
         var scale=Write(Box("Zoom scale",c,new Vector2(1,1),Vector2.one,new Vector2(-26,-72),new Vector2(360,35)),"",20,Color.white,TextAnchor.MiddleCenter,true);
         var wp=Write(Box("Waypoint distance",c,new Vector2(1,0),new Vector2(1,0),new Vector2(-26,102),new Vector2(360,40)),"",17,Green,TextAnchor.MiddleCenter,true);
         RectTransform Side(int i,string icon,Color tint,string title,Action tap)

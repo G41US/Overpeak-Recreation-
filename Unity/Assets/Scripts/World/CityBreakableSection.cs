@@ -41,7 +41,7 @@ namespace OverPeak.World
         public static CityBreakableSection Create(Transform tile,Spec spec,Material city,Material concrete)
         {
             var go=new GameObject(spec.kind==Kind.Facade?"Breakable storefront section":spec.kind==Kind.StreetLamp?"Breakable street light":"Breakable bridge guardrail");
-            go.layer=Layer;go.transform.SetParent(tile,false);
+            go.layer=spec.kind==Kind.StreetLamp?0:Layer;go.transform.SetParent(tile,false);
             var section=go.AddComponent<CityBreakableSection>();section.Type=spec.kind;section.stored=spec;
             section.Health=spec.kind==Kind.Facade?85:spec.kind==Kind.StreetLamp?55:110;section.concreteMaterial=concrete;
             if(spec.kind==Kind.StreetLamp){section.BuildLamp(tile,spec);return section;}
@@ -89,7 +89,7 @@ namespace OverPeak.World
             b.Clear();b.Plain(new Color32(255,232,196,255));Vector3 x=right*.34f,z=dir*.13f,c=tip-Vector3.up*.215f;
             b.Quad(0,c-x+z,c-x-z,c+x-z,c+x+z,CityMeshBuffer.Down);
             Vector3 top=tip+Vector3.up*.03f;b.Quad(0,top-x+z,top+x+z,top+x-z,top-x-z,CityMeshBuffer.Up);
-            b.Seal();lensMesh=CityUpload.Mesh(b,"Street light lens");var lg=new GameObject("Lamp glass");lg.layer=Layer;lg.transform.SetParent(transform,false);lg.AddComponent<MeshFilter>().sharedMesh=lensMesh;lens=lg.AddComponent<MeshRenderer>();lens.sharedMaterial=concreteMaterial;
+            b.Seal();lensMesh=CityUpload.Mesh(b,"Street light lens");var lg=new GameObject("Lamp glass");lg.layer=gameObject.layer;lg.transform.SetParent(transform,false);lg.AddComponent<MeshFilter>().sharedMesh=lensMesh;lens=lg.AddComponent<MeshRenderer>();lens.sharedMaterial=concreteMaterial;
             shape=gameObject.AddComponent<BoxCollider>();shape.center=foot+Vector3.up*h*.5f;shape.size=new Vector3(.29f,h,.29f);shape.enabled=false;
             var armObject=new GameObject("Lamp arm collider");armObject.transform.SetParent(transform,false);armObject.transform.localPosition=foot+Vector3.up*(h+.12f)-right*(arm*.5f);armObject.transform.localRotation=Quaternion.LookRotation(right,Vector3.up);
             armShape=armObject.AddComponent<BoxCollider>();armShape.size=new Vector3(.34f,.32f,arm+.76f);armShape.enabled=false;
@@ -155,6 +155,7 @@ namespace OverPeak.World
                 // Remove this lamp's local real-time illumination immediately; refresh passes
                 // also filter this key until that near tile unloads.
                 CityGame.Instance?.City?.LampSpots.RemoveAll(p=>LampKey(p)==LampKey(tip));
+                CityGame.Instance?.City?.NotifyLampPoolDamage(transform.parent);
                 if(lens)lens.enabled=false;
                 Vector3 fall=Vector3.ProjectOnPlane(direction,Vector3.up).normalized;
                 if(fall.sqrMagnitude<.1f)fall=SurfaceNormal;
