@@ -37,14 +37,38 @@ public sealed class AutoTest : MonoBehaviour
             game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,stick,false);for(int i=0;i<35;i++)yield return null;
             for(int i=0;i<4;i++){yield return Look(name+"_"+i,i<3?100:160,3.6f,1);Log(name+" state="+recovered.CurrentState+" speed="+hero.Speed+" gap="+recovered.SoleGap);yield return null;yield return null;}
         }
+        var feel=hero.GetComponent<FlightEffects>();
+        if(!feel||!PeakFlightResponse.PolicySelfTest()){Log("FAILED flight response policy");Application.Quit(1);yield break;}
+        int landingBefore=feel.LandingImpactCount;
         game.Travel(road+Vector3.up*45);hero.TestPose(25,4,false,Vector2.zero,false);int wait=0;while(!recovered.CurrentState.EndsWith("land")&&wait++<200){if(wait==40)yield return Look("45_fall",100,3.8f,1);yield return null;}
+        if(wait>=200||feel.LandingImpactCount!=landingBefore+1||feel.LastLandingImpactSpeed<15||feel.LandingDustParticles<=0||feel.LandingDustParticles>100||feel.ShakeAmount<.4f){
+            Log("FAILED real landing feedback speed="+feel.LastLandingImpactSpeed+" dust="+feel.LandingDustParticles+" shake="+feel.ShakeAmount);Application.Quit(1);yield break;
+        }
+        yield return Look("45_landing_dust",100,3.8f,.8f);
         for(int i=0;i<9;i++){yield return Look("45_land_"+i,i%3==0?100:i%3==1?25:170,3.6f,.8f);Log("land "+i+" state="+recovered.CurrentState+" gap="+recovered.SoleGap);yield return null;yield return null;yield return null;}
-        if(wait>=200){Log("FAILED no landing");Application.Quit(1);yield break;}
+        if(feel.LandingImpactCount!=landingBefore+1||feel.ShakeAmount>.12f){Log("FAILED repeated landing dust/shake");Application.Quit(1);yield break;}
+        Log("measured landing impact and bounded dust shake OK");
         hero.TestSide=false;game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,Vector2.zero,false);for(int i=0;i<40;i++)yield return null;
         foreach(float turn in new[]{25f,115f,205f,295f}){hero.TestOrbit(turn,8);for(int i=0;i<12;i++)yield return null;yield return Shot("46_orbit_"+turn);}
         Log("orbit hero="+hero.Yaw+" camera="+hero.LookYaw);if(Mathf.Abs(Mathf.DeltaAngle(hero.Yaw,25))>1){Log("FAILED the hero turned with the camera");Application.Quit(1);yield break;}
         game.Travel(new Vector3(-1900,150,-5200));hero.TestPose(28,4,true,Vector2.zero,false);for(int i=0;i<40;i++)yield return null;hero.TestOrbit(190,2);for(int i=0;i<12;i++)yield return null;yield return Shot("47_hover_orbit");
-        foreach(var (name,stick,turbo) in new[]{("48_cruise",Vector2.up,false),("48_turbo",Vector2.up,true)}){game.Travel(new Vector3(-1900,190,-5200));hero.TestPose(28,0,true,stick,turbo);for(int i=0;i<40;i++)yield return null;yield return Look(name+"_back",150,3.6f,1);yield return Look(name+"_top",200,3.6f,1.9f);yield return Look(name+"_front",40,3.6f,1);hero.TestSide=false;}
+        float cruiseRate=0,cruiseWake=0;
+        foreach(var (name,stick,turbo) in new[]{("48_cruise",Vector2.up,false),("48_turbo",Vector2.up,true)}){
+            game.Travel(new Vector3(-1900,190,-5200));hero.TestPose(28,0,true,stick,turbo);
+            float firstReady=-1,previous=0;bool monotonic=true;
+            for(int i=0;i<40;i++){yield return null;float v=hero.Speed;if(hero.FlightLaunchReady&&firstReady<0)firstReady=v;if(v<previous-.35f)monotonic=false;previous=v;}
+            if(firstReady<0||firstReady>35||!monotonic||hero.Speed<(turbo?SonicBoomGate.EnterSpeed:25)||!feel.WindTrailActive||!recovered.TestBoundedMovingCape()
+                ||(turbo&&(!feel.TurboTrailActive||feel.WindTrailRate<cruiseRate+15||recovered.CapeWakeStrength<cruiseWake+2))){
+                Log("FAILED speed feedback first="+firstReady+" speed="+hero.Speed+" wind="+feel.WindTrailRate+" wake="+recovered.CapeWakeStrength);Application.Quit(1);yield break;
+            }
+            if(!turbo){cruiseRate=feel.WindTrailRate;cruiseWake=recovered.CapeWakeStrength;}
+            yield return Look(name+"_back",150,3.6f,1);yield return Look(name+"_top",200,3.6f,1.9f);yield return Look(name+"_front",40,3.6f,1);hero.TestSide=false;
+        }
+        hero.TestPose(28,0,true,Vector2.zero,false);yield return null;
+        if(hero.Speed<=PeakPlayer.HoverSpeed){Log("FAILED braking snapped to hover");Application.Quit(1);yield break;}
+        for(int i=0;i<30;i++)yield return null;
+        if(hero.Speed>1||feel.WindTrailActive||feel.TurboTrailActive||recovered.CapeWakeStrength>cruiseWake*.25f){Log("FAILED smooth brake settling");Application.Quit(1);yield break;}
+        Log("eased flight speed and progressive wind cape OK");
         hero.TestAngle=115;game.SetNight(true);game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,Vector2.zero,false);for(int i=0;i<50;i++)yield return null;yield return Look("49_night_front",25,3.2f,1);yield return Look("49_night_back",200,3.2f,1);hero.TestSide=false;game.SetNight(false);
 
         // His other suits keep the same quality.
@@ -148,6 +172,67 @@ public sealed class AutoTest : MonoBehaviour
         hero.TestFlightLockTap();yield return null;
         if(hero.Locked||hero.FlightEngaged){Log("FAILED explicit flight unlock");Application.Quit(1);yield break;}
         Log("two-stage joystick hover and flight OK");
+        // The compact joystick remains disjoint from the closer upper icon.
+        var walkBox=hero.PadRect(PeakPlayer.Pad.Walk);var flightBox=hero.PadRect(PeakPlayer.Pad.Boost);
+        if(walkBox.Overlaps(flightBox)||Mathf.Abs(Vector2.Distance(centre,target)/radius-2f)>.01f||PeakPlayer.JoystickBaseSize>=150||PeakPlayer.JoystickKnobSize>=64){Log("FAILED compact joystick geometry");Application.Quit(1);yield break;}
+        // Entering the flight icon is not enough to lock. Briefly leaving
+        // the target within the flight corridor must reset the dwell timer.
+        hero.TestJoystickPointer(centre,true);yield return null;
+        hero.TestJoystickPointer(target,true);for(int i=0;i<31;i++)yield return null;
+        if(hero.Locked||hero.FlightLockProgress<.40f||hero.FlightLockProgress>.60f){Log("FAILED partial flight lock dwell "+hero.FlightLockProgress);Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(Vector2.Lerp(centre,target,.70f),true);for(int i=0;i<4;i++)yield return null;
+        if(hero.Locked||hero.FlightLockProgress>.001f||!hero.StickExtended){Log("FAILED target exit must restart lock dwell");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(target,true);for(int i=0;i<31;i++)yield return null;
+        if(hero.Locked||hero.FlightLockProgress<.40f||hero.FlightLockProgress>.60f){Log("FAILED disjoint dwell must not accumulate");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(target,false);yield return null;
+        if(hero.Locked||hero.FlightEngaged||hero.FlightLockProgress>.001f){Log("FAILED early release must not latch flight");Application.Quit(1);yield break;}
+        // Hold continuously for two seconds, then release at the top icon.
+        // Real joystick input, flight state and visible knob coordinates are checked.
+        hero.TestJoystickPointer(centre,true);yield return null;
+        hero.TestJoystickPointer(target,true);float beganLock=Time.time;
+        for(int i=0;i<59;i++)yield return null;
+        if(hero.Locked||hero.FlightLockProgress<.9f){Log("FAILED joystick latched before two seconds "+hero.FlightLockProgress);Application.Quit(1);yield break;}
+        for(int i=0;i<8&&!hero.Locked;i++)yield return null;
+        if(!hero.Locked||!hero.FlightEngaged||Time.time-beganLock<PeakPlayer.FlightLockHoldSeconds-.04f||hero.FlightLockProgress<.999f){Log("FAILED two-second auto flight lock");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(target,false);for(int i=0;i<16;i++)yield return null;
+        Vector2 visualPoint=centre+new Vector2(hero.StickVisual.x,-hero.StickVisual.y)*radius;
+        if(!hero.Locked||!hero.FlightEngaged||hero.Speed<PeakPlayer.HoverSpeed*2||Vector2.Distance(visualPoint,target)>1){Log("FAILED latched release must retain flight and exact upper knob");Application.Quit(1);yield break;}
+        yield return Shot("66b_joystick_latched");
+        // Reclaim the visible upper knob with a new touch; dragging it down
+        // unlocks and returning to centre must not leave a ghost flight lock.
+        hero.TestJoystickPointer(target,true);for(int i=0;i<3;i++)yield return null;
+        if(!hero.Locked||!hero.StickExtended||!hero.FlightEngaged){Log("FAILED reclaim latched upper knob");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(centre,true);yield return null;
+        if(hero.Locked||hero.FlightEngaged||hero.StickExtended||hero.FlightLockProgress>.001f){Log("FAILED pull latched knob back to unlock");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(centre,false);for(int i=0;i<30;i++)yield return null;
+        if(hero.Locked||hero.FlightEngaged||hero.Speed>1.5f){Log("FAILED released reclaimed knob left flight on");Application.Quit(1);yield break;}
+        // The same continuous owner can also pull back immediately after
+        // locking. Use the existing explicit second-finger latch path here.
+        hero.TestJoystickPointer(centre,true);yield return null;hero.TestJoystickPointer(target,true);yield return null;
+        hero.TestFlightLockTap();yield return null;
+        if(!hero.Locked){Log("FAILED same-owner lock setup");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(centre,true);yield return null;
+        if(hero.Locked||hero.FlightEngaged){Log("FAILED same owner pull down did not clear latch");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(centre,false);yield return null;
+        // Pause, explicit landing and travel each cancel a latched cruise.
+        hero.TestJoystickPointer(centre,true);yield return null;hero.TestJoystickPointer(target,true);yield return null;hero.TestFlightLockTap();yield return null;
+        if(!hero.Locked){Log("FAILED pause lock setup");Application.Quit(1);yield break;}
+        ui.OpenPause();yield return null;
+        if(hero.Locked||hero.FlightEngaged||hero.FlightLockProgress>.001f){Log("FAILED pause did not clear flight latch");Application.Quit(1);yield break;}
+        ui.Close();yield return null;
+        hero.TestJoystickPointer(centre,true);yield return null;hero.TestJoystickPointer(target,true);yield return null;hero.TestFlightLockTap();yield return null;
+        hero.TestJoystickPointer(target,false);yield return null;
+        if(!hero.Locked){Log("FAILED landing lock setup");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(hero.PadRect(PeakPlayer.Pad.Fly).center,true);yield return null;
+        if(hero.Flying||hero.Locked||hero.FlightEngaged||hero.FlightLockProgress>.001f){Log("FAILED landing did not clear flight latch");Application.Quit(1);yield break;}
+        hero.TestJoystickPointer(centre,false);yield return null;
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(0,-20,true,Vector2.zero,false);yield return null;
+        hero.TestJoystickPointer(centre,true);yield return null;hero.TestJoystickPointer(target,true);yield return null;hero.TestFlightLockTap();yield return null;
+        hero.TestJoystickPointer(target,false);yield return null;
+        if(!hero.Locked){Log("FAILED travel lock setup");Application.Quit(1);yield break;}
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(0,-20,true,Vector2.zero,false);yield return null;
+        if(hero.Locked||hero.FlightEngaged||hero.FlightLockProgress>.001f){Log("FAILED travel did not clear latch");Application.Quit(1);yield break;}
+        Log("compact joystick and two-second flight latch OK");
     }
     // Presentation checks run separately; compare actual beam renderers against Unity-baked eye surfaces.
     IEnumerator PresentationScenes(GameHud ui,RecoveredFlightHero recovered)
@@ -171,21 +256,28 @@ public sealed class AutoTest : MonoBehaviour
         hero.TestHoldBeam(false);yield return null;yield return new WaitForEndOfFrame();
         if(hero.BeamLinesActive){Log("FAILED released eye beams");Application.Quit(1);yield break;}
         Log("animated pupil eye lasers OK");
-        // Physical high-speed crossing in the actual flight loop; bounded effect and rearm.
+        // Physical high-speed crossing in the actual flight loop; bounded billowing front, wake and report.
         var fx=hero.GetComponent<FlightEffects>();
-        if(!fx||!FlightEffects.SonicGateSelfTest()){Log("FAILED sonic boom threshold lifecycle");Application.Quit(1);yield break;}
+        if(!fx||!FlightEffects.SonicGateSelfTest()||!fx.TestSonicThunderWaveform()){Log("FAILED sonic boom threshold or original thunder waveform");Application.Quit(1);yield break;}
         game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(20,0,true,Vector2.zero,false);for(int i=0;i<15;i++)yield return null;
-        int booms=fx.SonicBoomCount;hero.TestPose(20,0,true,Vector2.up,true);
+        int booms=fx.SonicBoomCount,reports=fx.SonicSoundPlays;hero.TestPose(20,0,true,Vector2.up,true);
         for(int i=0;i<60&&fx.SonicBoomCount==booms;i++)yield return null;
         yield return new WaitForEndOfFrame();
-        if(fx.SonicBoomCount!=booms+1||!fx.SonicRingActive||fx.SonicCloudParticles<=0||fx.TestSonicCloudNearHero()<=0||fx.SonicCloudParticles>SonicBoom.CloudCap){Log("FAILED turbo sonic crossing speed="+hero.Speed+" booms="+fx.SonicBoomCount+" particles="+fx.SonicCloudParticles);Application.Quit(1);yield break;}
-        yield return Shot("69_sonic_boom");for(int i=0;i<35;i++)yield return null;
-        if(fx.SonicBoomCount!=booms+1||fx.SonicCloudParticles>SonicBoom.CloudCap){Log("FAILED sonic repeated while turbo held");Application.Quit(1);yield break;}
+        if(fx.SonicBoomCount!=booms+1||fx.SonicSoundPlays!=reports+1||!fx.SonicCloudActive||
+            !fx.TestSonicVolumetricFront()||fx.TestSonicCloudNearHero()<10||fx.SonicCloudParticles>SonicBoom.CloudCap){
+            Log("FAILED thick condensation crossing speed="+hero.Speed+" booms="+fx.SonicBoomCount+" particles="+fx.SonicCloudParticles+" reports="+fx.SonicSoundPlays);Application.Quit(1);yield break;}
+        yield return Shot("69_sonic_boom");
+        for(int i=0;i<3;i++)yield return null;
+        if(fx.SonicWakeBursts<2||fx.TestSonicCloudNearHero()<3||fx.SonicCloudParticles>SonicBoom.CloudCap){Log("FAILED trailing sonic cloud wake "+fx.SonicWakeBursts);Application.Quit(1);yield break;}
+        yield return Shot("69b_sonic_wake");
+        for(int i=0;i<35;i++)yield return null;
+        if(fx.SonicBoomCount!=booms+1||fx.SonicSoundPlays!=reports+1||fx.SonicCloudParticles>SonicBoom.CloudCap){Log("FAILED sonic repeated while turbo held");Application.Quit(1);yield break;}
         hero.TestPose(20,0,true,Vector2.zero,false);for(int i=0;i<75;i++)yield return null;
-        if(fx.SonicRingActive||fx.SonicBoomCount!=booms+1){Log("FAILED sonic cleanup");Application.Quit(1);yield break;}
+        if(fx.SonicCloudActive||fx.SonicCloudParticles!=0||fx.SonicBoomCount!=booms+1){Log("FAILED sonic cloud cleanup");Application.Quit(1);yield break;}
         hero.TestPose(20,0,true,Vector2.up,true);for(int i=0;i<60&&fx.SonicBoomCount==booms+1;i++)yield return null;
-        if(fx.SonicBoomCount!=booms+2){Log("FAILED sonic rearm crossing");Application.Quit(1);yield break;}
+        if(fx.SonicBoomCount!=booms+2||fx.SonicSoundPlays!=reports+2){Log("FAILED sonic rearm crossing");Application.Quit(1);yield break;}
         Log("sonic boom effect OK");
+        Log("thick irregular condensation and thunder report OK");
         // The user-approved Skyline screen uses an actual isolated recovered hero portrait and real buttons.
         game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(28,4,true,Vector2.zero,false);for(int i=0;i<18;i++)yield return null;
         yield return new WaitForEndOfFrame();var at=hero.transform.position;var rotation=hero.transform.rotation;var cameraAt=hero.View.transform.position;
@@ -318,6 +410,20 @@ public sealed class AutoTest : MonoBehaviour
             if(!v.fly){float best=1e9f;foreach(var l in game.Life.lanes){var m=(l.a+l.b)*.5f;if(m.sqrMagnitude<best&&m.y<.5f&&!Physics.CheckSphere(m+Vector3.up*1.5f,.6f)){best=m.sqrMagnitude;at=m+Vector3.up*.3f;}}}
             game.Travel(at);hero.TestPose(v.yaw,v.pitch,v.fly,Vector2.zero,false);long load=clock.ElapsedMilliseconds;
             for(int i=0;i<22;i++)yield return null;
+            if(v.name=="02_street")
+            {
+                var asphalt=Resources.Load<Material>("NYC/Materials/ground");var paving=Resources.Load<Material>("NYC/Materials/pavement");
+                if(game.City.StreetFixtureCount<=0||!game.City.StreetFixturesWithinBudget||!asphalt||!paving||
+                   asphalt.GetFloat("_StreetSurface")!=1||paving.GetFloat("_StreetSurface")!=2||game.Life.WalkerSpawnChecks<=0||game.Life.People<=0||game.Look.ActiveStreetLamps!=0)
+                {Log("FAILED street polish fixtures="+game.City.StreetFixtureCount+" walkers="+game.Life.People+" checks="+game.Life.WalkerSpawnChecks);Application.Quit(1);yield break;}
+                Log("street polish geometry, surfaces and sidewalk actors OK");
+            }
+            if(v.name=="14_night_street")
+            {
+                if(game.Look.ActiveStreetLamps<=0||game.Look.ActiveStreetLamps>game.Look.StreetLampBudget)
+                {Log("FAILED street lamp budget active="+game.Look.ActiveStreetLamps+" budget="+game.Look.StreetLampBudget);Application.Quit(1);yield break;}
+                Log("street polish local light budget OK");
+            }
             Show(ui,v.hud);
             yield return Shot(v.name);Log(v.name+" load="+load+"ms at "+hero.transform.position+" street="+game.City.StreetName(hero.transform.position)+" cars="+game.Life.Cars+" people="+game.Life.People+" | "+game.City.Stats);
         }

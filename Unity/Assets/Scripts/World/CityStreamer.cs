@@ -28,7 +28,7 @@ namespace OverPeak.World
         private sealed class Tile
         {
             public Vector2Int id; public Job detailJob,nearJob; public TileView view;
-            public bool detail,near,solid,shown,failed,sectionsInstalled; public int nearQuality; public float lastWanted,score;
+            public bool detail,near,solid,shown,failed,sectionsInstalled; public int nearQuality,streetFixtures; public float lastWanted,score;
             public readonly List<CityBreakableSection> sections=new List<CityBreakableSection>(); public Mesh bakingMesh; public byte[] audioSurface; public CityRoad[] roads; public Vector3[] lamps;
         }
         private sealed class TileView { public GameObject root,visual; public MeshFilter[] filters; public MeshRenderer[] renderers; public MeshCollider collider; public readonly long[] sizes=new long[Layers]; }
@@ -72,6 +72,15 @@ namespace OverPeak.World
         }
 
         // 0 low, 1 medium, 2 high. Near tiles are rebuilt in the background when it changes.
+        // Verification/readout of baked-in street fixtures. Counts are only from resident near geometry.
+        public int StreetFixtureCount
+        {
+            get{int sum=0;foreach(var t in tiles.Values)if(t.near)sum+=t.streetFixtures;return sum;}
+        }
+        public bool StreetFixturesWithinBudget
+        {
+            get{foreach(var t in tiles.Values)if(t.streetFixtures<0||t.streetFixtures>CityMesher.StreetFixtureCap)return false;return true;}
+        }
         public int Quality
         {
             get=>quality;
@@ -418,7 +427,7 @@ namespace OverPeak.World
                     }
                     if(step==1){Show(t,RoofTrim,d.A,3);return true;}
                     Show(t,Props,d.B,4);
-                    bool first=!t.near;t.near=true;t.nearQuality=j.quality;t.nearJob=null;t.audioSurface=j.audioSurface;t.roads=d.roads;t.lamps=d.lamps.ToArray();lampsChanged=true;
+                    bool first=!t.near;t.near=true;t.nearQuality=j.quality;t.streetFixtures=d.streetFixtures;t.nearJob=null;t.audioSurface=j.audioSurface;t.roads=d.roads;t.lamps=d.lamps.ToArray();lampsChanged=true;
                     t.view.renderers[FarTrees].enabled=false;
                     if(first)Notify(()=>RoadsLoaded?.Invoke(t.id,t.roads));
                     return false;
@@ -550,7 +559,7 @@ namespace OverPeak.World
             for(int i=RoofTrim;i<=Props;i++)Empty(t,i);
             if(t.view.filters[FarTrees].sharedMesh!=null)t.view.renderers[FarTrees].enabled=true;
             var solid=t.view.collider.sharedMesh;t.view.collider.sharedMesh=null;if(solid!=null)CityBackdrop.Dispose(solid);
-            bool told=t.near;t.bakingMesh=null;t.solid=false;t.near=false;t.audioSurface=null;t.roads=null;t.lamps=null;lampsChanged=true;
+            bool told=t.near;t.bakingMesh=null;t.solid=false;t.near=false;t.streetFixtures=0;t.audioSurface=null;t.roads=null;t.lamps=null;lampsChanged=true;
             if(told)Notify(()=>RoadsUnloaded?.Invoke(t.id));
         }
         private void Empty(Tile t,int layer)

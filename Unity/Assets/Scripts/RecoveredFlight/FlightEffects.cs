@@ -25,15 +25,24 @@ public sealed class FlightEffects : MonoBehaviour
     float shake, roll, previousSpeed, phase;
     bool wasFlying, wasGrounded, wasTurbo;
     public float ShakeAmount => shake;
+    public float WindTrailRate {get;private set;}
+    public float TurboTrailRate {get;private set;}
+    public int LandingImpactCount {get;private set;}
+    public float LastLandingImpactSpeed {get;private set;}
+    public int LandingDustParticles => dust?dust.particleCount:0;
     public int ActiveTrailParticleCount => (wind?wind.particleCount:0)+(boost?boost.particleCount:0);
     public bool TurboTrailActive => boost && boost.emission.enabled;
     public bool WindTrailActive => wind && wind.emission.enabled;
     public float CameraRoll => roll;
     public int SonicBoomCount => sonic?sonic.Count:0;
     public int SonicCloudParticles => sonic?sonic.Particles:0;
-    public bool SonicRingActive => sonic&&sonic.RingActive;
+    public bool SonicCloudActive => sonic&&sonic.CloudActive;
+    public int SonicWakeBursts => sonic?sonic.WakeBursts:0;
+    public int SonicSoundPlays => sonic?sonic.SoundPlays:0;
 #if PEAK_AUTOTEST
     public int TestSonicCloudNearHero()=>sonic?sonic.TestCloudNear(transform.position):0;
+    public bool TestSonicVolumetricFront()=>sonic&&sonic.TestVolumetricFront();
+    public bool TestSonicThunderWaveform()=>sonic&&sonic.TestThunderWaveform();
 #endif
     public static bool SonicGateSelfTest()=>SonicBoomGate.SelfTest();
     public float MotionEffectsStrength {get;set;}=1f;
@@ -49,9 +58,11 @@ public sealed class FlightEffects : MonoBehaviour
         material=new Material(shader){name="Recovered flight effects"};
         material.mainTexture=SoftDot;
         sonic=gameObject.AddComponent<SonicBoom>();sonic.Initialize(material);
-        wind=Create("WindTrailEffect",100,new Vector2(.2f,.5f),new Vector2(5,12),new Vector2(.025f,.06f),new Color(.85f,.94f,1,.22f),true,true);
-        boost=Create("SpeedTrails / WindBoost",100,new Vector2(1,2),new Vector2(65,75),new Vector2(.025f,.05f),new Color(.85f,.95f,1,.15f),true,true);
-        dust=Create("SlamSmoke",100,new Vector2(.7f,1.4f),new Vector2(1.5f,5),new Vector2(.6f,1.5f),new Color(.75f,.71f,.65f,.3f),false,false);
+        wind=Create("WindTrailEffect",100,new Vector2(.22f,.5f),new Vector2(7,16),new Vector2(.035f,.08f),new Color(.85f,.94f,1,.34f),true,true);
+        boost=Create("SpeedTrails / WindBoost",100,new Vector2(.75f,1.2f),new Vector2(65,85),new Vector2(.035f,.075f),new Color(.85f,.95f,1,.24f),true,true);
+        dust=Create("SlamSmoke",100,new Vector2(.7f,1.4f),new Vector2(1.5f,5),new Vector2(.6f,1.5f),new Color(.75f,.71f,.65f,.4f),false,false);
+        // Expanding dust puffs rather than a geometric ring; particles fade while settling.
+        if(dust){var size=dust.sizeOverLifetime;size.enabled=true;size.size=new ParticleSystem.MinMaxCurve(1,new AnimationCurve(new Keyframe(0,.7f),new Keyframe(.2f,1.2f),new Keyframe(1,1.75f)));}
         burst=Create("FlightImpactSmokeTrail",50,new Vector2(.3f,.5f),new Vector2(5,10),new Vector2(.15f,.35f),new Color(.92f,.94f,1,.30f),false,false);
         wasFlying=player.Flying;wasGrounded=body.isGrounded;
     }
@@ -84,23 +95,48 @@ public sealed class FlightEffects : MonoBehaviour
         p.transform.position=center;p.transform.rotation=Quaternion.LookRotation(direction,Vector3.up);
         var e=p.emission;e.enabled=active;e.rateOverTime=active?rate:0;if(active&&!p.isPlaying)p.Play();
     }
+    void EmitLandingDust(float speed)
+    {
+        LastLandingImpactSpeed=speed;LandingImpactCount++;
+        if(!dust)return;
+        if(!dust.isPlaying)dust.Play();
+        int count=PeakFlightResponse.LandingDustCount(speed);
+        float strength=PeakFlightResponse.ImpactStrength(speed);
+        var surface=player.city?player.city.AudioSurface(transform.position):FoleySurface.Unknown;
+        Color tint=surface==FoleySurface.Water?new Color(.72f,.84f,.90f,.5f):surface==FoleySurface.Dirt?new Color(.65f,.55f,.43f,.54f):new Color(.79f,.75f,.69f,.48f);
+        Vector3 origin=transform.position+Vector3.up*.08f;
+        // Golden-angle distribution yields low, irregular radial dust without
+        // touching the game's Random state or allocating per contact.
+        for(int i=0;i<count;i++){
+            float a=i*2.399963f,variation=.5f+.5f*Mathf.Sin(i*7.13f+.2f);
+            Vector3 outwards=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
+            var particle=new ParticleSystem.EmitParams {
+                position=origin+outwards*Mathf.Lerp(.12f,.45f,variation),
+                velocity=outwards*Mathf.Lerp(1.2f,6.5f,strength)*Mathf.Lerp(.6f,1.2f,variation)+Vector3.up*Mathf.Lerp(.2f,1.5f,variation)*Mathf.Lerp(.5f,1.1f,strength),
+                startLifetime=Mathf.Lerp(.45f,1.5f,strength)*Mathf.Lerp(.75f,1.15f,variation),
+                startSize=Mathf.Lerp(.3f,1.35f,strength)*Mathf.Lerp(.7f,1.25f,variation),
+                startColor=tint,applyShapeToPosition=false
+            };
+            dust.Emit(particle,1);
+        }
+    }
     void LateUpdate()
     {
         if(sonic)sonic.SetPaused(Time.timeScale<=0);
         if(!player||!player.View||Time.deltaTime<=0)return;
         float dt=Mathf.Min(Time.deltaTime,.08f),speed=player.Speed;
-        float fast=player.Flying&&player.FlightEngaged?Mathf.Clamp01((speed-10)/60):0;
+        float fast=player.Flying&&player.FlightEngaged?PeakFlightResponse.Wake(speed):0;
         float intensity=Mathf.Clamp01(MotionEffectsStrength);
         bool grounded=body.isGrounded, turbo=player.Flying&&player.Turbo;
-        bool landing=grounded&&!wasGrounded&&!player.Flying;
-        bool blocked=wasFlying&&player.Flying&&player.FlightEngaged&&previousSpeed>35&&speed<previousSpeed*.35f;
-        if(landing&&dust){dust.transform.position=transform.position;dust.transform.rotation=Quaternion.Euler(-90,0,0);dust.Emit(Mathf.Clamp(Mathf.RoundToInt(previousSpeed*2),12,60));}
+        float landingSpeed=player.LandingImpactSpeed;bool landing=landingSpeed>=PeakFlightResponse.LandingThreshold;
+        bool blocked=!landing&&wasFlying&&player.Flying&&player.FlightEngaged&&previousSpeed>35&&speed<previousSpeed*.35f;
+        if(landing)EmitLandingDust(landingSpeed);
         if((blocked||turbo&&!wasTurbo)&&burst){
             burst.transform.position=transform.position+Vector3.up;
             burst.Emit(blocked?30:18);
         }
-        float impact=landing?Mathf.Clamp01(previousSpeed/28f):blocked?.65f:0;
-        shake=Mathf.Max(shake*Mathf.Exp(-5*dt),impact);
+        float impact=landing?PeakFlightResponse.ImpactStrength(landingSpeed):blocked?.65f:0;
+        shake=Mathf.Max(shake*Mathf.Exp(-7*dt),impact);
         Vector3 flightDirection=player.Velocity.sqrMagnitude>1?player.Velocity.normalized:player.View.transform.forward;
         if(sonic)
         {
@@ -110,9 +146,11 @@ public sealed class FlightEffects : MonoBehaviour
             if(sonic.Count!=previousBoom)shake=Mathf.Max(shake,.85f);
         }
         Vector3 center=transform.position+Vector3.up*.9f-flightDirection*.6f;
-        Trail(wind,fast>.05f,12+fast*22,center,-flightDirection);
+        WindTrailRate=fast>.04f?14+fast*55:0;
+        Trail(wind,WindTrailRate>0,WindTrailRate,center,-flightDirection);
         // Spawn speed streaks in a volume ahead of camera, moving opposite travel.
-        Trail(boost,turbo&&fast>.35f,35,player.View.transform.position+flightDirection*6,-flightDirection);
+        TurboTrailRate=turbo&&fast>.28f?28+fast*25:0;
+        Trail(boost,TurboTrailRate>0,TurboTrailRate,player.View.transform.position+flightDirection*6,-flightDirection);
         roll=Mathf.Lerp(roll,player.Flying?Mathf.Clamp((hero?hero.Bank:0)*.17f,-4,4):0,1-Mathf.Exp(-5*dt));
         phase+=dt*(turbo?24:13);
 #if PEAK_AUTOTEST
@@ -129,7 +167,7 @@ public sealed class FlightEffects : MonoBehaviour
     public void ResetEffects()
     {
         if(sonic)sonic.ResetEffect();if(foley)foley.ResetFoley();
-        shake=roll=previousSpeed=phase=0;wasFlying=player.Flying;wasGrounded=body.isGrounded;wasTurbo=false;
+        shake=roll=previousSpeed=phase=WindTrailRate=TurboTrailRate=LastLandingImpactSpeed=0;wasFlying=player.Flying;wasGrounded=body.isGrounded;wasTurbo=false;
         foreach(var p in new[]{wind,boost,dust,burst})if(p){p.Clear();var e=p.emission;e.enabled=false;}
     }
     void OnDestroy(){if(material)Destroy(material);}

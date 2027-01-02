@@ -2,7 +2,7 @@ name: Test flight
 on:
   workflow_dispatch:
   push:
-    branches: [development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2, dot/overpeak-gameplay-1.0.3, development/hero-polish, dot/camera-map-peaceful-1.0.5, dot/original-expansion-1.0.6]
+    branches: [development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2, dot/overpeak-gameplay-1.0.3, development/hero-polish, dot/camera-map-peaceful-1.0.5, dot/original-expansion-1.0.6, dot/flight-polish-1.0.7]
     paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','Tools/restore_recovered_pedestrians.py','AssetPacks/Pedestrians/**','AssetPacks/PedestrianMotions/**','AssetPacks/RecoveredTraffic.json.gz','.github/workflows/test-flight.yml']
 concurrency:
   group: test-flight-${{ github.ref }}
@@ -89,7 +89,12 @@ jobs:
           path: shots
       - name: The flight must finish
         run: |
-          if [ "${{ matrix.part }}" = hero ]; then grep -q "PeakTest: DONE hero" shots/player.log; exit; fi
+          if [ "${{ matrix.part }}" = hero ]; then
+            grep -q "PeakTest: measured landing impact and bounded dust shake OK" shots/player.log
+            grep -q "PeakTest: eased flight speed and progressive wind cape OK" shots/player.log
+            grep -q "PeakTest: DONE hero" shots/player.log
+            exit
+          fi
           if [ "${{ matrix.part }}" = expansion ]; then
             grep -q "PeakTest: original outfits and paint OK" shots/player.log
             grep -q "PeakTest: original flight challenges and records OK" shots/player.log
@@ -109,6 +114,7 @@ jobs:
           if [ "${{ matrix.part }}" = presentation ]; then
             grep -q "PeakTest: animated pupil eye lasers OK" shots/player.log
             grep -q "PeakTest: sonic boom effect OK" shots/player.log
+            grep -q "PeakTest: thick irregular condensation and thunder report OK" shots/player.log
             grep -q "PeakTest: Skyline pause menu OK" shots/player.log
             grep -q "PeakTest: DONE presentation" shots/player.log
             exit
@@ -118,11 +124,14 @@ jobs:
             grep -q "PeakTest: minimap navigation OK" shots/player.log
             grep -q "PeakTest: peaceful free roam OK" shots/player.log
             grep -q "PeakTest: two-stage joystick hover and flight OK" shots/player.log
+            grep -q "PeakTest: compact joystick and two-second flight latch OK" shots/player.log
             grep -q "PeakTest: DONE quality" shots/player.log
             exit
           fi
           grep -q "PeakHero: RECOVERED READY bones=65 tracks=63" shots/player.log
           grep -q "PeakTest: recovered touch controls OK" shots/player.log
+          grep -q "PeakTest: street polish geometry, surfaces and sidewalk actors OK" shots/player.log
+          grep -q "PeakTest: street polish local light budget OK" shots/player.log
           grep -q "PeakTest: recovered 15_hover state=hover clip=1907" shots/player.log
           grep -q "PeakTest: recovered 16_cruise state=flight clip=1891" shots/player.log
           grep -q "PeakTest: recovered 17_turbo state=turbo clip=1875" shots/player.log

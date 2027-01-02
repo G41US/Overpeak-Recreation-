@@ -196,9 +196,59 @@ namespace OverPeak.World
                 }
             }
             if(!city||road.elevated)return;
+            if(quality>0&&room>18)StreetFixtures(lo,hi,half,id,quality);
             if(room>40)Hydrant(lo+room*.5f+6,(id&1)==0?1:-1,half,id);
         }
 
+        // Street utility covers and curb drains are tiny, shared-mesh details, not individual GameObjects.
+        // Hard cap per 512m tile keeps their geometry independent of street density. Keep the existing road clear.
+        internal const int StreetFixtureCap=56;
+        private void StreetFixtures(float lo,float hi,float half,int id,int quality)
+        {
+            float length=hi-lo,spacing=quality==1?58:38;
+            for(float s=lo+Mathf.Min(length*.42f,spacing*.5f);s<hi-5&&o.streetFixtures<StreetFixtureCap;s+=spacing)
+            {
+                var p=At(s,out var direction);var f=new Vector3(direction.x,0,direction.y);
+                var r=new Vector3(direction.y,0,-direction.x);
+                float side=(Hash(tile.tx,tile.tz,id+(int)s)&1)==0?1:-1;
+                var drain=p+r*(half-.38f)*side;
+                if(!net.OnRoad(drain.x,drain.z,drain.y,.3f,id)&&o.streetFixtures<StreetFixtureCap)
+                {
+                    drain.y+=.039f;
+                    Stamp(drain,r,f,.30f,.44f,Rgb(0x373A39));
+                    Stamp(drain+Vector3.up*.003f,r,f,.245f,.385f,Rgb(0x707470));
+                    for(int k=-2;k<=2;k++)Stamp(drain+f*(k*.137f)+Vector3.up*.006f,r,f,.205f,.038f,Rgb(0x262C2D));
+                    o.streetFixtures++;
+                }
+                var cover=p+r*(half*.66f)*-side;
+                if(quality==2&&!net.OnRoad(cover.x,cover.z,cover.y,.4f,id)&&o.streetFixtures<StreetFixtureCap)
+                {
+                    cover.y+=.039f;
+                    Stamp(cover,r,f,.58f,.53f,Rgb(0x454545)); // the local resurfaced asphalt
+                    Disk(cover+Vector3.up*.003f,.39f,Rgb(0x272C30));
+                    Disk(cover+Vector3.up*.006f,.32f,Rgb(0x656768));
+                    for(int k=-2;k<=2;k++)Stamp(cover+f*(k*.093f)+Vector3.up*.009f,r,f,.22f,.014f,Rgb(0x383D40));
+                    o.streetFixtures++;
+                }
+            }
+        }
+        private void Stamp(Vector3 at,Vector3 r,Vector3 f,float w,float h,Color32 color)
+        {
+            var m=o.B;m.Plain(color);
+            r*=w;f*=h;
+            m.Quad(Markings,at-r-f,at-r+f,at+r+f,at+r-f,CityMeshBuffer.Up);
+        }
+        private void Disk(Vector3 at,float radius,Color32 color)
+        {
+            const int sides=12;
+            var m=o.B;m.Plain(color);int center=m.Vertex(at.x,at.y,at.z,CityMeshBuffer.Up,0,0);
+            for(int i=0;i<sides;i++)
+            {
+                float a=-i*(2*Mathf.PI/sides);
+                m.Vertex(at.x+Mathf.Cos(a)*radius,at.y,at.z+Mathf.Sin(a)*radius,CityMeshBuffer.Up,0,0);
+            }
+            for(int i=0;i<sides;i++)m.Tri(Markings,center,center+1+i,center+1+(i+1)%sides);
+        }
         // A painted strip from s0 to s1, following the road, offset to its right.
         private void Strip(float s0,float s1,float offset,float width,Color32 color)
         {

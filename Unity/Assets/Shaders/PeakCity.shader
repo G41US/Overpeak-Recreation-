@@ -24,7 +24,7 @@ Shader "Peak/City" {
  #endif
  UNITY_DECLARE_TEX2DARRAY(_Facade);
  UNITY_DECLARE_TEX2DARRAY(_Detail);
- sampler2D _Grime; half _Bump; float _CityNight,_RowFlip,_CityWet;
+ sampler2D _Grime; half _Bump; float _CityNight,_RowFlip,_CityWet,_CityLookQuality;
  struct Input { float2 wall; float4 dims; float4 tint : COLOR; float3 worldPos; float3 face; };
  void vert(inout appdata_full v, out Input o)
  {
@@ -50,6 +50,21 @@ Shader "Peak/City" {
   float2 grime=tex2D(_Grime,float2(IN.wall.x/19.0+IN.tint.a*7.3,IN.wall.y/23.0+IN.tint.a*3.1)).rg;
  #endif
   CitySurf s=CityShade(c,tex,det,grime,style,IN.wall,IN.dims,IN.tint,_CityNight);
+ #ifndef CITY_LOW
+  // At pedestrian distance, shallow masonry and aged cladding have fine surface breakup.
+  // Glass, signs, distant facades and low quality retain the cheaper original path.
+  float close=(1-smoothstep(20,95,length(IN.worldPos-_WorldSpaceCameraPos)))*step(.5,_CityLookQuality);
+  if(close>.001 && c.kind<3.5)
+  {
+    float wallness=1-det.z;
+    float2 fine=tex2D(_Grime,float2(IN.wall.x/.53,IN.wall.y/.77)+IN.tint.a*13.7).rg;
+    float mineral=(fine.x-.5)*.19;
+    float streak=(grime.x-.5)*.17*smoothstep(6,0,IN.wall.y);
+    s.albedo*=1+close*wallness*(mineral+streak);
+    s.smooth_=saturate(s.smooth_-close*wallness*(fine.y-.4)*.10);
+    s.nrm*=1+close*wallness*.12;
+  }
+ #endif
   float wet=saturate(_CityWet)*lerp(.40,1,saturate(n.y))*(1-det.z);
   o.Albedo=s.albedo*lerp(1,.77,wet); o.Specular=s.f0; o.Smoothness=lerp(s.smooth_,max(.60,s.smooth_),wet); o.Occlusion=s.occ; o.Emission=s.emission; o.Alpha=1;
   float2 xy=s.nrm*_Bump;

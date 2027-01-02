@@ -22,9 +22,9 @@ namespace OverPeak.EditorTools
 
             Directory.CreateDirectory(Out);AssetDatabase.Refresh();
             Save("city","Peak/City",m=>{m.SetTexture("_Facade",facade);m.SetTexture("_Detail",detail);m.SetTexture("_Grime",grime);m.SetFloat("_RowFlip",bottomFirst?1:0);});
-            void Ground(string name,Texture2D c,Texture2D n,float tile,Color tint,Action<Material> more=null)=>Save(name,"Peak/CityGround",m=>{m.SetTexture("_MainTex",c);m.SetTexture("_BumpMap",n);m.SetTexture("_Grime",grime);m.SetFloat("_Tile",tile);m.SetColor("_Color",tint);more?.Invoke(m);});
-            Ground("ground",asphalt,asphaltN,8,Color.white,m=>m.SetFloat("_Patches",1));
-            Ground("pavement",pavement,pavementN,6,new Color(.93f,.92f,.90f),m=>m.SetFloat("_Mix",0));
+            void Ground(string name,Texture2D c,Texture2D n,float tile,Color tint,Action<Material> more=null)=>Save(name,"Peak/CityGround",m=>{m.SetTexture("_MainTex",c);m.SetTexture("_BumpMap",n);m.SetTexture("_Grime",grime);m.SetFloat("_Tile",tile);m.SetFloat("_StreetSurface",0);m.SetColor("_Color",tint);more?.Invoke(m);});
+            Ground("ground",asphalt,asphaltN,8,Color.white,m=>{m.SetFloat("_Patches",1);m.SetFloat("_StreetSurface",1);});
+            Ground("pavement",pavement,pavementN,6,new Color(.93f,.92f,.90f),m=>{m.SetFloat("_Mix",0);m.SetFloat("_StreetSurface",2);});
             Ground("grass",grass,grassN,4,Color.white);
             Ground("garden",grass,grassN,3,new Color(1f,.93f,.82f));
             Ground("land",asphalt,asphaltN,40,new Color(1.25f,1.2f,1.12f));
