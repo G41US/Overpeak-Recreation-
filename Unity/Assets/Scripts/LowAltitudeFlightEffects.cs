@@ -12,6 +12,7 @@ public sealed class LowAltitudeFlightEffects : MonoBehaviour
     PeakPlayer player;
     CharacterController body;
     Material material;
+    Texture2D wakeTexture;
     ParticleSystem surfaceWake,wallWake;
     float nextProbe,surfaceCredit,wallCredit;
     int serial,tier=2;
@@ -43,7 +44,17 @@ public sealed class LowAltitudeFlightEffects : MonoBehaviour
     {
         player=GetComponent<PeakPlayer>();body=GetComponent<CharacterController>();
         var shader=Shader.Find("Sprites/Default");if(!shader)return;
-        material=new Material(shader){name="Original low-altitude flight wake",mainTexture=FlightEffects.SoftDot};
+        // A broad, softly feathered centre keeps a surface plume visible at the
+        // cinematic camera distance; the narrow wind-trail dot was nearly invisible.
+        wakeTexture=new Texture2D(32,32,TextureFormat.RGBA32,false){name="Feathered wake mist",wrapMode=TextureWrapMode.Clamp};
+        var pixels=new Color32[32*32];
+        for(int y=0;y<32;y++)for(int x=0;x<32;x++){
+            float radius=new Vector2((x-15.5f)/15.5f,(y-15.5f)/15.5f).magnitude;
+            float alpha=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.19f,.98f,radius));
+            pixels[y*32+x]=new Color32(255,255,255,(byte)Mathf.RoundToInt(alpha*255));
+        }
+        wakeTexture.SetPixels32(pixels);wakeTexture.Apply(false,true);
+        material=new Material(shader){name="Original low-altitude flight wake",mainTexture=wakeTexture};
         surfaceWake=Create("Surface wake / spray and pavement dust",SurfaceCapacity,false);
         wallWake=Create("Facade wake / wind shear",WallCapacity,true);
     }
@@ -131,15 +142,15 @@ public sealed class LowAltitudeFlightEffects : MonoBehaviour
         int i=++serial;bool water=kind==WakeSurface.Water;float q=Noise(i,3),r=Noise(i,8);
         Vector3 side=Vector3.Cross(Vector3.up,forward)*(i%2==0?1:-1);
         Vector3 point=ground+Vector3.ProjectOnPlane(at-probeAt,Vector3.up);
-        float width=Mathf.Lerp(.55f,2.0f,q);Vector3 spread=side*width-forward*(.4f+r*1.5f);
+        float width=Mathf.Lerp(.55f,2.45f,q);Vector3 spread=side*width-forward*(.4f+r*1.5f);
         // A splash has fine white droplets/mist and a lateral fan. Land dust
         // stays muted and relatively close to the road, tinted by surface.
-        Color tint=water?Color.Lerp(new Color(.69f,.88f,.96f,.42f),new Color(.96f,.99f,1,.78f),q):
-            terrain==FoleySurface.Dirt||terrain==FoleySurface.Sand?new Color(.74f,.65f,.51f,.40f):new Color(.71f,.70f,.67f,.35f);
-        float life=water?Mathf.Lerp(.35f,.78f,r):Mathf.Lerp(.55f,1.1f,r);
+        Color tint=water?Color.Lerp(new Color(.69f,.88f,.96f,.58f),new Color(.96f,.99f,1,.90f),q):
+            terrain==FoleySurface.Dirt||terrain==FoleySurface.Sand?new Color(.74f,.65f,.51f,.55f):new Color(.71f,.70f,.67f,.48f);
+        float life=water?Mathf.Lerp(.45f,.95f,r):Mathf.Lerp(.65f,1.2f,r);
         var p=new ParticleSystem.EmitParams{position=point+spread+Vector3.up*.12f,
-            velocity=-forward*Mathf.Lerp(2.0f,6.5f,q)+side*Mathf.Lerp(2,6,r)+Vector3.up*(water?Mathf.Lerp(1.3f,4.2f,q):Mathf.Lerp(.5f,1.5f,q)),
-            startSize=water?Mathf.Lerp(.21f,.58f,q):Mathf.Lerp(.42f,.82f,q),startColor=tint,startLifetime=life,applyShapeToPosition=false};
+            velocity=-forward*Mathf.Lerp(2.0f,6.5f,q)+side*Mathf.Lerp(2,6,r)+Vector3.up*(water?Mathf.Lerp(2.0f,5.4f,q):Mathf.Lerp(.65f,1.9f,q)),
+            startSize=water?Mathf.Lerp(.42f,1.0f,q):Mathf.Lerp(.60f,1.24f,q),startColor=tint,startLifetime=life,applyShapeToPosition=false};
         surfaceWake.Emit(p,1);
         if(water)WaterBursts++;else StreetBursts++;
     }
@@ -153,8 +164,8 @@ public sealed class LowAltitudeFlightEffects : MonoBehaviour
         Vector3 point=wall+wallNormal*Mathf.Lerp(.65f,1.65f,q)+tangent*Vector3.Dot(at-probeAt,tangent);
         var p=new ParticleSystem.EmitParams{position=point+Vector3.up*Mathf.Lerp(-.5f,1.4f,r),
             velocity=-tangent*Mathf.Lerp(6,18,q)+wallNormal*Mathf.Lerp(.4f,1.1f,r),
-            startLifetime=Mathf.Lerp(.24f,.5f,q),startSize=Mathf.Lerp(.08f,.16f,r),
-            startColor=new Color(.89f,.95f,1,.22f),applyShapeToPosition=false};
+            startLifetime=Mathf.Lerp(.24f,.5f,q),startSize=Mathf.Lerp(.10f,.23f,r),
+            startColor=new Color(.89f,.95f,1,.32f),applyShapeToPosition=false};
         wallWake.Emit(p,1);WallBursts++;
     }
     void LateUpdate()
@@ -173,7 +184,7 @@ public sealed class LowAltitudeFlightEffects : MonoBehaviour
         if(wallWake&&wallWake.main.maxParticles!=WallLimit(tier)){var m=wallWake.main;m.maxParticles=WallLimit(tier);}
         float density=tier==0?.48f:tier==1?.73f:1f;
         // Bounded fixed-rate emission while fast, never a full-screen burst.
-        float surfaceRate=(kind==WakeSurface.Water?70:44)*density;
+        float surfaceRate=(kind==WakeSurface.Water?100:64)*density;
         surfaceCredit=surfacePower>.015f?Mathf.Min(8,surfaceCredit+surfaceRate*surfacePower*dt):0;
         wallCredit=wallPower>.015f?Mathf.Min(6,wallCredit+64*density*wallPower*dt):0;
         while(surfaceCredit>=1){surfaceCredit--;EmitSurface(at,forward);}
@@ -192,5 +203,5 @@ public sealed class LowAltitudeFlightEffects : MonoBehaviour
         if(surfaceWake)surfaceWake.Clear();if(wallWake)wallWake.Clear();
     }
     void OnDisable()=>ResetEnvironmentalWake();
-    void OnDestroy(){if(material)Destroy(material);}
+    void OnDestroy(){if(material)Destroy(material);if(wakeTexture)Destroy(wakeTexture);}
 }

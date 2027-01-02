@@ -2,7 +2,7 @@ name: Test flight
 on:
   workflow_dispatch:
   push:
-    branches: [development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2, dot/overpeak-gameplay-1.0.3, development/hero-polish, dot/camera-map-peaceful-1.0.5, dot/original-expansion-1.0.6, dot/flight-polish-1.0.7, dot/flight-polish-1.0.7-ui, dot/cinematic-flight-1.0.8]
+    branches: [development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2, dot/overpeak-gameplay-1.0.3, development/hero-polish, dot/camera-map-peaceful-1.0.5, dot/original-expansion-1.0.6, dot/flight-polish-1.0.7, dot/flight-polish-1.0.7-ui, dot/cinematic-flight-1.0.8, dot/cinematic-flight-1.0.8-wake]
     paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','Tools/restore_recovered_pedestrians.py','AssetPacks/Pedestrians/**','AssetPacks/PedestrianMotions/**','AssetPacks/RecoveredTraffic.json.gz','.github/workflows/test-flight.yml']
 concurrency:
   group: test-flight-${{ github.ref }}

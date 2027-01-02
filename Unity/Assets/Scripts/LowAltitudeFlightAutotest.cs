@@ -43,12 +43,12 @@ public static class LowAltitudeFlightAutotest
             for(int i=0;i<65;i++){yield return null;if(visible())yield break;}
         }
         int streets=fx.StreetBursts;
-        yield return Fly(street,streetDirection,()=>fx.SurfaceParticles>=3&&fx.StreetBursts>streets&&fx.ActiveSurface==LowAltitudeFlightEffects.WakeSurface.Street);
+        yield return Fly(street,streetDirection,()=>fx.SurfaceParticles>=6&&fx.StreetBursts>streets&&fx.ActiveSurface==LowAltitudeFlightEffects.WakeSurface.Street);
         if(fx.ActiveSurface!=LowAltitudeFlightEffects.WakeSurface.Street||fx.StreetBursts<=streets||fx.SurfaceParticles<2||fx.SurfaceParticles>LowAltitudeFlightEffects.SurfaceLimit(game.City.Quality)){
             log("FAILED real street flight dust speed="+hero.Speed+" particles="+fx.SurfaceParticles+" strength="+fx.SurfaceStrength+" from="+street+" at="+hero.transform.position);Application.Quit(1);yield break;}
         yield return shot("79a_low_street_dust");
         int walls=fx.WallBursts;
-        yield return Fly(facade,facadeDirection,()=>fx.WallParticles>=2&&fx.WallBursts>walls&&fx.WallStrength>0);
+        yield return Fly(facade,facadeDirection,()=>fx.WallParticles>=3&&fx.WallBursts>walls&&fx.WallStrength>0);
         if(fx.WallBursts<=walls||fx.WallParticles==0||fx.WallParticles>LowAltitudeFlightEffects.WallLimit(game.City.Quality)||fx.EnvironmentalWind<=0){
             log("FAILED real building fly-by wind pos="+hero.transform.position+" candidate="+facade+" strength="+fx.WallStrength+" particles="+fx.WallParticles);Application.Quit(1);yield break;}
         yield return shot("79b_facade_wind");
@@ -60,7 +60,7 @@ public static class LowAltitudeFlightAutotest
         if(waterProbe.kind!=LowAltitudeFlightEffects.WakeSurface.Water||waterProbe.surface<=.10f){
             log("FAILED actual Hudson river detection "+waterProbe.kind+" strength="+waterProbe.surface);Application.Quit(1);yield break;}
         int water=fx.WaterBursts;
-        yield return Fly(river,riverDirection,()=>fx.SurfaceParticles>=4&&fx.WaterBursts>water&&fx.ActiveSurface==LowAltitudeFlightEffects.WakeSurface.Water);
+        yield return Fly(river,riverDirection,()=>fx.SurfaceParticles>=10&&fx.WaterBursts>water&&fx.ActiveSurface==LowAltitudeFlightEffects.WakeSurface.Water);
         if(fx.ActiveSurface!=LowAltitudeFlightEffects.WakeSurface.Water||fx.WaterBursts<=water||fx.SurfaceParticles<2||fx.SurfaceParticles>LowAltitudeFlightEffects.SurfaceLimit(game.City.Quality)){
             log("FAILED actual Hudson water spray speed="+hero.Speed+" particles="+fx.SurfaceParticles+" strength="+fx.SurfaceStrength);Application.Quit(1);yield break;}
         yield return shot("79c_hudson_water_spray");
