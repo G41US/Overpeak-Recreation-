@@ -41,7 +41,9 @@ public static class PeakWaterLandmarkAutotest
         game.Travel(point+Vector3.up*5+Vector3.back*3);hero.TestPose(0,18,true,Vector2.zero,false);
         for(int i=0;i<60&&!boat.gameObject.activeSelf;i++)yield return null;
         if(!boat.gameObject.activeSelf||!hero.TestHold(boat)||!boat.IsHeld){log("FAILED boat lift integration");Application.Quit(1);yield break;}
-        for(int i=0;i<12;i++)yield return null;yield return shot("94a_held_boat");
+        for(int i=0;i<45&&hero.HeldWorld==boat&&!boat.CarryAttached;i++)yield return null;
+        if(hero.HeldWorld!=boat||!boat.CarryAttached){log("FAILED actual waterline boat carry acquisition");Application.Quit(1);yield break;}
+        yield return shot("94a_held_boat");
         Vector3 release=hero.transform.position+Vector3.forward*3;release.y=PeakWaterMovement.Surface+.35f;
         if(!hero.ReleaseHeldAt(boat,release)||!boat.Detached||boat.IsHeld){log("FAILED released boat");Application.Quit(1);yield break;}
         for(int i=0;i<10;i++)yield return null;boat.Impact(500,Vector3.forward);for(int i=0;i<12;i++)yield return null;

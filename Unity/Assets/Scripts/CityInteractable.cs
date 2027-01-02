@@ -58,6 +58,9 @@ public sealed class CityInteractable : MonoBehaviour
     public float ThrowSpeed=>Type==Kind.Person?8:Mathf.Clamp(34*Mathf.Pow(1200/Mathf.Max(CarryMass,40),.20f),15,47);
     float holdStarted;
     bool carryPoseClear;
+    PeakFloatingCarrier floatingCarry;
+    static readonly Collider[] carryOverlapHits=new Collider[32];
+    static readonly RaycastHit[] carrySweepHits=new RaycastHit[32];
     Vector3 holdOrigin;
     Quaternion holdRotation;
     const int CarrySceneryMask=Physics.DefaultRaycastLayers&~(1<<2)&~(1<<4);
@@ -92,7 +95,18 @@ public sealed class CityInteractable : MonoBehaviour
     {
         Vector3 center=root+rotation*CarryBounds.center;
         Vector3 half=Vector3.Max(Vector3.one*.04f,CarryBounds.extents*.92f);
-        return !Physics.CheckBox(center,half,rotation,CarrySceneryMask,QueryTriggerInteraction.Ignore);
+        if(!floatingCarry)return !Physics.CheckBox(center,half,rotation,CarrySceneryMask,QueryTriggerInteraction.Ignore);
+        int count=Physics.OverlapBoxNonAlloc(center,half,carryOverlapHits,rotation,CarrySceneryMask,QueryTriggerInteraction.Ignore);
+        // Saturation is conservatively blocked; the query did not prove the
+        // entire result set is clear. No ordinary actor or real obstacle is skipped.
+        if(count>=carryOverlapHits.Length)return false;
+        for(int i=0;i<count;i++)
+        {
+            var obstruction=carryOverlapHits[i];
+            if(!obstruction)continue;
+            if(!floatingCarry.IgnoreCarryFloor(obstruction,root)||!floatingCarry.IgnoreCarryFloor(obstruction,center))return false;
+        }
+        return true;
     }
     public Vector3 CarryWorldCenter=>transform.position+transform.rotation*CarryBounds.center;
     public bool CarryReactionActive=>recovered&&recovered.HeroCarried;
@@ -129,7 +143,7 @@ public sealed class CityInteractable : MonoBehaviour
     {
         if(!isActiveAndEnabled||!body||IsHeld||(Type!=Kind.Person&&IsDamaged))return false;
         CancelRagdollForHold();RagdollRecovered=false;
-        carryPoseClear=false;CaptureCarryBounds();holdOrigin=transform.position;holdRotation=transform.rotation;holdStarted=Time.time;
+        carryPoseClear=false;floatingCarry=GetComponent<PeakFloatingCarrier>();CaptureCarryBounds();holdOrigin=transform.position;holdRotation=transform.rotation;holdStarted=Time.time;
         if(!body.isKinematic){body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
         body.collisionDetectionMode=CollisionDetectionMode.Discrete;
         body.interpolation=RigidbodyInterpolation.None;body.isKinematic=true;body.useGravity=false;
@@ -150,7 +164,29 @@ public sealed class CityInteractable : MonoBehaviour
             // vehicle through narrow scenery even when both endpoints are clear.
             Vector3 from=CarryWorldCenter,delta=next+facing*CarryBounds.center-from;
             float distance=delta.magnitude;
-            if(distance>.02f&&Physics.BoxCast(from,Vector3.Max(Vector3.one*.035f,CarryBounds.extents*.85f),delta/distance,out _,transform.rotation,distance,CarrySceneryMask,QueryTriggerInteraction.Ignore))return false;
+            if(distance>.02f)
+            {
+                Vector3 half=Vector3.Max(Vector3.one*.035f,CarryBounds.extents*.85f);
+                if(!floatingCarry)
+                {
+                    if(Physics.BoxCast(from,half,delta/distance,out _,transform.rotation,distance,CarrySceneryMask,QueryTriggerInteraction.Ignore))return false;
+                }
+                else
+                {
+                    int count=Physics.BoxCastNonAlloc(from,half,delta/distance,carrySweepHits,transform.rotation,distance,CarrySceneryMask,QueryTriggerInteraction.Ignore);
+                    if(count>=carrySweepHits.Length)return false;
+                    for(int i=0;i<count;i++)
+                    {
+                        var obstruction=carrySweepHits[i].collider;
+                        if(!obstruction)continue;
+                        // Both ends and midpoint must remain open water before
+                        // the artificial slab is skipped for the boat only.
+                        if(!floatingCarry.IgnoreCarryFloor(obstruction,from)||
+                           !floatingCarry.IgnoreCarryFloor(obstruction,from+delta*.5f)||
+                           !floatingCarry.IgnoreCarryFloor(obstruction,from+delta))return false;
+                    }
+                }
+            }
         }
         transform.SetPositionAndRotation(next,facing);carryPoseClear=true;return true;
     }

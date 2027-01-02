@@ -9,6 +9,9 @@ public sealed class PeakFloatingCarrier : MonoBehaviour
     public CityInteractable Actor=>actor;
     public bool IsWreck=>actor&&actor.VisualDestroyed;
     public bool WreckVisible=>wreck&&wreck.gameObject.activeInHierarchy;
+    // Only river/ocean boats may ignore this exact artificial backdrop slab.
+    // Real shoreline/deck/building colliders never pass this predicate.
+    public bool IgnoreCarryFloor(Collider candidate,Vector3 at)=>boat&&candidate&&candidate==floor&&CityGame.Instance&&CityGame.Instance.City&&CityGame.Instance.City.IsBackdropWater(at);
     public float WreckAt{get;private set;}=-1;
     public void Begin(CityInteractable a,BoxCollider collider,bool floating)
     {
