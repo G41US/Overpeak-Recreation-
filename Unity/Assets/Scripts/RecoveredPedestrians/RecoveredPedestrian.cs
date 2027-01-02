@@ -116,9 +116,57 @@ public sealed class RecoveredPedestrian : MonoBehaviour
         if(idle!=null&&walk!=null&&run!=null)Debug.Log("PeakPed: sampled original gait source 1782/1834/1829 "+a.data.name);
         Debug.Log("PeakPed: original skinned model "+a.data.name+" bones=25 lods="+rigs.Length);
     }
+    Quaternion[] physicalFrom;
+    Vector3 physicalHipFrom,physicalHipRest;
+    float physicalBlend;
     float pendingPoseTime;bool forcePose=true,wasVisible;
-    public void SetSuspended(bool value){suspended=value;pendingPoseTime=0;if(value)StopAction();else forcePose=true;}
-    void OnDisable(){StopAction();nextAmbient=Time.time+UnityEngine.Random.Range(3f,8f);}
+    // Dedicated LOD0 for physics: preserve the currently visible rig's exact
+    // rotations, then suspend the procedural animator before joints take over.
+    public bool BeginPhysicalRagdoll(out Transform[] joints)
+    {
+        joints=null;if(!Ready||passenger)return false;
+        EndPhysicalRecovery();StopAction();
+        if(visible!=0)
+        {
+            var previous=rigs[visible];
+            var next=rigs[0];
+            foreach(var pair in next.names)if(previous.names.TryGetValue(pair.Key,out int i))
+                next.joints[pair.Value].localRotation=previous.joints[i].localRotation;
+            previous.skin.gameObject.SetActive(false);visible=0;next.skin.gameObject.SetActive(true);
+        }
+        suspended=true;pendingPoseTime=0;rigs[0].skin.updateWhenOffscreen=true;joints=rigs[0].joints;return true;
+    }
+    public void ResetPhysicalPose()
+    {
+        EndPhysicalRecovery();if(!Ready)return;
+        var rig=rigs[0];rig.skin.updateWhenOffscreen=false;for(int i=0;i<rig.joints.Length;i++)rig.joints[i].localRotation=rig.rest[i];
+        forcePose=true;
+    }
+    public void BeginPhysicalRecovery(Quaternion[] pose,Vector3 hipFrom,Vector3 hipRest)
+    {
+        if(!Ready||pose==null||pose.Length!=rigs[0].joints.Length)return;
+        suspended=false;rigs[0].skin.updateWhenOffscreen=false;SetMotion(0);StopAction();forcePose=true;pendingPoseTime=0;
+        physicalFrom=pose;physicalHipFrom=hipFrom;physicalHipRest=hipRest;physicalBlend=0;
+        // The existing validated original NPC stand track (#1843) is used
+        // where present; the unsampled rig blends to its idle instead.
+        if(BeginAction("stand",false,false))actionBlend=1;
+    }
+    void EndPhysicalRecovery()
+    {
+        if(physicalFrom!=null&&Ready&&rigs[0].names.TryGetValue("Hips",out int i))rigs[0].joints[i].localPosition=physicalHipRest;
+        physicalFrom=null;physicalBlend=0;
+    }
+    void BlendPhysicalRecovery(Rig rig,float dt)
+    {
+        if(physicalFrom==null)return;
+        physicalBlend+=dt/.75f;
+        float t=Mathf.SmoothStep(0,1,Mathf.Clamp01(physicalBlend));
+        for(int i=0;i<rig.joints.Length;i++)rig.joints[i].localRotation=Quaternion.Slerp(physicalFrom[i],rig.joints[i].localRotation,t);
+        if(rig.names.TryGetValue("Hips",out int h))rig.joints[h].localPosition=Vector3.Lerp(physicalHipFrom,physicalHipRest,t);
+        if(physicalBlend>=1)EndPhysicalRecovery();
+    }
+    public void SetSuspended(bool value){EndPhysicalRecovery();suspended=value;pendingPoseTime=0;if(value)StopAction();else {if(Ready)rigs[0].skin.updateWhenOffscreen=false;forcePose=true;}}
+    void OnDisable(){EndPhysicalRecovery();StopAction();nextAmbient=Time.time+UnityEngine.Random.Range(3f,8f);}
     void OnDestroy(){StopAction();}
     // NPC life driver: the lane follower multiplies movement by the result; reserved/flight-held actors cannot socialize.
     public float UpdateAmbient(Vector3 heroPosition,bool blocked,bool frightened,float dt)
@@ -216,7 +264,7 @@ public sealed class RecoveredPedestrian : MonoBehaviour
     public void SetMotion(float metresPerSecond,bool frightened=false){speed=Mathf.Max(0,metresPerSecond);fright=frightened?1:0;}
     public void SetLOD(float distance)
     {
-        if(suspended||rigs==null||rigs.Length<2)return;int next=distance>32?1:distance<27?0:visible;
+        if(suspended||physicalFrom!=null||rigs==null||rigs.Length<2)return;int next=distance>32?1:distance<27?0:visible;
         if(next==visible)return;rigs[visible].skin.gameObject.SetActive(false);visible=next;rigs[visible].skin.gameObject.SetActive(true);forcePose=true;AttachProp();
     }
     void Bend(Rig r,string name,Vector3 axis,float angle)
@@ -262,7 +310,7 @@ public sealed class RecoveredPedestrian : MonoBehaviour
         float interval=!seen?.125f:visible>0?1f/15f:0;
         if(!forcePose&&!(seen&&!wasVisible)&&pendingPoseTime<interval){wasVisible=seen;return;}
         float dt=Mathf.Min(pendingPoseTime,.25f);pendingPoseTime=0;forcePose=false;wasVisible=seen;
-        UpdateActionClock(dt);if(OriginalPose(r,dt)){ApplyAction(r);return;}for(int i=0;i<r.joints.Length;i++)r.joints[i].localRotation=r.rest[i];
+        UpdateActionClock(dt);if(OriginalPose(r,dt)){ApplyAction(r);BlendPhysicalRecovery(r,dt);return;}for(int i=0;i<r.joints.Length;i++)r.joints[i].localRotation=r.rest[i];
         float amount=Mathf.Clamp01(speed/.9f),run=Mathf.InverseLerp(2,5,speed);
         phase+=dt*Mathf.Lerp(7,12,run)*amount;float swing=Mathf.Sin(phase),stride=Mathf.Lerp(25,50,run)*amount;
         Bend(r,"LeftArm",Vector3.forward,70);Bend(r,"RightArm",Vector3.forward,-70);
@@ -270,6 +318,6 @@ public sealed class RecoveredPedestrian : MonoBehaviour
         Bend(r,"LeftForeArm",Vector3.right,-Mathf.Lerp(8,60,run)*amount);Bend(r,"RightForeArm",Vector3.right,-Mathf.Lerp(8,60,run)*amount);
         Bend(r,"LeftUpLeg",Vector3.right,swing*stride);Bend(r,"RightUpLeg",Vector3.right,-swing*stride);
         Bend(r,"LeftLeg",Vector3.right,Mathf.Max(0,-swing)*stride*.9f);Bend(r,"RightLeg",Vector3.right,Mathf.Max(0,swing)*stride*.9f);
-        Bend(r,"Spine",Vector3.right,Mathf.Lerp(0,15,run)+fright*5);Bend(r,"Head",Vector3.up,Mathf.Sin(phase*.5f)*3*(1-amount));ApplyAction(r);
+        Bend(r,"Spine",Vector3.right,Mathf.Lerp(0,15,run)+fright*5);Bend(r,"Head",Vector3.up,Mathf.Sin(phase*.5f)*3*(1-amount));ApplyAction(r);BlendPhysicalRecovery(r,dt);
     }
 }

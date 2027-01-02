@@ -648,6 +648,7 @@ public sealed class AutoTest : MonoBehaviour
         game.Missions.TestEvaluate();
         if(civilian.IsHeld||hero.Holding||game.Missions.Completed!=completed+3){Log("FAILED rescue objective");Application.Quit(1);yield break;}
         Destroy(person);Log("interactive lift, prop break and rescue/pursuit/debris mission tests OK");
+        yield return PeakRagdollAutotest.Run(game,hero,Shot,Log);
         // Real streamed facade collision opens after damage; vehicle destruction and pooled original shards.
         game.Travel(new Vector3(0,35,0));hero.TestPose(25,2,true,Vector2.zero,false);
         for(int i=0;i<45;i++)yield return null;

@@ -14,14 +14,37 @@ public sealed class CityInteractable : MonoBehaviour
     public bool Reserved { get; set; }
     public bool IsDamaged => health <= 0;
     public bool VisualDestroyed {get; private set;}
-    public float Speed => body && !body.isKinematic ? body.linearVelocity.magnitude : 0;
+    public float Speed => RagdollActive?ragdoll.Speed:body && !body.isKinematic ? body.linearVelocity.magnitude : 0;
+    PeakPedestrianRagdoll ragdoll;
+    public bool RagdollActive=>ragdoll!=null&&ragdoll.Active;
+    public int RagdollJointCount=>RagdollActive?ragdoll.JointCount:0;
+    public bool RagdollLimitsValid=>RagdollActive&&ragdoll.LimitsValid;
+    public Vector3 RagdollHip=>RagdollActive?ragdoll.HipPosition:transform.position;
+    public float RagdollPoseChange=>RagdollActive?ragdoll.PoseChange:0;
+    public int RagdollSlotId=>RagdollActive?ragdoll.SlotId:0;
+    public bool RagdollRecovered{get;private set;}
+    public void CancelRagdollForHold(){if(RagdollActive)ragdoll.CancelForHold();}
     public float FearUntil { get; private set; }
     public bool Frozen=>Time.time<freezeUntil;
     float freezeUntil;
     public void Freeze(float seconds){if(!VisualDestroyed&&!IsHeld){freezeUntil=Mathf.Max(freezeUntil,Time.time+Mathf.Max(0,seconds));if(body&&!body.isKinematic){body.linearVelocity*=.12f;body.angularVelocity*=.12f;}}}
-    void FixedUpdate(){if(Frozen&&body&&!body.isKinematic){body.linearVelocity*=.82f;body.angularVelocity*=.82f;}}
+    void FixedUpdate()
+    {
+        if(RagdollActive)
+        {
+            if(IsHeld||Reserved){ragdoll.CancelForHold();SetCollision(!IsHeld);return;}
+            if(ragdoll.Tick(Frozen))
+            {
+                RagdollRecovered=ragdoll.LastRecovered;
+                SetCollision(true);recycleAt=Time.time+(RagdollRecovered?6:.05f);
+            }
+        }
+        if(Frozen&&body&&!body.isKinematic){body.linearVelocity*=.82f;body.angularVelocity*=.82f;}
+    }
+    void LateUpdate(){if(RagdollActive)ragdoll.LatePose();}
+    void OnDisable(){if(RagdollActive){ragdoll.Cancel(false);SetCollision(true);}}
     public string DisplayName { get; private set; }
-    public bool CanRecycle => Detached && !IsHeld && !Reserved && Time.time >= recycleAt;
+    public bool CanRecycle => Detached && !IsHeld && !Reserved && !RagdollActive && Time.time >= recycleAt;
     Rigidbody body; Collider shape;readonly List<Collider> compoundShapes=new List<Collider>(); Animator animator; RecoveredPedestrian recovered;
     float health, maximum, recycleAt, lastImpact;
     Vector3 originalScale;Renderer[] originalRenderers;bool[] originalVisibility;
@@ -40,6 +63,7 @@ public sealed class CityInteractable : MonoBehaviour
     void SetCollision(bool enabled){if(shape)shape.enabled=enabled;foreach(var c in compoundShapes)if(c)c.enabled=enabled;}
     public void ResetForPool()
     {
+        if(RagdollActive)ragdoll.Cancel(false);RagdollRecovered=false;
         if(!body)return;
         if(!body.isKinematic){body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
         body.collisionDetectionMode=CollisionDetectionMode.Discrete;
@@ -50,6 +74,7 @@ public sealed class CityInteractable : MonoBehaviour
     public bool TryHold()
     {
         if(!isActiveAndEnabled||!body||IsHeld||(Type!=Kind.Person&&IsDamaged))return false;
+        CancelRagdollForHold();RagdollRecovered=false;
         if(!body.isKinematic){body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
         body.collisionDetectionMode=CollisionDetectionMode.Discrete;
         body.interpolation=RigidbodyInterpolation.None;body.isKinematic=true;body.useGravity=false;
@@ -76,7 +101,20 @@ public sealed class CityInteractable : MonoBehaviour
     void Detach(Vector3 velocity,Vector3 spin)
     {
         if(!body)return;
-        Detached=true;recycleAt=Time.time+(Type==Kind.Person?7:18);
+        Detached=true;RagdollRecovered=false;recycleAt=Time.time+(Type==Kind.Person?7:18);
+        // A reserved rescue and a safe set-down must never be ragdolled. Only
+        // real civilian impacts or a purposeful moving release use joint physics.
+        if(Type==Kind.Person&&recovered&&!Reserved&&!IsHeld&&velocity.sqrMagnitude>1.25f)
+        {
+            if(ragdoll==null)ragdoll=new PeakPedestrianRagdoll(transform,recovered);
+            if(ragdoll.TryStart(velocity,spin))
+            {
+                if(!body.isKinematic){body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;}
+                body.collisionDetectionMode=CollisionDetectionMode.Discrete;body.interpolation=RigidbodyInterpolation.None;
+                body.isKinematic=true;body.useGravity=false;SetCollision(false);
+                if(animator)animator.enabled=false;return;
+            }
+        }
         if(animator)animator.enabled=false;if(recovered)recovered.SetSuspended(true);
         body.isKinematic=false;body.useGravity=true;body.interpolation=RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
@@ -92,10 +130,11 @@ public sealed class CityInteractable : MonoBehaviour
     {
         if(damage<=0||!isActiveAndEnabled||IsHeld||(Type!=Kind.Person&&IsDamaged)||Time.time<lastImpact+.09f)return;
         lastImpact=Time.time;health=Mathf.Max(0,health-damage);
-        if(Type==Kind.Person&&damage<12){if(recovered)recovered.TryStartContact(direction,false);Scare(4);return;}
+        if(Type==Kind.Person&&damage<12){if(recovered&&!RagdollActive)recovered.TryStartContact(direction,false);Scare(4);return;}
         var dir=direction.sqrMagnitude>.01f?direction.normalized:Vector3.up;
         float force=Type==Kind.Vehicle?Mathf.Clamp(damage*.20f,2,22):Mathf.Clamp(damage*.27f,3,20);
         var velocity=dir*force+Vector3.up*Mathf.Min(5,force*.22f);
+        if(RagdollActive){ragdoll.AddImpulse(velocity);return;}
         if(Detached&&!body.isKinematic){body.AddForce(velocity,ForceMode.VelocityChange);recycleAt=Time.time+10;}
         else Detach(velocity,Vector3.Cross(dir,Vector3.up)*1.8f);
         if(Type==Kind.Vehicle&&IsDamaged){BreakVehicle(transform.position+Vector3.up*.7f,dir);return;}
