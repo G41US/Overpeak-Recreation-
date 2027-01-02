@@ -23,6 +23,7 @@ public sealed class RecoveredPedestrian : MonoBehaviour
     bool socialPose;
     public bool SocialPoseAvailable=>Ready&&!suspended&&!passenger&&!socialPose;
     public bool SocialPoseActive=>socialPose&&!suspended&&isActiveAndEnabled;
+    public bool FacePoseAvailable=>Ready&&!suspended&&!passenger&&isActiveAndEnabled;
     public string SocialVariant=>name.StartsWith("Recovered ",StringComparison.Ordinal)?name.Substring(10):"";
     public bool BeginSocialPose(){if(!SocialPoseAvailable)return false;StopAction();SetLOD(0);socialPose=true;SetMotion(0);forcePose=true;return true;}
     public Transform SocialBone(string name)=>socialPose&&rigs!=null&&rigs[0].names.TryGetValue(name,out int i)?rigs[0].joints[i]:null;
@@ -79,6 +80,7 @@ public sealed class RecoveredPedestrian : MonoBehaviour
             }
             for(int i=0;i<25;i++)for(int row=0;row<4;row++)for(int col=0;col<4;col++)bind[i][row,col]=d.bind[i*16+row*4+col];
             var m=new Mesh{name=name+" LOD"+l,vertices=p,normals=no,uv=uv,boneWeights=w,bindposes=bind,triangles=d.tri};m.RecalculateBounds();m.RecalculateTangents();
+            if(l==0)RecoveredPedestrianFaces.Install(m,name);
             a.meshes[l]=m;
             if(l==0){var b=m.bounds;a.height=b.size.y;a.baseOffset=-new Vector3(b.center.x,b.min.y,b.center.z);}
         }
@@ -114,6 +116,9 @@ public sealed class RecoveredPedestrian : MonoBehaviour
             var skin=r.skin=container.gameObject.AddComponent<SkinnedMeshRenderer>();
             skin.sharedMesh=a.meshes[l];skin.sharedMaterial=a.material;skin.bones=r.joints;skin.rootBone=r.joints[0];skin.localBounds=new Bounds(Vector3.up,Vector3.one*3);skin.updateWhenOffscreen=false;
             container.gameObject.SetActive(l==0);
+        }
+        if(rigs[0].names.TryGetValue("Head",out int headIndex)&&rigs[0].skin.sharedMesh.blendShapeCount==RecoveredPedestrianFaces.ShapeCount){
+            var face=gameObject.AddComponent<PedestrianFaceDriver>();face.Begin(this,rigs[0].skin,rigs[0].joints[headIndex]);
         }
         phase=UnityEngine.Random.value*6.28f;motionPhase=phase/6.28f;
         if(a.motion!=null)foreach(var track in a.motion.tracks){if(track.name=="idle")idle=track;else if(track.name=="walk")walk=track;else if(track.name=="run")run=track;}
