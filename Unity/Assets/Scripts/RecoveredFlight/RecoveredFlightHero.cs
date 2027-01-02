@@ -20,6 +20,9 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     readonly Transform[] joints=new Transform[BoneCount];
     readonly bool[] upperBody=new bool[BoneCount];
     Transform head;
+    Transform carryLeftArm,carryLeftFore,carryLeftHand,carryRightArm,carryRightFore,carryRightHand;
+    public float CarryGripError {get;private set;}
+    public bool HasCarryHands=>carryLeftArm&&carryLeftFore&&carryLeftHand&&carryRightArm&&carryRightFore&&carryRightHand;
     sealed class Pupil
     {
         public readonly int[] index=new int[3];
@@ -107,6 +110,9 @@ public sealed class RecoveredFlightHero : MonoBehaviour
             t.localPosition=V(bone.p,0);t.localRotation=Q(bone.r,0);
             bind[i]=t.worldToLocalMatrix*visual.localToWorldMatrix;
             string n=bone.name.ToLowerInvariant();if(n.EndsWith(":head"))head=t;
+            if(n.EndsWith("leftarm"))carryLeftArm=t;else if(n.EndsWith("rightarm"))carryRightArm=t;
+            else if(n.EndsWith("leftforearm"))carryLeftFore=t;else if(n.EndsWith("rightforearm"))carryRightFore=t;
+            else if(n.EndsWith("lefthand"))carryLeftHand=t;else if(n.EndsWith("righthand"))carryRightHand=t;
             upperBody[i]=n.Contains("spine")||n.Contains("neck")||n.Contains("head")||n.Contains("shoulder")||n.Contains("arm")||n.Contains("hand");
         }
         var suit=Asset<Texture2D>("Suit_Alt");var eyes=Asset<Texture2D>("Eye");int parts=data.parts.Length;
@@ -336,7 +342,24 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         }
         blend=Mathf.Clamp01(blend+dt*blendRate);float w=blend*blend*(3-2*blend);
         for(int i=0;i<PoseCount;i++)displayed[i]=blend>=1?to[i]:Quaternion.Slerp(from[i],to[i],w);
-        ApplyPose(dt);MoveCape(dt);
+        ApplyPose(dt);
+        UpdateCarry(dt);
+        MoveCape(dt);
+    }
+    void UpdateCarry(float dt)
+    {
+        CarryGripError=0;
+        var actor=player.HeldWorld;if(!actor||!HasCarryHands)return;
+        Vector3 shoulders=(carryLeftArm.position+carryRightArm.position)*.5f;
+        if(!PeakCarryRig.Place(player,visual,shoulders,actor,dt))
+        {
+            player.CarryPlacementResult(false);return;
+        }
+        player.CarryPlacementResult(true);actor.SetCarryReaction(player.Flying);
+        var left=PeakCarryRig.Contact(actor,-1);var right=PeakCarryRig.Contact(actor,1);
+        PeakCarryRig.SolveArm(carryLeftArm,carryLeftFore,carryLeftHand,left,-visual.right-visual.up*.45f);
+        PeakCarryRig.SolveArm(carryRightArm,carryRightFore,carryRightHand,right,visual.right-visual.up*.45f);
+        CarryGripError=Mathf.Max(Vector3.Distance(carryLeftHand.position,left),Vector3.Distance(carryRightHand.position,right));
     }
     // The original Eye texture has its pupil precisely at UV (.5,.5).
     // Locate that point on each actual eye-material triangle; select front surface if

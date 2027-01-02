@@ -24,7 +24,7 @@ Shader "Peak/City" {
  #endif
  UNITY_DECLARE_TEX2DARRAY(_Facade);
  UNITY_DECLARE_TEX2DARRAY(_Detail);
- sampler2D _Grime; half _Bump; float _CityNight,_RowFlip,_CityWet,_CityLookQuality;
+ sampler2D _Grime; half _Bump; float _CityNight,_RowFlip,_CityWet,_CitySnow,_CityLookQuality;
  struct Input { float2 wall; float4 dims; float4 tint : COLOR; float3 worldPos; float3 face; };
  void vert(inout appdata_full v, out Input o)
  {
@@ -66,8 +66,10 @@ Shader "Peak/City" {
   }
  #endif
   float wet=saturate(_CityWet)*lerp(.40,1,saturate(n.y))*(1-det.z);
-  o.Albedo=s.albedo*lerp(1,.77,wet); o.Specular=s.f0; o.Smoothness=lerp(s.smooth_,max(.60,s.smooth_),wet); o.Occlusion=s.occ; o.Emission=s.emission; o.Alpha=1;
-  float2 xy=s.nrm*_Bump;
+  // Snow settles on real roofs and upward ledges, never window faces.
+  float snow=saturate(_CitySnow*smoothstep(.62,.97,n.y))*smoothstep(.12,.82,grime.x+_CitySnow*.55);
+  o.Albedo=lerp(s.albedo*lerp(1,.77,wet),float3(.81,.87,.93),snow); o.Specular=lerp(s.f0,float3(.04,.04,.04),snow); o.Smoothness=lerp(lerp(s.smooth_,max(.60,s.smooth_),wet),.24,snow); o.Occlusion=s.occ; o.Emission=s.emission; o.Alpha=1;
+  float2 xy=s.nrm*_Bump*lerp(1,.48,snow);
   o.Normal=normalize(float3(xy,1));
  }
  ENDCG

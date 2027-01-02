@@ -150,6 +150,36 @@ namespace OverPeak.World
             }
         }
 
+        // Lightweight lighting-only detail from the same road cuts and curb placement as the full street mesh.
+        internal const int DistantLampCap=192;
+        private void DistantLamps()
+        {
+            for(int r=0;r<tile.Roads.Length&&o.distantLampCount<DistantLampCap;r++)
+            {
+                ref var road=ref tile.Roads[r];if(road.roadClass==CityRoad.Path||road.width<4)continue;
+                bool city=road.roadClass<=CityRoad.Avenue;
+                if(!(city&&!road.elevated&&road.width*.5f>=2.8f||road.roadClass==CityRoad.Highway))continue;
+                float length=Load(road,0);if(line.Count<2||length<6)continue;
+                FindCuts(road,r,length);
+                for(int i=1;i<cuts.Count&&o.distantLampCount<DistantLampCap;i++)
+                {
+                    float lo=cuts[i-1].at+cuts[i-1].clear+.4f,hi=cuts[i].at-cuts[i].clear-.4f;
+                    if(hi-lo<5)continue;PlaceLamps(road,r,lo,hi,true);
+                }
+            }
+        }
+        private void PlaceLamps(in CityRoad road,int id,float lo,float hi,bool distant)
+        {
+            bool city=road.roadClass<=CityRoad.Avenue;float half=road.width*.5f,room=hi-lo;
+            float step=road.roadClass==CityRoad.Highway?45:30;int count=Mathf.Max(1,Mathf.RoundToInt(room/step));bool both=half>=7&&city;
+            for(int i=0;i<count;i++)
+            {
+                float s=lo+room*(i+.5f)/count;
+                if(both||(i+id&1)==0)Lamp(s,1,half,id,city,distant);
+                if(both||(i+id&1)==1)Lamp(s,-1,half,id,city,distant);
+            }
+        }
+
         // Where other roads meet this one, and how much room each crossing takes.
         private void FindCuts(in CityRoad road,int id,float length)
         {
@@ -186,15 +216,7 @@ namespace OverPeak.World
 
             // Lamps every 30 m, on both sides of wide streets, otherwise alternating.
             bool lit=city&&!road.elevated&&half>=2.8f||road.roadClass==CityRoad.Highway;
-            if(lit)
-            {
-                float step=road.roadClass==CityRoad.Highway?45:30;int count=Mathf.Max(1,Mathf.RoundToInt(room/step));bool both=half>=7&&city;
-                for(int i=0;i<count;i++)
-                {
-                    float s=lo+room*(i+.5f)/count;
-                    if(both||(i+id&1)==0)Lamp(s,1,half,id,city);if(both||(i+id&1)==1)Lamp(s,-1,half,id,city);
-                }
-            }
+            if(lit)PlaceLamps(road,id,lo,hi,false);
             if(!city||road.elevated)return;
             if(quality>0&&room>18)StreetFixtures(lo,hi,half,id,quality);
             if(room>40)Hydrant(lo+room*.5f+6,(id&1)==0?1:-1,half,id);
@@ -300,19 +322,45 @@ if(l>.01f)Sheet(m,Markings,a+up,b+up,c+up,e+up,CityMeshBuffer.Up,width,l);
             if(net.OnRoad(p.x,p.z,p.y,.3f,id)||p.y<1&&InBuilding(p.x,p.z))return false;
             if(p.y<.1f)p.y=BlockHeight;return true;
         }
-        private void Lamp(float s,int side,float half,int id,bool city)
+        private void Lamp(float s,int side,float half,int id,bool city,bool distant=false)
         {
             if(!Kerb(s,side,half+(city?.55f:-.15f),id,out var p,out var dir,out var right))return;
-            var m=o.B;float h=city?8.2f:10.5f,arm=city?1.9f:2.6f;
+            if(distant&&o.distantLampCount>=DistantLampCap)return;
+            var m=distant?o.D:o.B;float h=city?8.2f:10.5f,arm=city?1.9f:2.6f;
+            // Only the near lamp can become independent breakable geometry.
+            if(!distant&&AddBreakableLamp(p,right,h,arm,dir,side))return;
             m.Plain(Rgb(0x4B5450,110));
-            m.Post(Metal,p,.13f,.07f,h,5,false);m.Box(Metal,p,dir,.2f,.2f,.55f,.8f,.8f);
+            m.Post(Metal,p,.13f,.07f,h,distant?4:5,false);if(!distant)m.Box(Metal,p,dir,.2f,.2f,.55f,.8f,.8f);
             var tip=p+Vector3.up*(h+.25f)-right*arm;var axis=new Vector2(right.x,right.z);
             m.Box(Metal,p+Vector3.up*h-right*(arm*.5f),axis,arm*.5f,.045f,.1f);
             m.Box(Metal,tip-Vector3.up*.2f,axis,.42f,.16f,.14f,.8f,.7f);
             m.Plain(new Color32(255,232,196,255));
             Vector3 x=right*.34f,z=new Vector3(dir.x,0,dir.y)*.13f*side,c=tip-Vector3.up*.215f;
             m.Quad(Glow,c-x+z,c-x-z,c+x-z,c+x+z,CityMeshBuffer.Down);
-            o.lamps.Add(new Vector3(c.x+ox,c.y-.15f,c.z+oz));
+            // The same emissive cap on both LODs avoids lamps vanishing from above.
+            Vector3 top=tip+Vector3.up*.03f;
+            m.Quad(Glow,top-x+z,top+x+z,top+x-z,top-x-z,CityMeshBuffer.Up);
+            var sideNormal=CityMeshBuffer.Normal(dir.x,0,dir.y);
+            m.Quad(Glow,c-x,c-x+Vector3.up*.18f,c+x+Vector3.up*.18f,c+x,sideNormal);
+            if(distant)
+            {
+                // Static radial light pool on the real street, no Light object or shadow map per lamp.
+                Vector3 at=p-right*arm;at.y=Mathf.Max(.045f,At(s,out _).y+.055f);
+                Vector3 across=right*Mathf.Min(5.8f,half*.74f+1),alongRoad=new Vector3(dir.x,0,dir.y)*8;
+                o.E.Plain(new Color32(255,187,104,255));
+                o.E.Quad(0,at-across-alongRoad,at-across+alongRoad,at+across+alongRoad,at+across-alongRoad,CityMeshBuffer.Up);
+                o.distantLampCount++;
+            }
+            else o.lamps.Add(new Vector3(c.x+ox,c.y-.15f,c.z+oz));
+        }
+        private bool AddBreakableLamp(Vector3 foot,Vector3 right,float height,float arm,Vector2 dir,int side)
+        {
+            int count=0;foreach(var spec in o.sections)if(spec.kind==CityBreakableSection.Kind.StreetLamp)count++;
+            if(count>=CityBreakableSection.LampsPerTile)return false;
+            o.sections.Add(new CityBreakableSection.Spec{kind=CityBreakableSection.Kind.StreetLamp,left=foot,right=foot+right,height=height,thickness=arm,tint=Rgb(0x4B5450,110)});
+            Vector3 tip=foot+Vector3.up*(height+.25f)-right*arm;
+            o.lamps.Add(new Vector3(tip.x+ox,tip.y-.365f,tip.z+oz));
+            return true;
         }
         private void Hydrant(float s,int side,float half,int id)
         {

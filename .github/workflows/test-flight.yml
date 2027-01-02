@@ -2,7 +2,7 @@ name: Test flight
 on:
   workflow_dispatch:
   push:
-    branches: [development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2, dot/overpeak-gameplay-1.0.3, development/hero-polish, dot/camera-map-peaceful-1.0.5, dot/original-expansion-1.0.6, dot/flight-polish-1.0.7, dot/flight-polish-1.0.7-ui, dot/cinematic-flight-1.0.8, dot/cinematic-flight-1.0.8-wake]
+    branches: [development/new-york, dot/new-york-recovered-hero, dot/overpeak-gameplay-1.0.2, dot/overpeak-gameplay-1.0.3, development/hero-polish, dot/camera-map-peaceful-1.0.5, dot/original-expansion-1.0.6, dot/flight-polish-1.0.7, dot/flight-polish-1.0.7-ui, dot/cinematic-flight-1.0.8, dot/cinematic-flight-1.0.8-wake, dot/agent-ultra-city-109, dot/agent-altitude-weather-109, dot/ultra-city-1.0.9]
     paths: ['Unity/**','Tools/restore_recovered_hero.py','Tools/recovered_pose_extras.py','Tools/restore_recovered_pedestrians.py','AssetPacks/Pedestrians/**','AssetPacks/PedestrianMotions/**','AssetPacks/RecoveredTraffic.json.gz','.github/workflows/test-flight.yml']
 concurrency:
   group: test-flight-${{ github.ref }}
@@ -110,6 +110,10 @@ jobs:
             grep -q "PeakTest: recovered city traffic and birds OK" shots/player.log
             grep -q "PeakTest: recovered interior destruction and beam contacts OK" shots/player.log
             grep -q "PeakTest: Foley policy and bounded voices OK" shots/player.log
+            grep -q "PeakTest: original paired handshake, high five, hug contact, civilian cheer and interruption OK" shots/player.log
+            test -s shots/86_social_handshake.png
+            test -s shots/87_social_highfive.png
+            test -s shots/88_social_hug.png
             grep -q "PeakTest: DONE world" shots/player.log
             exit
           fi
@@ -119,6 +123,15 @@ jobs:
             grep -q "PeakTest: thick irregular condensation and thunder report OK" shots/player.log
             grep -q "PeakTest: real street dust, facade wind and Hudson spray with altitude/hover gates and cleanup OK" shots/player.log
             grep -q "PeakTest: Skyline pause menu OK" shots/player.log
+            grep -q "PeakTest: living city positional beds, original PCM, reactions, SFX mute/pause, altitude wind and cleanup OK" shots/player.log
+            test -s shots/96_living_city_audio_street.png
+            test -s shots/97_city_audio_original_source_preview.wav
+            grep -q "PeakTest: 3000m ceiling, high save/resume, cloud deck, auto time and bounded snow OK" shots/player.log
+            test -s shots/93_above_clouds.png
+            test -s shots/94_high_dawn.png
+            test -s shots/95_high_moon.png
+            test -s shots/96_snow_street.png
+            test -s shots/97_snow_roofs.png
             grep -q "PeakTest: DONE presentation" shots/player.log
             exit
           fi
@@ -131,6 +144,10 @@ jobs:
             grep -q "PeakTest: compact joystick and two-second flight latch OK" shots/player.log
             grep -q "PeakTest: single-rim translucent joystick art and latch feedback OK" shots/player.log
             grep -q "PeakTest: contextual aerial stunts, physical dive/climb and latch-safe brake OK" shots/player.log
+            grep -q "PeakTest: Ultra resident geometry, lamp cap, continuity and night/day OK" shots/player.log
+            test -s shots/90_ultra_night_city.png
+            test -s shots/91_ultra_day_city.png
+            test -s shots/92_ultra_turned_city.png
             grep -q "PeakTest: DONE quality" shots/player.log
             exit
           fi
@@ -146,10 +163,21 @@ jobs:
           grep -q "PeakTest: original hover launch and reversal marker timing OK" shots/player.log
           grep -q "PeakTest: directional flight and effects OK" shots/player.log
           grep -q "PeakTest: interactive lift, prop break and rescue/pursuit/debris mission tests OK" shots/player.log
+          grep -q "PeakTest: actual hero hand-aligned civilian carry, original paired poses, weight-aware vehicle lift and throw, safe set-down OK" shots/player.log
+          test -s shots/93_person_carry_flight.png
+          test -s shots/94_vehicle_lift.png
+          test -s shots/95_heavy_truck_lift.png
+          test -s shots/96_person_safe_setdown.png
+          grep -q "PeakTest: articulated civilian joint limits, bounded pool, impact, original stand and rescue compatibility OK" shots/player.log
+          test -s shots/94_civilian_jointed_fall.png
+          test -s shots/95_civilian_stand_recovery.png
           grep -q "PeakTest: mobile quality policy OK" shots/player.log
           grep -q "PeakTest: wardrobe preview and progression OK" shots/player.log
           grep -q "PeakTest: recovered transport routes OK" shots/player.log
           grep -q "PeakTest: facade bridge vehicle and bounded recovered debris OK" shots/player.log
+          grep -q "PeakTest: staged facade guardrail damage, streetlamp fracture, real vehicle panel dent and collision glass, bounded pooled debris OK" shots/player.log
+          test -s shots/26a_destroyed_streetlight.png
+          test -s shots/26b_dented_vehicle.png
           grep -q "PeakTest: police and emergency responder routing OK" shots/player.log
           grep -q "PeakTest: realistic emergency equipment, alternating lights, original sirens and yield OK" shots/player.log
           grep -q "PeakTest: charged punch lock, laser overheat and release-to-rearm OK" shots/player.log

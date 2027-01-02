@@ -26,6 +26,14 @@ public sealed class PeakFoley : MonoBehaviour
     AudioSource wind,cape,ambienceA,ambienceB,beam,rain;
     PeakPlayer player;RecoveredFlightHero hero;CharacterController body;
     LowAltitudeFlightEffects environmentalWake;
+    PeakCityAmbience cityAmbience;
+    bool appPaused;
+    public PeakCityAmbience CityAmbience=>cityAmbience;
+    public float AltitudeWindGain{get;private set;}
+    public float ActualWindVolume=>wind?wind.volume:0;
+#if PEAK_AUTOTEST
+    public AudioClip OriginalWindSource=>wind?wind.clip:null;
+#endif
     Zone zone=Zone.City;FoleySurface surface=FoleySurface.Hard;
     Vector3 lastPosition;float nextSurface,nextTraffic,previousSpeed,oldClock,zoneBlend=1,feedback,impactAt=-100,laserImpactAt=-100;
     int oldClip=-1,shotIndex,variation;bool oldGround,oldBeam,oldIce,hasPosition,paused,haveZone;
@@ -63,6 +71,7 @@ public sealed class PeakFoley : MonoBehaviour
             bank.Add(s,clips);
         }
         Loop(wind,Sound.Wind);Loop(cape,Sound.Cape);Loop(ambienceA,Sound.City);Loop(rain,Sound.Rain);
+        cityAmbience=gameObject.AddComponent<PeakCityAmbience>();cityAmbience.Initialize(player);
         oldGround=body&&body.isGrounded;
     }
     AudioSource Voice(string label,bool positional,bool loop)
@@ -244,22 +253,22 @@ public sealed class PeakFoley : MonoBehaviour
     }
     void Pause(bool value)
     {
-        if(value==paused)return;paused=value;
+        if(value==paused)return;paused=value;if(cityAmbience)cityAmbience.SetPaused(value);
         foreach(var source in shots)if(value)source.Pause();else source.UnPause();
         foreach(var source in traffic)if(value)source.Pause();else source.UnPause();
         foreach(var source in new[]{wind,cape,ambienceA,ambienceB,beam,rain})if(source){if(value)source.Pause();else source.UnPause();}
     }
-    void OnApplicationPause(bool value){Pause(value);}
+    void OnApplicationPause(bool value){appPaused=value;Pause(appPaused||Time.timeScale<=0);}
     public void ResetFoley()
     {
         hasPosition=false;oldClip=-1;oldClock=0;oldGround=body&&body.isGrounded;oldBeam=false;oldIce=false;
-        previousSpeed=0;feedback=0;oldPower="";if(beam)beam.Stop();
+        previousSpeed=0;feedback=0;oldPower="";if(beam)beam.Stop();if(cityAmbience)cityAmbience.ResetCityAudio();
         foreach(var src in shots)src.Stop();foreach(var src in traffic)src.Stop();
         for(int i=0;i<ids.Length;i++){ids[i]=int.MinValue;trafficGain[i]=0;}
     }
     void LateUpdate()
     {
-        Pause(Time.timeScale<=0);if(paused||!player||!player.View||Time.deltaTime<=0)return;
+        Pause(appPaused||Time.timeScale<=0);if(paused||!player||!player.View||Time.deltaTime<=0)return;
         float dt=Mathf.Min(.08f,Time.deltaTime),vol=Volume,speed=player.Speed;Vector3 p=transform.position;
         if(hasPosition&&Vector3.Distance(p,lastPosition)>Mathf.Max(12,speed*dt*4+4))ResetFoley();
         hasPosition=true;lastPosition=p;
@@ -284,9 +293,11 @@ public sealed class PeakFoley : MonoBehaviour
         float fast=PeakFlightResponse.Wake(speed),air=Mathf.Clamp01(speed/70);
         if(!environmentalWake)environmentalWake=GetComponent<LowAltitudeFlightEffects>();
         float nearWind=environmentalWake?environmentalWake.EnvironmentalWind:0;
-        wind.volume=Ease(wind.volume,Mathf.Clamp01((player.Flying?.05f:.012f)+fast*.62f+nearWind*.18f),dt,vol);wind.pitch=.82f+fast*.62f+nearWind*.10f;
+        AltitudeWindGain=player.Flying?PeakCityAmbience.HighWind(p.y):0;
+        wind.volume=Ease(wind.volume,Mathf.Clamp01((player.Flying?.05f:.012f)+fast*.62f+nearWind*.18f+AltitudeWindGain),dt,vol);
+        wind.pitch=.82f+fast*.62f+nearWind*.10f+AltitudeWindGain*.35f;
         cape.volume=Ease(cape.volume,(player.Flying?.07f:.018f)+air*.27f,dt,vol);cape.pitch=.8f+fast*.48f;
-        zoneBlend=Mathf.MoveTowards(zoneBlend,1,dt*.7f);float areaGain=.33f*(1-Mathf.Clamp01(p.y/420)*.85f)*(1-fast*.60f)*vol;
+        zoneBlend=Mathf.MoveTowards(zoneBlend,1,dt*.7f);float areaGain=.28f*(1-Mathf.Clamp01(p.y/420)*.85f)*(1-fast*.60f)*vol;
         ambienceA.volume=areaGain*(blendToB?1-zoneBlend:zoneBlend);ambienceB.volume=areaGain*(blendToB?zoneBlend:1-zoneBlend);
         float rainGain=game&&game.Look?(game.Look.CurrentWeather==CityLook.Weather.Storm?.35f:game.Look.CurrentWeather==CityLook.Weather.Rain?.22f:0):0;
         rain.volume=Ease(rain.volume,rainGain,dt,vol);
@@ -305,10 +316,11 @@ public sealed class PeakFoley : MonoBehaviour
             source.pitch=Mathf.Lerp(source.pitch,trafficPitch[i]<=0?1:trafficPitch[i],1-Mathf.Exp(-dt*7));
             if(ids[i]==int.MinValue&&source.volume<.005f&&source.isPlaying)source.Stop();
         }
+        if(cityAmbience)cityAmbience.Tick(p,speed,surface,game,dt,vol);
         feedback*=Mathf.Exp(-dt*7);oldBeam=beamActive;oldIce=ice;previousSpeed=speed;oldGround=grounded;
     }
     bool oldSpeedWasAir(float before,float current)=>player.Flying&&player.FlightEngaged&&before>35&&current<before*.3f;
-    static float Ease(float previous,float target,float dt,float volume)=>Mathf.Lerp(previous,Mathf.Clamp01(target)*volume,1-Mathf.Exp(-dt*9));
+    static float Ease(float previous,float target,float dt,float volume)=>volume<=.001f?0:Mathf.Lerp(previous,Mathf.Clamp01(target)*volume,1-Mathf.Exp(-dt*9));
     void OnDestroy()
     {
         if(player)player.AnimationEvent-=OriginalMotionCue;

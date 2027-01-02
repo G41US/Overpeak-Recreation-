@@ -54,7 +54,7 @@ public sealed class PeakFreeRoamExtras : MonoBehaviour
     public bool CanClaim(int goal)=>goal>=0&&goal<3&&!IsClaimed(goal)&&(goal==0?distance>=FlightGoal:goal==1?incidents>=IncidentGoal:courses>=CourseGoal);
     public bool Claim(int goal){if(!CanClaim(goal)||!game.Patrol)return false;claimed|=1<<goal;game.Patrol.Reward(goal==2?60:40);PersistDaily();return true;}
     static bool Finite(Vector3 p)=>!(float.IsNaN(p.x)||float.IsInfinity(p.x)||float.IsNaN(p.y)||float.IsInfinity(p.y)||float.IsNaN(p.z)||float.IsInfinity(p.z));
-    bool Valid(Vector3 p)=>Finite(p)&&game.MapArea.Contains(new Vector2(p.x,p.z))&&p.y>=0&&p.y<900;
+    bool Valid(Vector3 p)=>Finite(p)&&game.MapArea.Contains(new Vector2(p.x,p.z))&&PeakFlightAltitude.ValidAltitude(p.y);
     public bool SavePosition(){if(!game||!game.Player)return false;var p=game.Player.transform.position;if(!Valid(p))return false;PlayerPrefs.SetFloat(Key+"x",p.x);PlayerPrefs.SetFloat(Key+"y",p.y);PlayerPrefs.SetFloat(Key+"z",p.z);PlayerPrefs.SetInt(Key+"hasSave",1);PlayerPrefs.Save();PersistDaily();return true;}
     public bool ResumeSaved(){if(!Saved||!game.Ready)return false;var p=new Vector3(PlayerPrefs.GetFloat(Key+"x"),PlayerPrefs.GetFloat(Key+"y"),PlayerPrefs.GetFloat(Key+"z"));if(!Valid(p))return false;game.Travel(p);return true;}
     void OnApplicationPause(bool paused){if(paused&&game&&game.Ready){SavePosition();PersistDaily();}}

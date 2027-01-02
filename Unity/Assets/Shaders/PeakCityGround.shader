@@ -23,7 +23,7 @@ Shader "Peak/CityGround" {
  #pragma surface surf Standard vertex:vert finalcolor:Limit fullforwardshadows exclude_path:deferred exclude_path:prepass nolightmap nodynlightmap nometa
  #pragma target 3.5
  #include "PeakCityCore.cginc"
- sampler2D _MainTex,_BumpMap,_Grime; fixed4 _Color; float _Tile,_Mix,_Patches,_UseUV,_Vertex,_Paint,_CityNight,_CityWet,_StreetSurface,_CityLookQuality; half _Bump;
+ sampler2D _MainTex,_BumpMap,_Grime; fixed4 _Color; float _Tile,_Mix,_Patches,_UseUV,_Vertex,_Paint,_CityNight,_CityWet,_CitySnow,_StreetSurface,_CityLookQuality; half _Bump;
  struct Input { float2 metres; float4 tint : COLOR; float3 worldPos; float3 face; };
  void vert(inout appdata_full v, out Input o)
  {
@@ -78,10 +78,15 @@ Shader "Peak/CityGround" {
   float wet=saturate(_CityWet)*smoothstep(.13,.5,a.a)*smoothstep(.55,.93,IN.face.y);
   float patch=smoothstep(.40,.60,macro.x);
   c*=lerp(1,.63,wet);
-  o.Albedo=c; o.Metallic=0; o.Smoothness=saturate(lerp(a.a-roughShift,lerp(.62,.90,patch),wet)); o.Alpha=1;
+  // Accumulation follows upward surfaces, not walls or painted vertical props.
+  // Asphalt accumulates less than paving / grass, remaining patchy in traffic lanes.
+  float snowLine=smoothstep(.18,.78,macro.x+.40*_CitySnow);
+  float snow=saturate(_CitySnow*snowLine*smoothstep(.65,.98,IN.face.y)*lerp(1,.57,step(.5,_StreetSurface)*(1-step(1.5,_StreetSurface)))*lerp(1,.45,_Paint));
+  c=lerp(c,float3(.79,.85,.91)*lerp(.86,1.08,macro.y),snow);
+  o.Albedo=c; o.Metallic=0; o.Smoothness=saturate(lerp(lerp(a.a-roughShift,lerp(.62,.90,patch),wet),.22,snow)); o.Alpha=1;
   // Lamps beyond the few real lights still leave the street warm at night.
   o.Emission=c*float3(1,.66,.36)*(.15*_CityNight);
-  o.Normal=normalize(float3(UnpackNormal(tex2D(_BumpMap,q)).xy*_Bump*lerp(1,.48,wet*patch),1));
+  o.Normal=normalize(float3(UnpackNormal(tex2D(_BumpMap,q)).xy*_Bump*lerp(1,.48,max(wet*patch,snow)),1));
  }
  ENDCG
  }

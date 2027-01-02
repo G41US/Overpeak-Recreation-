@@ -8,15 +8,15 @@ namespace OverPeak.World
     public sealed class CityBuffers
     {
         // Detail job: A buildings, B ground, C distant trees. Near job: A roof trim, B street props. Skyline job: A boxes.
-        public readonly CityMeshBuffer A=new CityMeshBuffer(),B=new CityMeshBuffer(),C=new CityMeshBuffer();
+        public readonly CityMeshBuffer A=new CityMeshBuffer(),B=new CityMeshBuffer(),C=new CityMeshBuffer(),D=new CityMeshBuffer(),E=new CityMeshBuffer();
         public readonly CityColliderBuffer solid=new CityColliderBuffer();
         public readonly List<Vector3> lamps=new List<Vector3>();
         public struct Range { public int vertex,vertexEnd,index,indexEnd; public Bounds bounds; }
         public readonly List<Range> ranges=new List<Range>(); // skyline: one per tile
         public CityRoad[] roads;
         public readonly List<CityBreakableSection.Spec> sections=new List<CityBreakableSection.Spec>();
-        public int wallCount,bridgeCount,streetFixtures;
-        public void Clear(){A.Clear();B.Clear();C.Clear();solid.Clear();lamps.Clear();ranges.Clear();roads=null;sections.Clear();wallCount=bridgeCount=streetFixtures=0;}
+        public int wallCount,bridgeCount,streetFixtures,distantLampCount;
+        public void Clear(){A.Clear();B.Clear();C.Clear();D.Clear();E.Clear();solid.Clear();lamps.Clear();ranges.Clear();roads=null;sections.Clear();wallCount=bridgeCount=streetFixtures=distantLampCount=0;}
     }
 
     // Turns tile data into vertex arrays. Pure computation; each worker owns one instance.
@@ -51,8 +51,8 @@ namespace OverPeak.World
         {
             Begin(t,buffers);
             for(int i=0;i<t.Buildings.Length;i++){if((i&63)==0&&cancelled())return;Building(i,false);}
-            Ground();Decks(false);FarTrees();
-            o.A.Seal();o.B.Seal();o.C.Seal();
+            Ground();Decks(false);FarTrees();if(!cancelled())DistantLamps();
+            o.A.Seal();o.B.Seal();o.C.Seal();o.D.Seal();o.E.Seal();
         }
 
         public void Near(CityTile t,CityBuffers buffers,Func<bool> cancelled,int quality)

@@ -23,6 +23,37 @@ public sealed class CityLife : MonoBehaviour
         float r2=radius*radius;foreach(var c in cars){if(!c.t.gameObject.activeSelf||c.parked||c.actor.Detached||c.actor.Frozen||c.now<.1f||(c.t.position-listener).sqrMagnitude>r2)continue;results.Add(new PeakFoley.VehicleSample(c.t.GetInstanceID(),c.t.position,c.now,"Car"));}
         Transport?.CollectAudioCarriers(results,listener,radius);
     }
+    // Low-rate allocation-free ambience snapshot from real resident actors.
+    // Distinct road/crowd centers make the background positional, while the
+    // existing closest-engine channels handle individual vehicles.
+    public PeakCityAmbience.SceneSample CollectCityAmbience(Vector3 at,float radius)
+    {
+        var res=new PeakCityAmbience.SceneSample{trafficPosition=at,peoplePosition=at};
+        Vector3 carSum=Vector3.zero,peopleSum=Vector3.zero;
+        float carWeight=0,peopleWeight=0,closestReaction=36*36,r2=radius*radius;
+        foreach(var c in cars)
+        {
+            if(c.parked||c.lane<0||!c.t.gameObject.activeSelf||c.actor.Detached||c.actor.Frozen||c.now<.5f)continue;
+            float d=(c.t.position-at).sqrMagnitude;if(d>=r2)continue;
+            float w=1/(1+d/225);carSum+=(c.t.position+Vector3.up*.65f)*w;carWeight+=w;res.traffic++;
+        }
+        foreach(var w in walkers)
+        {
+            if(w.lane<0||!w.t.gameObject.activeSelf||w.actor.Detached||w.actor.IsHeld||w.actor.Reserved)continue;
+            float d=(w.t.position-at).sqrMagnitude;if(d>=r2)continue;
+            float weight=1/(1+d/144);peopleSum+=(w.t.position+Vector3.up*1.35f)*weight;peopleWeight+=weight;res.people++;
+            if(d>=closestReaction||!w.recovered)continue;
+            string action=w.recovered.CurrentAction;
+            if(action.StartsWith("cheer",System.StringComparison.Ordinal)||action.StartsWith("boo",System.StringComparison.Ordinal))
+            {
+                closestReaction=d;res.reactionId=w.t.GetInstanceID();res.reactionPosition=w.t.position+Vector3.up*1.35f;
+                res.reaction=action.StartsWith("cheer",System.StringComparison.Ordinal)?PeakCityAmbience.Reaction.Cheer:PeakCityAmbience.Reaction.Disapproval;
+            }
+        }
+        if(carWeight>0)res.trafficPosition=carSum/carWeight;
+        if(peopleWeight>0)res.peoplePosition=peopleSum/peopleWeight;
+        return res;
+    }
     public readonly List<Lane> lanes=new List<Lane>();
     readonly Dictionary<Vector2Int,CityRoad[]> roads=new Dictionary<Vector2Int,CityRoad[]>();
     readonly Dictionary<Vector2Int,List<int>> starts=new Dictionary<Vector2Int,List<int>>(); // lanes by the 4 m cell they start in
@@ -75,7 +106,18 @@ public sealed class CityLife : MonoBehaviour
     }
     public void ScareNearby(Vector3 at,float radius)
     {
-        foreach(var w in walkers)if(w.actor && w.t.gameObject.activeSelf && (w.t.position-at).sqrMagnitude<radius*radius)w.actor.Scare(5);
+        Walker audible=null;float nearest=36*36;
+        foreach(var w in walkers)
+        {
+            if(!w.actor||!w.t.gameObject.activeSelf||(w.t.position-at).sqrMagnitude>=radius*radius)continue;
+            float d=player?(w.t.position-player.transform.position).sqrMagnitude:float.MaxValue;
+            if(!w.actor.Detached&&!w.actor.IsHeld&&!w.actor.Reserved&&Time.time>=w.actor.FearUntil&&d<nearest)
+            {nearest=d;audible=w;}
+            w.actor.Scare(5);
+        }
+        // One nearby reaction per crowd event, never a wall of simultaneous
+        // screams. Repeat events for the same person are rate-limited.
+        if(audible!=null)PeakCityAmbience.NotifyReaction(audible.t.GetInstanceID(),audible.t.position+Vector3.up*1.35f,PeakCityAmbience.Reaction.Alarm);
     }
     public void Listen(CityStreamer city)
     {

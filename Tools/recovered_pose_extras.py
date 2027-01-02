@@ -52,6 +52,8 @@ def add_extra_tracks(z,model,tracks):
     axis_data=json.loads(z.read("Project/ReferenceAssets/AvatarAxes.json"))
     axes={b["name"]:b for b in axis_data["bones"]}
     def data(id):
+        if id==1767:
+            with gzip.open(Path(__file__).with_name("recovered_carry_samples.json.gz"),"rt") as f:return json.load(f)["hero"]
         if id==1889:
             with gzip.open(Path(__file__).with_name("recovered_losecontrol_1889.json.gz"),"rt") as f:return json.load(f)
         return json.loads(z.read(source+str(id)+".json"))
@@ -75,7 +77,7 @@ def add_extra_tracks(z,model,tracks):
         "hoverlean_center":1898,"hoverlean_left":1899,"hoverlean_right":1900,
         "hoverlean_down":1901,"hoverlean_up":1902,
         "glide":1873,"hardland":1726,"backbrake":1868,
-        "airpunch":1717,"airpunch2":1718,"airpunch3":1720,"groundpunch2":1919,"groundpunch3":1920,"chargewindup":1869,"chargepunch":1725,"carlift":1753,"carthrow":1756,"laserloop":1882,"laserstart":1883,"wallhit":1914,"crashland":1881,"slideland":1892,"sprintstop":1730,"turninplace":1887,"uturnleft":1868,"uturnright":1868,"hitfly":1879,"pushback":1915,"carunlift":1753,"losecontrol":1889}
+        "airpunch":1717,"airpunch2":1718,"airpunch3":1720,"groundpunch2":1919,"groundpunch3":1920,"chargewindup":1869,"chargepunch":1725,"carlift":1753,"carthrow":1756,"laserloop":1882,"laserstart":1883,"wallhit":1914,"crashland":1881,"slideland":1892,"sprintstop":1730,"turninplace":1887,"uturnleft":1868,"uturnright":1868,"hitfly":1879,"pushback":1915,"carunlift":1753,"losecontrol":1889,"flygrab":1767}
     # The checkpoint keeps about 12 poses a second, which makes fast limbs jump; go back to the clips for 30.
     sources={k:c["source"] for k,c in tracks.items()};sources.update(additional)
     for name,id in sources.items():

@@ -12,7 +12,7 @@ public sealed class RecoveredPedestrian : MonoBehaviour
     [Serializable] sealed class MotionPack { public Motion[] tracks; }
     [Serializable] sealed class Motion { public string name;public int source,frames;public float duration;public float[] rotations; }
     [Serializable] sealed class Bone { public string name; public int parent; public float[] p,q,s; }
-    sealed class Asset { public Model data;public MotionPack motion,actions;public Mesh[] meshes;public Material material;public float height;public Vector3 baseOffset; }
+    sealed class Asset { public Model data;public MotionPack motion,actions,carry;public Mesh[] meshes;public Material material;public float height;public Vector3 baseOffset; }
     sealed class Rig { public Transform[] joints; public Dictionary<string,int> names;public Quaternion[] rest;public SkinnedMeshRenderer skin; }
     static readonly Dictionary<string,Asset> cached=new Dictionary<string,Asset>();
     static Index index;
@@ -20,6 +20,17 @@ public sealed class RecoveredPedestrian : MonoBehaviour
     readonly Dictionary<string,Motion> actions=new Dictionary<string,Motion>();
     Motion action;float actionTime,actionBlend,actionWeight,nextAmbient,photoFlashUntil;
     bool ambientAction,passenger,carryUpper;static int ambientCount;
+    bool socialPose;
+    public bool SocialPoseAvailable=>Ready&&!suspended&&!passenger&&!socialPose;
+    public bool SocialPoseActive=>socialPose&&!suspended&&isActiveAndEnabled;
+    public string SocialVariant=>name.StartsWith("Recovered ",StringComparison.Ordinal)?name.Substring(10):"";
+    public bool BeginSocialPose(){if(!SocialPoseAvailable)return false;StopAction();SetLOD(0);socialPose=true;SetMotion(0);forcePose=true;return true;}
+    public Transform SocialBone(string name)=>socialPose&&rigs!=null&&rigs[0].names.TryGetValue(name,out int i)?rigs[0].joints[i]:null;
+    public void EndSocialPose(){socialPose=false;forcePose=true;nextAmbient=Time.time+5;}
+    Motion heroCarryClip;bool heroCarried;float heroCarryStarted;
+    readonly Quaternion[] heroCarryFrom=new Quaternion[25];
+    public bool HeroCarried=>heroCarried;
+    public int HeroCarrySource=>heroCarried&&heroCarryClip!=null?heroCarryClip.source:0;
     GameObject heldProp;MeshFilter propFilter;MeshRenderer propRenderer;MaterialPropertyBlock propColor;
     string propName="";int photoEvents;
     public string CurrentAction=>action?.name??"";
@@ -60,6 +71,11 @@ public sealed class RecoveredPedestrian : MonoBehaviour
             if(valid)foreach(var track in pack.tracks)valid&=!string.IsNullOrEmpty(track.name)&&track.frames>1&&track.duration>0&&track.rotations?.Length==track.frames*25*4;
             if(valid)a.actions=pack;
         }catch(Exception ex){Debug.LogWarning("NPC action fallback: "+ex.Message);}
+        var carryAsset=Resources.Load<TextAsset>("RecoveredPedestrians/"+name+"Carry");
+        if(carryAsset)try{
+            var pack=JsonUtility.FromJson<MotionPack>(carryAsset.text);
+            if(pack.tracks!=null&&pack.tracks.Length==1&&pack.tracks[0].source==1768&&pack.tracks[0].frames>1&&pack.tracks[0].duration>0&&pack.tracks[0].rotations?.Length==pack.tracks[0].frames*25*4)a.carry=pack;
+        }catch(Exception ex){Debug.LogWarning("NPC carry fallback: "+ex.Message);}
         a.material.SetFloat("_Glossiness",.15f);
         for(int l=0;l<data.lods.Length;l++)
         {
@@ -111,14 +127,108 @@ public sealed class RecoveredPedestrian : MonoBehaviour
         phase=UnityEngine.Random.value*6.28f;motionPhase=phase/6.28f;
         if(a.motion!=null)foreach(var track in a.motion.tracks){if(track.name=="idle")idle=track;else if(track.name=="walk")walk=track;else if(track.name=="run")run=track;}
         if(a.actions!=null)foreach(var track in a.actions.tracks)actions[track.name]=track;
+        if(a.carry!=null)heroCarryClip=a.carry.tracks[0];
         nextAmbient=Time.time+UnityEngine.Random.Range(3f,10f);
         if(actions.Count!=0)Debug.Log("PeakPed: 25 sampled original BasePed action clips "+a.data.name);
         if(idle!=null&&walk!=null&&run!=null)Debug.Log("PeakPed: sampled original gait source 1782/1834/1829 "+a.data.name);
         Debug.Log("PeakPed: original skinned model "+a.data.name+" bones=25 lods="+rigs.Length);
     }
+    Quaternion[] physicalFrom;
+    Vector3 physicalHipFrom,physicalHipRest;
+    float physicalBlend;
     float pendingPoseTime;bool forcePose=true,wasVisible;
-    public void SetSuspended(bool value){suspended=value;pendingPoseTime=0;if(value)StopAction();else forcePose=true;}
-    void OnDisable(){StopAction();nextAmbient=Time.time+UnityEngine.Random.Range(3f,8f);}
+    // Dedicated LOD0 for physics: preserve the currently visible rig's exact
+    // rotations, then suspend the procedural animator before joints take over.
+    public bool BeginPhysicalRagdoll(out Transform[] joints)
+    {
+        joints=null;if(!Ready||passenger)return false;
+        EndPhysicalRecovery();StopAction();
+        if(visible!=0)
+        {
+            var previous=rigs[visible];
+            var next=rigs[0];
+            foreach(var pair in next.names)if(previous.names.TryGetValue(pair.Key,out int i))
+                next.joints[pair.Value].localRotation=previous.joints[i].localRotation;
+            previous.skin.gameObject.SetActive(false);visible=0;next.skin.gameObject.SetActive(true);
+        }
+        suspended=true;pendingPoseTime=0;rigs[0].skin.updateWhenOffscreen=true;joints=rigs[0].joints;return true;
+    }
+    public void ResetPhysicalPose()
+    {
+        EndPhysicalRecovery();if(!Ready)return;
+        var rig=rigs[0];rig.skin.updateWhenOffscreen=false;for(int i=0;i<rig.joints.Length;i++)rig.joints[i].localRotation=rig.rest[i];
+        forcePose=true;
+    }
+    public void BeginPhysicalRecovery(Quaternion[] pose,Vector3 hipFrom,Vector3 hipRest)
+    {
+        if(!Ready||pose==null||pose.Length!=rigs[0].joints.Length)return;
+        suspended=false;rigs[0].skin.updateWhenOffscreen=false;SetMotion(0);StopAction();forcePose=true;pendingPoseTime=0;
+        physicalFrom=pose;physicalHipFrom=hipFrom;physicalHipRest=hipRest;physicalBlend=0;
+        // The existing validated original NPC stand track (#1843) is used
+        // where present; the unsampled rig blends to its idle instead.
+        if(BeginAction("stand",false,false))actionBlend=1;
+    }
+    void EndPhysicalRecovery()
+    {
+        if(physicalFrom!=null&&Ready&&rigs[0].names.TryGetValue("Hips",out int i))rigs[0].joints[i].localPosition=physicalHipRest;
+        physicalFrom=null;physicalBlend=0;
+    }
+    void BlendPhysicalRecovery(Rig rig,float dt)
+    {
+        if(physicalFrom==null)return;
+        physicalBlend+=dt/.75f;
+        float t=Mathf.SmoothStep(0,1,Mathf.Clamp01(physicalBlend));
+        for(int i=0;i<rig.joints.Length;i++)rig.joints[i].localRotation=Quaternion.Slerp(physicalFrom[i],rig.joints[i].localRotation,t);
+        if(rig.names.TryGetValue("Hips",out int h))rig.joints[h].localPosition=Vector3.Lerp(physicalHipFrom,physicalHipRest,t);
+        if(physicalBlend>=1)EndPhysicalRecovery();
+    }
+    public void SetSuspended(bool value){EndPhysicalRecovery();suspended=value;pendingPoseTime=0;if(value)StopAction();else {if(Ready)rigs[0].skin.updateWhenOffscreen=false;forcePose=true;}}
+    void OnDisable(){heroCarried=false;socialPose=false;EndPhysicalRecovery();StopAction();nextAmbient=Time.time+UnityEngine.Random.Range(3f,8f);}
+    // Held civilian is posed by the carrier after the hero's own animation,
+    // while ordinary ambient updates and the independent ragdoll are suspended.
+    public void SetHeroCarried(bool value)
+    {
+        heroCarried=value;if(!Ready)return;
+        if(!value){forcePose=true;return;}
+        if(visible!=0){rigs[visible].skin.gameObject.SetActive(false);visible=0;rigs[0].skin.gameObject.SetActive(true);}
+        heroCarryStarted=Time.time;
+        var r=rigs[0];for(int i=0;i<25;i++)heroCarryFrom[i]=r.joints[i].localRotation;
+    }
+    public bool TryHeroCarryContact(int sign,out Vector3 point)
+    {
+        point=Vector3.zero;if(!Ready||!heroCarried)return false;
+        var r=rigs[0];
+        if(sign>0)
+        {
+            if(!r.names.TryGetValue("Spine2",out int rib)&&!r.names.TryGetValue("Spine1",out rib))return false;
+            point=r.joints[rib].position-transform.forward*.10f;return true;
+        }
+        if(!r.names.TryGetValue("LeftUpLeg",out int left)||!r.names.TryGetValue("RightUpLeg",out int right)||
+           !r.names.TryGetValue("LeftLeg",out int leftKnee)||!r.names.TryGetValue("RightLeg",out int rightKnee))return false;
+        point=Vector3.Lerp((r.joints[left].position+r.joints[right].position)*.5f,(r.joints[leftKnee].position+r.joints[rightKnee].position)*.5f,.4f)-transform.forward*.09f;
+        return true;
+    }
+    public void ApplyHeroCarryPose(bool flying)
+    {
+        if(!Ready||!heroCarried)return;
+        var r=rigs[0];float elapsed=Time.time-heroCarryStarted,w=Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/.26f));
+        if(heroCarryClip!=null)
+        {
+            float time=Mathf.Repeat(elapsed/Mathf.Max(.1f,heroCarryClip.duration),1);
+            for(int i=0;i<25;i++)r.joints[i].localRotation=Quaternion.Slerp(heroCarryFrom[i],SampleClamped(heroCarryClip,i,time),w);
+        }
+        else
+        {
+            // The one anatomically unvalidated original rig uses this bounded
+            // curled brace rather than applying incompatible avatar axes.
+            for(int i=0;i<25;i++)r.joints[i].localRotation=r.rest[i];
+            Bend(r,"LeftArm",Vector3.forward,55);Bend(r,"RightArm",Vector3.forward,-55);
+            Bend(r,"LeftForeArm",Vector3.right,-50);Bend(r,"RightForeArm",Vector3.right,-50);
+            Bend(r,"LeftUpLeg",Vector3.right,-22);Bend(r,"RightUpLeg",Vector3.right,-22);
+            Bend(r,"LeftLeg",Vector3.right,40);Bend(r,"RightLeg",Vector3.right,40);
+            for(int i=0;i<25;i++)r.joints[i].localRotation=Quaternion.Slerp(heroCarryFrom[i],r.joints[i].localRotation,w);
+        }
+    }
     void OnDestroy(){StopAction();}
     // NPC life driver: the lane follower multiplies movement by the result; reserved/flight-held actors cannot socialize.
     public float UpdateAmbient(Vector3 heroPosition,bool blocked,bool frightened,float dt)
@@ -216,7 +326,7 @@ public sealed class RecoveredPedestrian : MonoBehaviour
     public void SetMotion(float metresPerSecond,bool frightened=false){speed=Mathf.Max(0,metresPerSecond);fright=frightened?1:0;}
     public void SetLOD(float distance)
     {
-        if(suspended||rigs==null||rigs.Length<2)return;int next=distance>32?1:distance<27?0:visible;
+        if(suspended||socialPose||physicalFrom!=null||rigs==null||rigs.Length<2)return;int next=distance>32?1:distance<27?0:visible;
         if(next==visible)return;rigs[visible].skin.gameObject.SetActive(false);visible=next;rigs[visible].skin.gameObject.SetActive(true);forcePose=true;AttachProp();
     }
     void Bend(Rig r,string name,Vector3 axis,float angle)
@@ -260,9 +370,9 @@ public sealed class RecoveredPedestrian : MonoBehaviour
         // Accumulated scaled time preserves gait phase; newly visible/LOD-swapped rig poses immediately.
         pendingPoseTime+=Time.deltaTime;
         float interval=!seen?.125f:visible>0?1f/15f:0;
-        if(!forcePose&&!(seen&&!wasVisible)&&pendingPoseTime<interval){wasVisible=seen;return;}
+        if(!socialPose&&!forcePose&&!(seen&&!wasVisible)&&pendingPoseTime<interval){wasVisible=seen;return;}
         float dt=Mathf.Min(pendingPoseTime,.25f);pendingPoseTime=0;forcePose=false;wasVisible=seen;
-        UpdateActionClock(dt);if(OriginalPose(r,dt)){ApplyAction(r);return;}for(int i=0;i<r.joints.Length;i++)r.joints[i].localRotation=r.rest[i];
+        UpdateActionClock(dt);if(OriginalPose(r,dt)){ApplyAction(r);BlendPhysicalRecovery(r,dt);return;}for(int i=0;i<r.joints.Length;i++)r.joints[i].localRotation=r.rest[i];
         float amount=Mathf.Clamp01(speed/.9f),run=Mathf.InverseLerp(2,5,speed);
         phase+=dt*Mathf.Lerp(7,12,run)*amount;float swing=Mathf.Sin(phase),stride=Mathf.Lerp(25,50,run)*amount;
         Bend(r,"LeftArm",Vector3.forward,70);Bend(r,"RightArm",Vector3.forward,-70);
@@ -270,6 +380,6 @@ public sealed class RecoveredPedestrian : MonoBehaviour
         Bend(r,"LeftForeArm",Vector3.right,-Mathf.Lerp(8,60,run)*amount);Bend(r,"RightForeArm",Vector3.right,-Mathf.Lerp(8,60,run)*amount);
         Bend(r,"LeftUpLeg",Vector3.right,swing*stride);Bend(r,"RightUpLeg",Vector3.right,-swing*stride);
         Bend(r,"LeftLeg",Vector3.right,Mathf.Max(0,-swing)*stride*.9f);Bend(r,"RightLeg",Vector3.right,Mathf.Max(0,swing)*stride*.9f);
-        Bend(r,"Spine",Vector3.right,Mathf.Lerp(0,15,run)+fright*5);Bend(r,"Head",Vector3.up,Mathf.Sin(phase*.5f)*3*(1-amount));ApplyAction(r);
+        Bend(r,"Spine",Vector3.right,Mathf.Lerp(0,15,run)+fright*5);Bend(r,"Head",Vector3.up,Mathf.Sin(phase*.5f)*3*(1-amount));ApplyAction(r);BlendPhysicalRecovery(r,dt);
     }
 }

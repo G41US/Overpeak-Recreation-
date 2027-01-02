@@ -5,6 +5,7 @@ using System.IO;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using OverPeak.World;
 
 // Compiled only into the CI test player: visits viewpoints, opens the menus, saves pictures and measures the city loader.
 public sealed class AutoTest : MonoBehaviour
@@ -293,6 +294,39 @@ public sealed class AutoTest : MonoBehaviour
         Log("compact joystick and two-second flight latch OK");
         yield return AerialManeuverScenes(ui,recovered);
     }
+    IEnumerator UltraScenes()
+    {
+        var prior=game.Quality;bool adaptive=game.Performance.Adaptive,night=game.Look.Night;
+        var high=CityRings.For(2);var ultra=CityRings.For(3);
+        // Pure policy check: Ultra surrounds the player rather than only loading the forward wedge,
+        // and predicts farther ahead while keeping the expensive collision ring much smaller.
+        if(ultra.far<2500||ultra.back!=ultra.far||ultra.lead<=high.lead||ultra.near>=ultra.far*.5f||ultra.sky<=11000)
+        {Log("FAILED Ultra streaming policy");Application.Quit(1);yield break;}
+        game.Performance.SetAdaptive(false);game.SetQuality(3);
+        game.Travel(new Vector3(0,250,0));hero.TestPose(0,0,true,Vector2.zero,false);hero.TestSide=false;game.SetNight(true);
+        float until=Time.realtimeSinceStartup+150;
+        while(Time.realtimeSinceStartup<until)
+        {
+            if(game.City.VisibleFarLampTiles>=4&&game.City.VisibleLampPoolTiles>=4&&game.City.SkylineCount>=5&&game.City.DetailsBeyond(hero.transform.position,1600)>0)break;
+            yield return null;
+        }
+        string stats=" detail="+game.City.ShownDetailCount+" far="+game.City.DetailsBeyond(hero.transform.position,1600)+" skyline="+game.City.SkylineCount+
+            " heads="+game.City.DistantLampCount+" farLampTiles="+game.City.VisibleFarLampTiles+" litTiles="+game.City.VisibleLampPoolTiles+" meshMB="+game.City.VisualMeshMB+"/"+game.City.CinematicMeshBudgetMB;
+        if(game.City.Quality!=3||game.City.VisibleFarLampTiles<4||game.City.VisibleLampPoolTiles<4||game.City.SkylineCount<5||game.City.DetailsBeyond(hero.transform.position,1600)<1||
+            !game.City.DistantLampsWithinBudget||!game.City.ContinuousLoadedBuildings||game.Look.ActiveStreetLamps>game.Look.StreetLampBudget||
+            hero.View.farClipPlane<11000||Shader.GetGlobalFloat("_CityNight")<.9f||game.City.VisualMeshMB>game.City.CinematicMeshBudgetMB*1.25f)
+        {Log("FAILED Ultra resident geometry and lighting"+stats);yield return Shot("90_failed_ultra");Application.Quit(1);yield break;}
+        yield return Shot("90_ultra_night_city");
+        game.SetNight(false);for(int i=0;i<8;i++)yield return null;
+        if(Shader.GetGlobalFloat("_CityNight")>.01f||!game.City.ContinuousLoadedBuildings){Log("FAILED Ultra daytime lighting");Application.Quit(1);yield break;}
+        yield return Shot("91_ultra_day_city");
+        // Turn while the detail ring stays loaded, and verify proxy swaps remain mutually exclusive.
+        hero.TestOrbit(180,8);for(int i=0;i<20;i++)yield return null;
+        if(!game.City.ContinuousLoadedBuildings||game.City.VisibleFarLampTiles<1){Log("FAILED Ultra turn continuity");Application.Quit(1);yield break;}
+        yield return Shot("92_ultra_turned_city");
+        Log("Ultra resident geometry, lamp cap, continuity and night/day OK"+stats);
+        game.SetQuality(prior);game.Performance.SetAdaptive(adaptive);game.SetNight(night);
+    }
     IEnumerator AerialManeuverScenes(GameHud ui,RecoveredFlightHero recovered)
     {
         bool Fail(string reason){Log("FAILED aerial maneuvers "+reason);Application.Quit(1);return false;}
@@ -432,8 +466,57 @@ public sealed class AutoTest : MonoBehaviour
         if(ui.SkylinePauseVisible||Time.timeScale!=1||Vector3.Distance(at,hero.transform.position)>.01f){Log("FAILED Skyline resume returns to same place");Application.Quit(1);yield break;}
         yield return null;Log("Skyline pause menu OK");
         yield return LowAltitudeFlightAutotest.Run(game,hero,Shot,Log);
+        yield return PeakCityAudioAutotest.Run(game,hero,Shot,Log,dir);
     }
     // Newly recovered content and working menu/power/challenge paths, separate from long city regression tours.
+    IEnumerator AltitudeWeatherScenes()
+    {
+        var oldWeather=game.Look.CurrentWeather;var oldTime=game.Look.CurrentTimeMode;
+        game.Look.SetTimeMode(CityLook.TimeMode.Day);game.Look.SetWeather(CityLook.Weather.Cloudy);
+        // Real controlled flight, not a teleport-only validation.
+        game.Travel(new Vector3(0,910,0));hero.TestPose(0,-65,true,Vector2.up,true);
+        for(int i=0;i<90;i++)yield return null;
+        if(hero.transform.position.y<955||hero.transform.position.y>PeakFlightAltitude.Ceiling){Log("FAILED high-altitude flight beyond legacy ceiling "+hero.transform.position.y);Application.Quit(1);yield break;}
+        game.Travel(new Vector3(0,1600,0));hero.TestPose(0,26,true,Vector2.zero,false);for(int i=0;i<25;i++)yield return null;
+        if(game.Look.AboveClouds<.98f||game.Look.CloudDeckCount<1){Log("FAILED real cloud deck/above-cloud transition");Application.Quit(1);yield break;}
+        yield return Shot("93_above_clouds");
+        var saved=hero.transform.position;if(!game.Extras.SavePosition()){Log("FAILED save above old altitude limit");Application.Quit(1);yield break;}
+        game.Travel(new Vector3(0,35,0));
+        if(!game.Extras.ResumeSaved()||Vector3.Distance(hero.transform.position,saved)>.5f){Log("FAILED above-cloud save/resume");Application.Quit(1);yield break;}
+        game.Travel(new Vector3(0,2996,0));hero.TestPose(0,-70,true,Vector2.up,true);float high=hero.transform.position.y;
+        for(int i=0;i<100;i++){yield return null;high=Mathf.Max(high,hero.transform.position.y);}
+        if(high>PeakFlightAltitude.Ceiling+.02f||high<2996.1f||!PeakFlightAltitude.ValidAltitude(PeakFlightAltitude.Ceiling)||PeakFlightAltitude.ValidAltitude(PeakFlightAltitude.Ceiling+1))
+        {Log("FAILED finite high flight ceiling "+high);Application.Quit(1);yield break;}
+        hero.TestPose(0,22,true,Vector2.zero,false);game.Look.SetWeather(CityLook.Weather.Clear);game.Look.TestTimeHour(5.8f);
+        for(int i=0;i<12;i++)yield return null;
+        if(game.Look.Twilight<.65f||game.Look.NightBlend<.20f||game.Look.NightBlend>.95f){Log("FAILED dawn transition");Application.Quit(1);yield break;}
+        yield return Shot("94_high_dawn");
+        float hour=game.Look.ClockHour;for(int i=0;i<45;i++)yield return null;
+        if(game.Look.ClockHour<=hour+.01f){Log("FAILED automatic clock advance");Application.Quit(1);yield break;}
+        game.Look.TestTimeHour(22);for(int i=0;i<12;i++)yield return null;
+        if(game.Look.NightBlend<.99f){Log("FAILED moonlit night phase");Application.Quit(1);yield break;}
+        yield return Shot("95_high_moon");
+        game.Look.SetTimeMode(CityLook.TimeMode.Day);game.Travel(new Vector3(0,35,0));
+        Vector3 street=hero.transform.position;float nearest=float.MaxValue;
+        foreach(var lane in game.Life.lanes)
+        {
+            var at=(lane.a+lane.b)*.5f;
+            if(at.y>.5f||Physics.Raycast(at+Vector3.up*2,Vector3.up,12,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+            if(at.sqrMagnitude<nearest){nearest=at.sqrMagnitude;street=at;}
+        }
+        game.Travel(street+Vector3.up*1.2f);hero.TestPose(25,2,true,Vector2.zero,false);game.Look.SetWeather(CityLook.Weather.Snow);
+        for(int i=0;i<260;i++)yield return null;
+        if(game.Look.SnowCoverage<.25f||game.Look.SnowParticleCount<=0||game.Look.SnowParticleCount>game.Look.SnowParticleBudget||
+           Mathf.Abs(Shader.GetGlobalFloat("_CitySnow")-game.Look.SnowCoverage)>.01f||game.Look.NightBlend>.01f)
+        {Log("FAILED snow accumulation/particle budget "+game.Look.SnowCoverage+" particles "+game.Look.SnowParticleCount);Application.Quit(1);yield break;}
+        yield return Shot("96_snow_street");
+        game.Travel(new Vector3(0,180,0));hero.TestPose(25,30,true,Vector2.zero,false);for(int i=0;i<25;i++)yield return null;
+        yield return Shot("97_snow_roofs");
+        float coverage=game.Look.SnowCoverage;game.Look.SetWeather(CityLook.Weather.Clear);for(int i=0;i<90;i++)yield return null;
+        if(game.Look.SnowCoverage>=coverage){Log("FAILED snow melt");Application.Quit(1);yield break;}
+        Log("3000m ceiling, high save/resume, cloud deck, auto time and bounded snow OK high="+high+" cover="+coverage+" snowBudget="+game.Look.SnowParticleBudget);
+        game.Look.SetTimeMode(oldTime);game.Look.SetWeather(oldWeather);
+    }
     IEnumerator ExpansionScenes(GameHud ui,RecoveredFlightHero recovered)
     {
         var wardrobe=hero.GetComponent<PeakWardrobe>();
@@ -501,12 +584,13 @@ public sealed class AutoTest : MonoBehaviour
         var foley=PeakFoley.Instance;if(!foley||!PeakFoley.PolicySelfTest()||foley.VoiceCap!=16||foley.ActiveVehicleVoices>4){Log("FAILED Foley source policy");Application.Quit(1);yield break;}
         int impacts=foley.ImpactCount;for(int i=0;i<4;i++)yield return null;PeakFoley.EmitImpact(hero.transform.position,50);if(foley.ImpactCount!=impacts+1){Log("FAILED actual Foley impact event");Application.Quit(1);yield break;}
         Log("Foley policy and bounded voices OK");
+        yield return PeakSocialAutotest.Run(game,hero,Shot,Log);
     }
     IEnumerator Start()
     {
         dir=System.Environment.GetEnvironmentVariable("PEAK_SHOTS")??"shots";Directory.CreateDirectory(dir);UnityEngine.Debug.developerConsoleVisible=false;
         float began=Time.realtimeSinceStartup;while(!(game=CityGame.Instance)||!game.Ready){if(Time.realtimeSinceStartup-began>300){Log("FAILED to start");yield return Shot("00_failed");Application.Quit(1);yield break;}yield return null;}
-        Log("started in "+(Time.realtimeSinceStartup-began)+"s");hero=game.Player;var recovered=hero.GetComponent<RecoveredFlightHero>();if(!recovered||!recovered.Ready||recovered.RigBoneCount!=65||recovered.TrackCount!=63||hero.GetComponentInChildren<HeroBody>()){Log("FAILED recovered hero rig");Application.Quit(1);yield break;}Time.captureDeltaTime=1/30f;game.SetQuality(2);
+        Log("started in "+(Time.realtimeSinceStartup-began)+"s");hero=game.Player;var recovered=hero.GetComponent<RecoveredFlightHero>();if(!recovered||!recovered.Ready||recovered.RigBoneCount!=65||recovered.TrackCount!=64||hero.GetComponentInChildren<HeroBody>()){Log("FAILED recovered hero rig");Application.Quit(1);yield break;}Time.captureDeltaTime=1/30f;game.SetQuality(2);
         var ui=game.GetComponentInChildren<GameHud>()??FindAnyObjectByType<GameHud>();
         yield return null;
         float u=hero.Unit/60f;
@@ -533,8 +617,8 @@ public sealed class AutoTest : MonoBehaviour
         Log("recovered transport routes OK: "+game.Life.Transport.CarrierCount+" carriers");
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="expansion"){yield return ExpansionScenes(ui,recovered);Log("DONE expansion");Application.Quit();yield break;}
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="world"){yield return WorldScenes(ui);Log("DONE world");Application.Quit();yield break;}
-        if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="presentation"){yield return PresentationScenes(ui,recovered);Log("DONE presentation");Application.Quit();yield break;}
-        if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="quality"){yield return QualityScenes(ui);Log("DONE quality");Application.Quit();yield break;}
+        if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="presentation"){yield return PresentationScenes(ui,recovered);yield return AltitudeWeatherScenes();Log("DONE presentation");Application.Quit();yield break;}
+        if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="quality"){yield return QualityScenes(ui);yield return UltraScenes();Log("DONE quality");Application.Quit();yield break;}
         if(System.Environment.GetEnvironmentVariable("PEAK_PART")=="hero"){yield return HeroScenes(ui,recovered);Log("DONE hero");Application.Quit();yield break;}
         foreach(var v in Views)
         {
@@ -648,6 +732,8 @@ public sealed class AutoTest : MonoBehaviour
         game.Missions.TestEvaluate();
         if(civilian.IsHeld||hero.Holding||game.Missions.Completed!=completed+3){Log("FAILED rescue objective");Application.Quit(1);yield break;}
         Destroy(person);Log("interactive lift, prop break and rescue/pursuit/debris mission tests OK");
+        yield return PeakRagdollAutotest.Run(game,hero,Shot,Log);
+        yield return PeakCarryAutotest.Run(game,hero,Shot,Log);
         // Real streamed facade collision opens after damage; vehicle destruction and pooled original shards.
         game.Travel(new Vector3(0,35,0));hero.TestPose(25,2,true,Vector2.zero,false);
         for(int i=0;i<45;i++)yield return null;
@@ -655,6 +741,10 @@ public sealed class AutoTest : MonoBehaviour
         if(!wall||!wall.CollisionEnabled){Log("FAILED loaded facade section");Application.Quit(1);yield break;}
         Physics.SyncTransforms();
         if(!Physics.Raycast(wall.transform.position+wall.SurfaceNormal*.5f,-wall.SurfaceNormal,out var wallHit,1f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||wallHit.collider.GetComponentInParent<OverPeak.World.CityBreakableSection>()!=wall){Log("FAILED intact facade collision");Application.Quit(1);yield break;}
+        int chipBefore=game.IncidentFx.StructureChipEvents;
+        wall.Impact(25,wallHit.point,-wall.SurfaceNormal);
+        if(wall.Broken||!wall.CollisionEnabled||wall.DamageStage!=1||game.IncidentFx.StructureChipEvents!=chipBefore+1){Log("FAILED staged facade impact");Application.Quit(1);yield break;}
+        for(float until=Time.time+.11f;Time.time<until;)yield return null;
         wall.Impact(200,wall.transform.position,Vector3.forward);Physics.SyncTransforms();
         if(!wall.Broken||wall.CollisionEnabled){Log("FAILED breakable facade");Application.Quit(1);yield break;}
         if(Physics.Raycast(wall.transform.position+wall.SurfaceNormal*.5f,-wall.SurfaceNormal,out var afterHit,1f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&afterHit.collider.GetComponentInParent<OverPeak.World.CityBreakableSection>()==wall){Log("FAILED facade collision still active");Application.Quit(1);yield break;}
@@ -662,6 +752,9 @@ public sealed class AutoTest : MonoBehaviour
         for(int i=0;i<50;i++)yield return null;
         var bridge=game.City.FindBreakable(hero.transform.position,OverPeak.World.CityBreakableSection.Kind.BridgeGuardrail,700);
         if(!bridge||!bridge.CollisionEnabled){Log("FAILED loaded bridge guardrail");Application.Quit(1);yield break;}
+        bridge.Impact(28,bridge.transform.position,-bridge.SurfaceNormal);
+        if(bridge.Broken||!bridge.CollisionEnabled||bridge.DamageStage!=1){Log("FAILED staged bridge guardrail");Application.Quit(1);yield break;}
+        for(float until=Time.time+.11f;Time.time<until;)yield return null;
         bridge.Impact(200,bridge.transform.position,Vector3.forward);
         if(!bridge.Broken||bridge.CollisionEnabled){Log("FAILED bridge section destruction");Application.Quit(1);yield break;}
         var wreck=GameObject.CreatePrimitive(PrimitiveType.Cube);wreck.transform.position=hero.transform.position+Vector3.up;
@@ -670,6 +763,10 @@ public sealed class AutoTest : MonoBehaviour
         if(!wreckActor.IsDamaged||!wreckActor.VisualDestroyed||wreck.GetComponent<Collider>().enabled||game.IncidentFx.RecoveredFragmentCount!=8||game.IncidentFx.ActiveDebrisCount>game.IncidentFx.DebrisCapacity||game.IncidentFx.DebrisCapacity!=24){Log("FAILED vehicle destruction or recovered debris pool");Application.Quit(1);yield break;}
         wreckActor.ResetForPool();if(wreckActor.VisualDestroyed||!wreck.GetComponent<Collider>().enabled){Log("FAILED reset pooled wreck");Application.Quit(1);yield break;}
         Destroy(wreck);Log("facade bridge vehicle and bounded recovered debris OK");yield return Shot("24_bridge_destruction");
+        bool deepDestruction=false;
+        yield return DeepDestructionAutotest.Run(game,hero,dir,ok=>deepDestruction=ok);
+        if(!deepDestruction){Log("FAILED deeper destruction runtime checks");Application.Quit(1);yield break;}
+        Log("staged facade guardrail damage, streetlamp fracture, real vehicle panel dent and collision glass, bounded pooled debris OK");
         // Verified actual municipal vehicle art/geometry and real directed road routing.
         game.Travel(new Vector3(0,8,0));hero.TestPose(0,0,true,Vector2.zero,false);
         for(int i=0;i<35;i++)yield return null;
