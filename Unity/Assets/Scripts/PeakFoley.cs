@@ -25,6 +25,7 @@ public sealed class PeakFoley : MonoBehaviour
     readonly Sound[] trafficSound=new Sound[VehicleCap];
     AudioSource wind,cape,ambienceA,ambienceB,beam,rain;
     PeakPlayer player;RecoveredFlightHero hero;CharacterController body;
+    LowAltitudeFlightEffects environmentalWake;
     Zone zone=Zone.City;FoleySurface surface=FoleySurface.Hard;
     Vector3 lastPosition;float nextSurface,nextTraffic,previousSpeed,oldClock,zoneBlend=1,feedback,impactAt=-100,laserImpactAt=-100;
     int oldClip=-1,shotIndex,variation;bool oldGround,oldBeam,oldIce,hasPosition,paused,haveZone;
@@ -281,7 +282,9 @@ public sealed class PeakFoley : MonoBehaviour
         {Shot(surface==FoleySurface.Water?Sound.Water:Sound.Land,p,Mathf.Lerp(.22f,.95f,PeakFlightResponse.ImpactStrength(landing)));feedback=Mathf.Max(feedback,PeakFlightResponse.ImpactStrength(landing));}
         else if(oldSpeedWasAir(previousSpeed,speed)){Shot(Sound.Impact,p,.56f);feedback=Mathf.Max(feedback,.55f);}
         float fast=PeakFlightResponse.Wake(speed),air=Mathf.Clamp01(speed/70);
-        wind.volume=Ease(wind.volume,(player.Flying?.05f:.012f)+fast*.62f,dt,vol);wind.pitch=.82f+fast*.62f;
+        if(!environmentalWake)environmentalWake=GetComponent<LowAltitudeFlightEffects>();
+        float nearWind=environmentalWake?environmentalWake.EnvironmentalWind:0;
+        wind.volume=Ease(wind.volume,Mathf.Clamp01((player.Flying?.05f:.012f)+fast*.62f+nearWind*.18f),dt,vol);wind.pitch=.82f+fast*.62f+nearWind*.10f;
         cape.volume=Ease(cape.volume,(player.Flying?.07f:.018f)+air*.27f,dt,vol);cape.pitch=.8f+fast*.48f;
         zoneBlend=Mathf.MoveTowards(zoneBlend,1,dt*.7f);float areaGain=.33f*(1-Mathf.Clamp01(p.y/420)*.85f)*(1-fast*.60f)*vol;
         ambienceA.volume=areaGain*(blendToB?1-zoneBlend:zoneBlend);ambienceB.volume=areaGain*(blendToB?zoneBlend:1-zoneBlend);

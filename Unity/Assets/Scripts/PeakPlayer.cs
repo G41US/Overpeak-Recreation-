@@ -206,6 +206,7 @@ public sealed class PeakPlayer : MonoBehaviour
         ComboCount=0;comboUntil=0;BeamEnergy=1;BeamCooling=false;
         LastMeleeHits=0;LastMeleeDamage=0;impactPending=false;
         if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;if(beamImpact)beamImpact.Clear();
+        GetComponent<LowAltitudeFlightEffects>()?.ResetEnvironmentalWake();
         GetComponent<RecoveredFlightHero>()?.ResetPose();
     }
 
