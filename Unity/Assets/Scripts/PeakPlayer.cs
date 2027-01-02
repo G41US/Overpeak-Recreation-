@@ -28,6 +28,7 @@ public sealed class PeakPlayer : MonoBehaviour
     float tuck, slideTuck, slipTuck;
     float vertical, nextHit, nextPunch, nextPulse, unit,nextSoftContact;
     float chaseDistance=4.25f, cameraHeight=.65f, cameraShoulder=.2f, cameraFocusHeight=1.23f;
+    FlightEffects cameraMotion;
     public int CameraDistancePreset {get;private set;}=PeakCameraFraming.DefaultPreset;
     public string CameraDistanceLabel=>PeakCameraFraming.Label(CameraDistancePreset);
     public float CameraDesiredDistance {get;private set;}
@@ -515,7 +516,8 @@ public sealed class PeakPlayer : MonoBehaviour
         if (!View || Time.deltaTime<=0) return;
         Quaternion aim=Quaternion.Euler(pitch,yaw,0);
         Vector3 focus=transform.position+Vector3.up*(Flying?1.4f:1.6f);
-        var framing=PeakCameraFraming.Target(Flying,Turbo,Speed,CameraDistancePreset);
+        if(!cameraMotion)cameraMotion=GetComponent<FlightEffects>();
+        var framing=PeakCameraFraming.Target(Flying,Turbo,Speed,CameraDistancePreset,cameraMotion?cameraMotion.MotionEffectsStrength:1f);
         float dt=Time.deltaTime;
         chaseDistance=PeakCameraFraming.Smooth(chaseDistance,framing.Distance,dt);
         cameraHeight=PeakCameraFraming.Smooth(cameraHeight,framing.Height,dt);

@@ -33,7 +33,8 @@ public sealed class FlightEffects : MonoBehaviour
     public int ActiveTrailParticleCount => (wind?wind.particleCount:0)+(boost?boost.particleCount:0);
     public bool TurboTrailActive => boost && boost.emission.enabled;
     public bool WindTrailActive => wind && wind.emission.enabled;
-    public float CameraRoll => roll;
+    public float CameraRoll {get;private set;}
+    public float CinematicSpeedShake {get;private set;}
     public int SonicBoomCount => sonic?sonic.Count:0;
     public int SonicCloudParticles => sonic?sonic.Particles:0;
     public bool SonicCloudActive => sonic&&sonic.CloudActive;
@@ -151,23 +152,32 @@ public sealed class FlightEffects : MonoBehaviour
         // Spawn speed streaks in a volume ahead of camera, moving opposite travel.
         TurboTrailRate=turbo&&fast>.28f?28+fast*25:0;
         Trail(boost,TurboTrailRate>0,TurboTrailRate,player.View.transform.position+flightDirection*6,-flightDirection);
-        roll=Mathf.Lerp(roll,player.Flying?Mathf.Clamp((hero?hero.Bank:0)*.17f,-4,4):0,1-Mathf.Exp(-5*dt));
-        phase+=dt*(turbo?24:13);
+        roll=PeakCameraFraming.TurnRoll(player.Flying,player.FlightEngaged,speed,hero?hero.Bank:0,dt,roll);
+        float pressure=player.Flying&&player.FlightEngaged?PeakCameraFraming.Pressure(speed):0;
+        phase+=dt*Mathf.Lerp(13,28,pressure);
+        // Dampen ordinary cinematic motion near a wall or while aiming powers;
+        // the camera's spherecast-constrained position and user orbit stay intact.
+        float steadiness=(player.Pressed(PeakPlayer.Pad.Beam)||player.Holding||player.PowerPoseActive)?0:player.CameraObstructed?.35f:1;
+        CameraRoll=roll*intensity*steadiness;
+        CinematicSpeedShake=PeakCameraFraming.TravelVibration(speed,player.Flying,player.FlightEngaged,turbo)*intensity*steadiness;
 #if PEAK_AUTOTEST
         if(!player.TestSide)
 #endif
         {
-            // Position remains spherecast-constrained by PeakPlayer; only angular offset is added.
-            // Distinct sustained flight/turbo and transient impact feedback, reconstructed amplitudes.
-            float travel=fast*(turbo?.40f:.20f);float vibration=(travel+Mathf.Max(shake,PeakFoley.Feedback)*.72f)*intensity;
-            player.View.transform.rotation*=Quaternion.Euler(vibration*Mathf.Sin(phase*1.37f),vibration*Mathf.Sin(phase*2.07f),roll*intensity+vibration*Mathf.Sin(phase));
+            // Apply only a bounded angular offset on the camera after PeakPlayer
+            // resolves position and the unmodified orbit/aim. Independent waves
+            // avoid a repetitive circular jitter; the visual roll never exceeds 6°.
+            float impulse=Mathf.Max(shake,PeakFoley.Feedback)*.72f*intensity;
+            float vibration=Mathf.Min(1.15f,CinematicSpeedShake+impulse);
+            player.View.transform.rotation*=Quaternion.Euler(vibration*Mathf.Sin(phase*1.37f),
+                vibration*.68f*Mathf.Sin(phase*2.07f+.4f),Mathf.Clamp(CameraRoll+vibration*.72f*Mathf.Sin(phase),-6f,6f));
         }
         previousSpeed=speed;wasGrounded=grounded;wasFlying=player.Flying;wasTurbo=turbo;
     }
     public void ResetEffects()
     {
         if(sonic)sonic.ResetEffect();if(foley)foley.ResetFoley();
-        shake=roll=previousSpeed=phase=WindTrailRate=TurboTrailRate=LastLandingImpactSpeed=0;wasFlying=player.Flying;wasGrounded=body.isGrounded;wasTurbo=false;
+        shake=roll=previousSpeed=phase=WindTrailRate=TurboTrailRate=LastLandingImpactSpeed=CameraRoll=CinematicSpeedShake=0;wasFlying=player.Flying;wasGrounded=body.isGrounded;wasTurbo=false;
         foreach(var p in new[]{wind,boost,dust,burst})if(p){p.Clear();var e=p.emission;e.enabled=false;}
     }
     void OnDestroy(){if(material)Destroy(material);}

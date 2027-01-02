@@ -123,6 +123,38 @@ public sealed class AutoTest : MonoBehaviour
         hero.SetCameraDistancePreset(prior);for(int i=0;i<50;i++)yield return null;
         if(hero.CameraObstructed||Mathf.Abs(hero.CameraActualDistance-hero.CameraDesiredDistance)>.25f){Log("FAILED camera collision recovery");Application.Quit(1);yield break;}
         Log("camera framing presets OK");
+        // Run the actual high-speed flight camera, not a stationary pose/fake camera.
+        var cinematicFx=hero.GetComponent<FlightEffects>();
+        if(!cinematicFx||!PeakCameraFraming.CinematicSelfTest()){Log("FAILED cinematic camera tuning bounds");Application.Quit(1);yield break;}
+        float previousMotion=cinematicFx.MotionEffectsStrength;cinematicFx.MotionEffectsStrength=1;
+        hero.SetCameraDistancePreset(1);game.Travel(new Vector3(-1900,650,-5200));
+        hero.TestPose(25,0,true,Vector2.up,true);
+        for(int i=0;i<55;i++)yield return null;
+        float cinemaDistance=hero.CameraActualDistance,cinemaFov=hero.View.fieldOfView;
+        if(hero.Speed<90||hero.CameraObstructed||hero.CameraDesiredDistance<7.9f||
+           Mathf.Abs(hero.CameraActualDistance-hero.CameraDesiredDistance)>.5f||cinematicFx.CinematicSpeedShake<.45f||
+           cinematicFx.CinematicSpeedShake>.85f||Mathf.Abs(Mathf.DeltaAngle(hero.LookYaw,25))>.1f)
+        {Log("FAILED live cinematic pullback speed="+hero.Speed+" actual="+cinemaDistance+" desired="+hero.CameraDesiredDistance+" shake="+cinematicFx.CinematicSpeedShake);Application.Quit(1);yield break;}
+        yield return Shot("60b_cinematic_supersonic");
+        // The existing Camera shake setting turns off the additional pullback,
+        // any sustained bank and vibration, while retaining the ordinary preset.
+        cinematicFx.MotionEffectsStrength=0;
+        for(int i=0;i<40;i++)yield return null;
+        if(hero.CameraObstructed||hero.Speed<84||hero.CameraActualDistance>=cinemaDistance-1.1f||
+           hero.View.fieldOfView>cinemaFov-2f||cinematicFx.CinematicSpeedShake!=0||cinematicFx.CameraRoll!=0)
+        {Log("FAILED reduced-motion flight camera");Application.Quit(1);yield break;}
+        cinematicFx.MotionEffectsStrength=1;hero.TestPose(25,0,true,new Vector2(.6f,.8f),true);
+        float bankPeak=0;for(int i=0;i<24;i++){yield return null;bankPeak=Mathf.Max(bankPeak,Mathf.Abs(cinematicFx.CameraRoll));}
+        if(bankPeak<.65f||bankPeak>6.01f||Mathf.Abs(Mathf.DeltaAngle(hero.LookYaw,25))>.1f)
+        {Log("FAILED cinematic bank "+bankPeak);Application.Quit(1);yield break;}
+        yield return Shot("60c_cinematic_banked_turn");
+        game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(0,0,true,Vector2.zero,false);
+        for(int i=0;i<35;i++)yield return null;
+        if(cinematicFx.CinematicSpeedShake>.01f||Mathf.Abs(cinematicFx.CameraRoll)>.1f||hero.CameraObstructed||
+           Mathf.Abs(hero.CameraActualDistance-PeakCameraFraming.Target(true,false,0,1).Distance)>.3f)
+        {Log("FAILED cinematic hover/travel camera reset");Application.Quit(1);yield break;}
+        cinematicFx.MotionEffectsStrength=previousMotion;hero.SetCameraDistancePreset(prior);
+        Log("cinematic flight pullback, turn bank, sonic vibration and reduced motion OK");
         // More than five virtual seconds have already elapsed, including the old Patrol spawn threshold.
         if(!patrol.FreeRoamQuiet||patrol.HostileShotCount!=0||patrol.Shield!=patrol.MaxShield){Log("FAILED ambient enemy or shot in free roam");Application.Quit(1);yield break;}
         if(!patrol.StartBossEncounter()){Log("FAILED opt-in boss");Application.Quit(1);yield break;}
