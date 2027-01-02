@@ -30,6 +30,13 @@ for p in geo.glob("*.bytes"):other_sources[p.stem]=p
 other_sources["catalog"]=geo/"catalog.json"
 assert len(list(geo.glob("*.bytes")))==10
 assert len(json.loads(other_sources["FlightRoutes"].read_text())["routes"])==35
+# Preserve exact original MIT-licensed Strada mesh packets in the signed package.
+strada=root/"Unity/Assets/Resources/StradaTraffic"
+cars=sorted(strada.glob("Lite_*.bytes"))
+assert [p.stem for p in cars]==[f"Lite_{i}" for i in range(6)]
+for p in cars:
+    assert p.read_bytes()[:4]==b"STR1", f"Invalid source vehicle packet {p.name}"
+    other_sources[p.stem]=p
 other_expected={n:p.read_bytes() for n,p in other_sources.items()}
 app=APK(str(path))
 assert app.get_package()=="com.g41us.peaksandbox"
@@ -38,7 +45,7 @@ certs={c.sha256_fingerprint.replace(" ","").lower() for c in app.get_certificate
 assert "bba55463e4f727b0d64372d2b20c041b9527e1f1caabe64f3d75ceeee702abf8" in certs, "Wrong APK signing certificate"
 with zipfile.ZipFile(path) as z:
     metadata=z.read("assets/bin/Data/Managed/Metadata/global-metadata.dat")
-    assert all(name in metadata for name in (b"RecoveredFlightHero",b"PeakSkylinePortrait",b"SonicBoom",b"EyeLaserPass",b"FlightChallengeDirector",b"PeakPaintStudio",b"PeakPowerLoadout",b"RecoveredCityLife",b"CityRecoveredRoom",b"PeakFoley")), "Required gameplay classes missing"
+    assert all(name in metadata for name in (b"RecoveredFlightHero",b"PeakSkylinePortrait",b"SonicBoom",b"EyeLaserPass",b"FlightChallengeDirector",b"PeakPaintStudio",b"PeakPowerLoadout",b"RecoveredCityLife",b"CityRecoveredRoom",b"PeakFoley",b"StradaTrafficVisual",b"PeakTrafficPolicy",b"PeakGroundGait",b"PeakFlightResponse",b"EmergencyVehicleVisual")), "Required gameplay classes missing"
     env=UnityPy.load(z.read("assets/bin/Data/data.unity3d"))
     assets={}
     npc_seen=set();other_seen=set();game_objects=set()
@@ -71,4 +78,4 @@ with zipfile.ZipFile(path) as z:
     assert {"Original_Bench","Original_MailBox","Original_GasPump","Original_SingleCone"}<=game_objects
     assert {"Original_Train","Original_Airliner","Original_Helicopter","Original_SpeedBoat","Original_SportBoat","Original_JetSki","Original_Biplane"}<=game_objects
     assert {"Suit_Alt","Eye","Button_Hover","Button_Attack","Button_Boost","Button_Laser","Button_Force","Tutorial_Button_FlightLock","Knob","Circle_Low","SkylineBackdrop"}<=sprites
-print(f"APK VERIFIED: {version} / {code}, 65 original bones, 63 recovered tracks, 11 vehicle+4 prop+7 transport prefabs, 11 civilian rigs and 10 original gait packs, 14 outfit icons, ten alternate mesh packs, 25 NPC actions per validated rig, original rooms, ambients and 35 adapted flight routes, original textures and controls, Skyline backdrop and pose, gameplay effects, release signature; sha256="+hashlib.sha256(path.read_bytes()).hexdigest())
+print(f"APK VERIFIED: {version} / {code}, 65 original bones, 63 recovered tracks, 11 vehicle+4 prop+7 transport prefabs, 11 civilian rigs and 10 original gait packs, 14 outfit icons, ten alternate mesh packs, 25 NPC actions per validated rig, original rooms, ambients and 35 adapted flight routes, original textures and controls, six exact Strada vehicle packets, Skyline backdrop and pose, gameplay effects, release signature; sha256="+hashlib.sha256(path.read_bytes()).hexdigest())

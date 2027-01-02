@@ -12,7 +12,7 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     [Serializable] sealed class Model { public Bone[] rig; public Part[] parts; }
     [Serializable] sealed class Bone { public string name; public int parent; public float[] p,r; }
     [Serializable] sealed class Part { public string name; public float[] pos,norm,uv,weights; public int[] bones,tri,cuts; }
-    [Serializable] sealed class Track { public string name; public int source,frames; public float duration; public float[] rotations; }
+    [Serializable] sealed class Track { public string name; public int source,frames; public float duration; public float[] rotations; [NonSerialized] public int gaitFrames; [NonSerialized] public float gaitPeriod; }
     [Serializable] sealed class TrackPack { public Track[] tracks; }
 
     readonly Dictionary<string,Track> clips=new Dictionary<string,Track>();
@@ -43,11 +43,19 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     float clock,blend=1,blendRate=5.6f,turn,lastYaw,airTime,fallSpeed,standing,firm,floor=float.NegativeInfinity,bank,glide;
     Vector3 lastPlace; Vector2 direction;
     bool wasFlying=true,moving,running,ready;
+    int stanceSide=-1;Vector3 stanceAnchor;float stanceYaw,gaitPace;
+    public int GaitSupportSide=>stanceSide;
+    public float GaitFootCorrection {get;private set;}
+    public float GaitUncorrectedDrift {get;private set;}
+    public float GaitPlantedDrift {get;private set;}
+    public float GaitAerialClearance {get;private set;}
+    public float GaitPlaybackRate {get;private set;}=1;
+    public float GaitRootLean {get;private set;}
     sealed class Leg { public int hip,knee,ankle,toe; public Quaternion ankleRest,toeRest; public Vector3 heel,ball,tip,toeBall; }
     public float Bank => bank;
     public Vector2 DirectionalBlend => direction;
     public float AnimationTime=>clock;
-    public float AnimationDuration=>clips.TryGetValue(state,out var c)?c.duration:0;
+    public float AnimationDuration=>clips.TryGetValue(state,out var c)?(c.gaitPeriod>0?c.gaitPeriod:c.duration):0;
     public float AnimationPhase=>AnimationDuration>0?(loops.Contains(state)?Mathf.Repeat(clock/AnimationDuration,1):Mathf.Clamp01(clock/AnimationDuration)):0;
     public float ClipDuration(string name,float fallback=1)=>clips.TryGetValue(name,out var clip)?clip.duration:fallback;
     public int TrackCount => clips.Count;
@@ -83,6 +91,7 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         foreach(var clip in pack.tracks)
         {
             if(clip.frames<2||clip.duration<=0||clip.rotations.Length!=clip.frames*PoseCount*4)throw new InvalidOperationException("Invalid flight track "+clip.name);
+            if(PeakGroundGait.IsGait(clip.name))ConfigureGaitLoop(clip);
             clips.Add(clip.name,clip);
         }
         var root=new GameObject("Recovered OverPeak 0.72 hero");
@@ -156,14 +165,22 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     {
         if(!ready)return;
         GetComponent<FlightEffects>()?.ResetEffects();
-        state="hover";clock=turn=airTime=fallSpeed=standing=firm=bank=glide=0;direction=Vector2.zero;blend=1;moving=false;wasFlying=true;lastYaw=player.Yaw;
+        state="hover";clock=turn=airTime=fallSpeed=standing=firm=bank=glide=0;direction=Vector2.zero;blend=1;moving=running=false;wasFlying=true;lastYaw=player.Yaw;gaitPace=0;ResetStance();
         Sample("hover",0,displayed);ApplyPose(0);CapeBones();cape.Reset(capeBones);ShowCape();
     }
 
+    void ConfigureGaitLoop(Track c)
+    {
+        // Sprint 1729 has a duplicated terminal sample in the source. Trim only
+        // identical held poses, then interpolate continuously back to frame zero.
+        int end=c.frames-1;
+        while(end>1){bool held=true;for(int bone=0;bone<PoseCount;bone++)if(Mathf.Abs(Quaternion.Dot(Q(c.rotations,(end*PoseCount+bone)*4),Q(c.rotations,((end-1)*PoseCount+bone)*4)))<.999999f){held=false;break;}if(!held)break;end--;}
+        c.gaitFrames=end+1;c.gaitPeriod=c.duration*c.gaitFrames/(c.frames-1);
+    }
     void Sample(string name,float time,Quaternion[] dest)
     {
         Track c=clips[name];float k;int i,j,last=c.frames-1;
-        if(name=="walk"||name=="run"){k=Mathf.Repeat(time/c.duration*last,c.frames);i=Mathf.Min((int)k,last);j=(i+1)%c.frames;} // their last pose is one step before the first
+        if(c.gaitFrames>0){k=Mathf.Repeat(time/c.gaitPeriod,1)*c.gaitFrames;i=Mathf.Min((int)k,c.gaitFrames-1);j=(i+1)%c.gaitFrames;}
         else
         {
             float t=loops.Contains(name)?Mathf.Repeat(time/c.duration,1):Mathf.Clamp01(time/c.duration);
@@ -248,7 +265,7 @@ public sealed class RecoveredFlightHero : MonoBehaviour
             if(state=="run"&&player.Stick.sqrMagnitude<.04f)return "sprintstop";
             if(state=="turninplace"&&clock<.5f&&speed<1)return state;
             if(speed<.8f&&delta/Mathf.Max(.001f,dt)>120)return "turninplace";
-            running=speed>(running?2.7f:3.3f);
+            running=speed>(running?3.0f:3.5f);
             return running?"run":speed>.45f?"walk":"idle";
         }
         airTime=0;
@@ -273,15 +290,19 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         if(!ready||Time.deltaTime<=0)return;
         float dt=Mathf.Min(Time.deltaTime,.08f);
         float pace=new Vector2(player.Velocity.x,player.Velocity.z).magnitude; // steps match the ground he covers
-        float oldClock=clock;clock+=dt*(state=="walk"?Mathf.Clamp(pace/1.85f,.7f,1.8f):state=="run"?Mathf.Clamp(pace/6.2f,.7f,2):state=="land"?1.2f:1);
+        GaitPlaybackRate=PeakGroundGait.Cadence(state,pace);
+        float oldClock=clock;clock+=dt*(state=="land"?1.2f:GaitPlaybackRate);
         if(state=="sprintstop"&&oldClock<PeakAnimationTiming.FootSlide&&clock>=PeakAnimationTiming.FootSlide)
             player.EmitAnimationEvent("FootSlide");
         string next=Select(dt);wasFlying=player.Flying;
         if(next!=state)
         {
             Array.Copy(displayed,from,PoseCount);
-            blendRate=next.EndsWith("land")?10:state.EndsWith("land")?3.2f:5.6f;
-            clock=0;state=next;blend=0;if(next.EndsWith("land"))player.EmitAnimationEvent("Land");
+            bool gaitSwitch=PeakGroundGait.IsGait(state)&&PeakGroundGait.IsGait(next);
+            int support=stanceSide>=0?stanceSide:(Lowest(legs[0])<=Lowest(legs[1])?0:1);
+            blendRate=next.EndsWith("land")?10:state.EndsWith("land")?3.2f:gaitSwitch?8.5f:5.6f;
+            clock=PeakGroundGait.IsGait(next)?PeakGroundGait.ContactStart(next,gaitSwitch?support:0):0;
+            state=next;blend=0;if(!gaitSwitch)ResetStance();if(next.EndsWith("land"))player.EmitAnimationEvent("Land");
         }
         Target(to);
         if(player.PowerPoseActive && clips.ContainsKey(player.PowerPose))
@@ -367,6 +388,11 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     {
         for(int i=0;i<BoneCount;i++)joints[i].localRotation=displayed[i];
         var root=displayed[BoneCount];float air=Air(root);
+        float pace=new Vector2(player.Velocity.x,player.Velocity.z).magnitude;
+        gaitPace=player.Flying?0:Mathf.Lerp(gaitPace,pace,1-Mathf.Exp(-12*dt));
+        if(!player.Flying&&(PeakGroundGait.IsGait(state)||state=="idle"&&blend<1))
+            root=PeakGroundGait.ModerateLean(root,gaitPace);
+        GaitRootLean=PeakGroundGait.ForwardLean(root);
         if(player.Flying&&air>.05f)
             root=Quaternion.Euler(player.Pitch*.75f*air,0,bank*air)*root;
         visual.localRotation=root;Vector3 pivot=Vector3.up*Hip;visual.localPosition=pivot-root*pivot;
@@ -374,12 +400,51 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         bool down=!player.Flying&&state!="fall";float ease=1-Mathf.Exp(-(state.EndsWith("land")?40:14)*dt);
         standing=Mathf.Lerp(standing,down?1:0,ease);firm=Mathf.Lerp(firm,down&&(state=="idle"||state.EndsWith("land"))?1:0,ease);
         floor=Physics.Raycast(player.transform.position+Vector3.up*.7f,Vector3.down,out var hit,4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)?hit.point.y:float.NegativeInfinity;
-        if(float.IsNegativeInfinity(floor))return;
+        if(float.IsNegativeInfinity(floor)){ResetStance();return;}
         if(firm>.01f)foreach(var leg in legs)Flatten(leg);
-        float left=Lowest(legs[0]),right=Lowest(legs[1]),low=Mathf.Min(left,right),shift=floor-low;
-        visual.position+=Vector3.up*(shift>0?shift:shift*standing); // never into the ground, and never above it while he stands on it
+        float left=Lowest(legs[0]),right=Lowest(legs[1]),low=Mathf.Min(left,right);
+        bool gait=down&&controller.isGrounded&&PeakGroundGait.IsGait(state);
+        // Source clip lacks root translation. Permit short aerial crossover when
+        // both original soles lift instead of pulling the pelvis down every frame.
+        GaitAerialClearance=gait&&state=="run"?PeakGroundGait.AerialClearance(low-player.transform.position.y)*blend:0;
+        float shift=floor+GaitAerialClearance-low;
+        visual.position+=Vector3.up*(shift>0?shift:shift*standing);
         if(firm>.01f){Reach(legs[0],(left-low)*firm);Reach(legs[1],(right-low)*firm);}
+        if(gait&&GaitAerialClearance<.035f&&player.Speed>.7f)GroundStance(left,right);
+        else ClearStance();
     }
+
+    void ClearStance(){stanceSide=-1;GaitFootCorrection=GaitUncorrectedDrift=GaitPlantedDrift=0;}
+    void ResetStance(){ClearStance();GaitAerialClearance=0;GaitPlaybackRate=1;}
+    void GroundStance(float left,float right)
+    {
+        int side=stanceSide;
+        if(side<0)side=left<=right?0:1;
+        else if(side==0&&right<left-.045f)side=1;
+        else if(side==1&&left<right-.045f)side=0;
+        Leg leg=legs[side];Transform ankle=joints[leg.ankle];
+        Vector3 ball=ankle.TransformPoint(leg.ball);
+        // Reacquire on a touchdown/turn, never drag a planted foot through a
+        // direction change or let the visual rig wander from its collider.
+        Vector3 error=stanceAnchor-ball;error.y=0;
+        if(stanceSide!=side||Mathf.Abs(Mathf.DeltaAngle(stanceYaw,player.Yaw))>28||error.sqrMagnitude>.38f*.38f){
+            stanceSide=side;stanceAnchor=ball;stanceYaw=player.Yaw;GaitFootCorrection=GaitUncorrectedDrift=GaitPlantedDrift=0;return;
+        }
+        Vector3 correction=Vector3.ClampMagnitude(error,.22f)*Mathf.Lerp(.55f,.96f,blend);
+        GaitUncorrectedDrift=error.magnitude;GaitFootCorrection=correction.magnitude;
+        ReachTarget(leg,ankle.position+correction);
+        Vector3 residual=stanceAnchor-ankle.TransformPoint(leg.ball);residual.y=0;GaitPlantedDrift=residual.magnitude;
+        // Leg IK keeps ankle orientation but may reach its physical limit.
+        // Correct any small sole penetration vertically, preserving the rig.
+        float sole=Mathf.Min(Lowest(legs[0]),Lowest(legs[1]));if(sole<floor)visual.position+=Vector3.up*(floor-sole);
+    }
+
+#if PEAK_AUTOTEST
+    public Vector2 TestGaitArmSwing()
+    {
+        return new Vector2(player.transform.InverseTransformPoint(joints[10].position).z,player.transform.InverseTransformPoint(joints[34].position).z);
+    }
+#endif
 
     // Where the soles touch the ground, in the space of the ankle and toe joints.
     void Soles(Vector3[] verts,BoneWeight[] weights,Matrix4x4[] bind)
@@ -414,9 +479,12 @@ public sealed class RecoveredFlightHero : MonoBehaviour
     // Bends hip and knee so the higher foot comes down to the ground too.
     void Reach(Leg l,float drop)
     {
-        if(drop<.005f)return;drop=Mathf.Min(drop,.45f);
+        if(drop<.005f)return;drop=Mathf.Min(drop,.45f);ReachTarget(l,joints[l.ankle].position+Vector3.down*drop);
+    }
+    void ReachTarget(Leg l,Vector3 target)
+    {
         Transform h=joints[l.hip],k=joints[l.knee],a=joints[l.ankle];Quaternion foot=a.rotation;
-        Vector3 target=a.position+Vector3.down*drop,upper=h.position-k.position,lower=a.position-k.position;float u=upper.magnitude,d=lower.magnitude;
+        Vector3 upper=h.position-k.position,lower=a.position-k.position;float u=upper.magnitude,d=lower.magnitude;
         float want=Mathf.Min(Vector3.Distance(target,h.position),(u+d)*.995f),bend=Mathf.Acos(Mathf.Clamp((u*u+d*d-want*want)/(2*u*d),-1,1))*Mathf.Rad2Deg;
         Vector3 axis=Vector3.Cross(upper,lower);if(axis.sqrMagnitude<1e-8f)return;
         k.rotation=Quaternion.AngleAxis(bend-Vector3.Angle(upper,lower),axis.normalized)*k.rotation;

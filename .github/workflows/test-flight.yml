@@ -90,6 +90,7 @@ jobs:
       - name: The flight must finish
         run: |
           if [ "${{ matrix.part }}" = hero ]; then
+            grep -q "PeakTest: recovered sprint cadence posture footplant and walk transition OK" shots/player.log
             grep -q "PeakTest: measured landing impact and bounded dust shake OK" shots/player.log
             grep -q "PeakTest: eased flight speed and progressive wind cape OK" shots/player.log
             grep -q "PeakTest: DONE hero" shots/player.log
@@ -131,6 +132,7 @@ jobs:
           grep -q "PeakHero: RECOVERED READY bones=65 tracks=63" shots/player.log
           grep -q "PeakTest: recovered touch controls OK" shots/player.log
           grep -q "PeakTest: street polish geometry, surfaces and sidewalk actors OK" shots/player.log
+          grep -q "PeakTest: Strada original vehicle meshes, street density and traffic rules OK:" shots/player.log
           grep -q "PeakTest: street polish local light budget OK" shots/player.log
           grep -q "PeakTest: recovered 15_hover state=hover clip=1907" shots/player.log
           grep -q "PeakTest: recovered 16_cruise state=flight clip=1891" shots/player.log
@@ -144,6 +146,7 @@ jobs:
           grep -q "PeakTest: recovered transport routes OK" shots/player.log
           grep -q "PeakTest: facade bridge vehicle and bounded recovered debris OK" shots/player.log
           grep -q "PeakTest: police and emergency responder routing OK" shots/player.log
+          grep -q "PeakTest: realistic emergency equipment, alternating lights, original sirens and yield OK" shots/player.log
           grep -q "PeakTest: charged punch lock, laser overheat and release-to-rearm OK" shots/player.log
           grep -q "PeakTest: combo charge laser and three-phase boss OK" shots/player.log
           grep -q "PeakTest: weather and bounded rain effects OK" shots/player.log

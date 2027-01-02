@@ -37,6 +37,27 @@ public sealed class AutoTest : MonoBehaviour
             game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,stick,false);for(int i=0;i<35;i++)yield return null;
             for(int i=0;i<4;i++){yield return Look(name+"_"+i,i<3?100:160,3.6f,1);Log(name+" state="+recovered.CurrentState+" speed="+hero.Speed+" gap="+recovered.SoleGap);yield return null;yield return null;}
         }
+        // Sample actual recovered sprint cycles, stance corrections and source
+        // arm swing instead of assuming that selecting the clip means it looks right.
+        bool leftStance=false,rightStance=false,aerial=false;float rawDrift=0,plantedDrift=0,maxCorrection=0;
+        Vector2 armMin=new Vector2(float.MaxValue,float.MaxValue),armMax=-armMin;
+        int stepsBefore=PeakFoley.Instance?PeakFoley.Instance.FootstepCount:0;
+        for(int i=0;i<24;i++){
+            yield return null;var arms=recovered.TestGaitArmSwing();armMin=Vector2.Min(armMin,arms);armMax=Vector2.Max(armMax,arms);
+            leftStance|=recovered.GaitSupportSide==0;rightStance|=recovered.GaitSupportSide==1;aerial|=recovered.GaitAerialClearance>.018f;
+            rawDrift+=recovered.GaitUncorrectedDrift;plantedDrift+=recovered.GaitPlantedDrift;maxCorrection=Mathf.Max(maxCorrection,recovered.GaitFootCorrection);
+            if(recovered.CurrentClip!=1729||recovered.GaitRootLean>25||recovered.SoleGap<-.035f||recovered.SoleGap>.18f){Log("FAILED running pose/contact clip="+recovered.CurrentClip+" lean="+recovered.GaitRootLean+" sole="+recovered.SoleGap);Application.Quit(1);yield break;}
+        }
+        if(!leftStance||!rightStance||!aerial||maxCorrection<.01f||maxCorrection>.221f||rawDrift<.02f||plantedDrift>=rawDrift*.9f||Mathf.Min((armMax-armMin).x,(armMax-armMin).y)<.20f
+            ||recovered.AnimationDuration<.55f||recovered.AnimationDuration>.60f||recovered.GaitPlaybackRate<1.15f||!PeakFoley.Instance||PeakFoley.Instance.FootstepCount<=stepsBefore){
+            Log("FAILED sprint gait period="+recovered.AnimationDuration+" pace="+recovered.GaitPlaybackRate+" stance="+leftStance+"/"+rightStance+" aerial="+aerial+" drift="+plantedDrift+"/"+rawDrift+" arm="+(armMax-armMin));Application.Quit(1);yield break;
+        }
+        yield return Look("44_run_footplant",85,3.3f,.95f);
+        hero.TestPose(25,4,false,new Vector2(0,.45f),false);for(int i=0;i<14;i++)yield return null;
+        if(recovered.CurrentClip!=1888||recovered.SoleGap<-.035f){Log("FAILED run to walk transition "+recovered.CurrentState);Application.Quit(1);yield break;}
+        hero.TestPose(25,4,false,Vector2.up,false);for(int i=0;i<14;i++)yield return null;
+        if(recovered.CurrentClip!=1729){Log("FAILED walk to run transition "+recovered.CurrentState);Application.Quit(1);yield break;}
+        Log("recovered sprint cadence posture footplant and walk transition OK");
         var feel=hero.GetComponent<FlightEffects>();
         if(!feel||!PeakFlightResponse.PolicySelfTest()){Log("FAILED flight response policy");Application.Quit(1);yield break;}
         int landingBefore=feel.LandingImpactCount;
@@ -379,7 +400,9 @@ public sealed class AutoTest : MonoBehaviour
         var ui=game.GetComponentInChildren<GameHud>()??FindAnyObjectByType<GameHud>();
         yield return null;
         float u=hero.Unit/60f;
-        if(u<=0||Mathf.Abs(hero.PadRect(PeakPlayer.Pad.Walk).width/u-250)>.01f||
+        var walkPad=hero.PadRect(PeakPlayer.Pad.Walk);var boostPad=hero.PadRect(PeakPlayer.Pad.Boost);
+        if(u<=0||Mathf.Abs(walkPad.width/u-228)>.01f||Mathf.Abs(walkPad.height/u-176)>.01f||
+           Mathf.Abs((walkPad.center.y-boostPad.center.y)/u-114)>.01f||walkPad.Overlaps(boostPad)||
            Mathf.Abs(hero.PadRect(PeakPlayer.Pad.Fly).width/u-62)>.01f||
            Mathf.Abs(hero.PadRect(PeakPlayer.Pad.Punch).width/u-100)>.01f||
            Mathf.Abs(hero.PadRect(PeakPlayer.Pad.Beam).width/u-55)>.01f||
@@ -417,6 +440,14 @@ public sealed class AutoTest : MonoBehaviour
                    asphalt.GetFloat("_StreetSurface")!=1||paving.GetFloat("_StreetSurface")!=2||game.Life.WalkerSpawnChecks<=0||game.Life.People<=0||game.Look.ActiveStreetLamps!=0)
                 {Log("FAILED street polish fixtures="+game.City.StreetFixtureCount+" walkers="+game.Life.People+" checks="+game.Life.WalkerSpawnChecks);Application.Quit(1);yield break;}
                 Log("street polish geometry, surfaces and sidewalk actors OK");
+                if(!PeakTrafficPolicy.SelfTest()||!StradaTrafficVisual.VerifyGeometry()||game.Life.StradaVehicleVariants!=6||
+                    game.Life.ActiveStradaTraffic<3||game.Life.NearMovingTraffic(hero.transform.position,175)<8||game.Life.NearPeople(hero.transform.position,110)<4||
+                    game.Life.ActiveMovingTraffic>PeakTrafficPolicy.MovingBudget(2)||game.Life.ActiveParkedTraffic>PeakTrafficPolicy.ParkedBudget(2))
+                {Log("FAILED traffic models/density: models="+game.Life.StradaVehicleVariants+" active="+game.Life.ActiveStradaTraffic+" moving="+game.Life.ActiveMovingTraffic+" near="+game.Life.NearMovingTraffic(hero.transform.position,175)+" people="+game.Life.NearPeople(hero.transform.position,110));Application.Quit(1);yield break;}
+                bool trafficOK=false;string trafficDetail="";
+                yield return game.Life.TrafficRuntimeTest((ok,detail)=>{trafficOK=ok;trafficDetail=detail;});
+                if(!trafficOK){Log("FAILED traffic runtime "+trafficDetail);Application.Quit(1);yield break;}
+                Log("Strada original vehicle meshes, street density and traffic rules OK: "+trafficDetail);
             }
             if(v.name=="14_night_street")
             {
@@ -529,9 +560,10 @@ public sealed class AutoTest : MonoBehaviour
         if(!wreckActor.IsDamaged||!wreckActor.VisualDestroyed||wreck.GetComponent<Collider>().enabled||game.IncidentFx.RecoveredFragmentCount!=8||game.IncidentFx.ActiveDebrisCount>game.IncidentFx.DebrisCapacity||game.IncidentFx.DebrisCapacity!=24){Log("FAILED vehicle destruction or recovered debris pool");Application.Quit(1);yield break;}
         wreckActor.ResetForPool();if(wreckActor.VisualDestroyed||!wreck.GetComponent<Collider>().enabled){Log("FAILED reset pooled wreck");Application.Quit(1);yield break;}
         Destroy(wreck);Log("facade bridge vehicle and bounded recovered debris OK");yield return Shot("24_bridge_destruction");
-        // Verified real road routing and public in-game police/emergency dispatch.
+        // Verified actual municipal vehicle art/geometry and real directed road routing.
         game.Travel(new Vector3(0,8,0));hero.TestPose(0,0,true,Vector2.zero,false);
         for(int i=0;i<35;i++)yield return null;
+        if(!game.Life.Transport.TestResponderFleet()){Log("FAILED emergency mesh equipment, lights, siren or Strada van art");Application.Quit(1);yield break;}
         bool routed=false;Vector3 call=hero.transform.position;
         foreach(var lane in game.Life.lanes)
         {
@@ -543,8 +575,35 @@ public sealed class AutoTest : MonoBehaviour
         for(int i=0;i<12;i++)yield return null;
         game.Life.ReportCrime(call,100);game.Life.ReportEmergency(call,false);
         if(game.Life.Transport.WantedLevel<=0){Log("FAILED police wanted response");Application.Quit(1);yield break;}
-        for(int i=0;i<90;i++)yield return null;
-        if(game.Life.Transport.ActivePolice<1||game.Life.Transport.ActiveEmergency<1){Log("FAILED active police/emergency routing");Application.Quit(1);yield break;}
+        bool yielding=false;
+        for(int i=0;i<90;i++){yield return null;yielding|=game.Life.Transport.TestResponderYield();}
+        if(game.Life.Transport.ActivePolice<1||game.Life.Transport.ActiveEmergency<1||game.Life.Transport.ActiveAmbulance<1||!yielding){Log("FAILED active police/ambulance routing or civilian yield "+yielding);Application.Quit(1);yield break;}
+        game.Life.ReportEmergency(call,true);
+        for(int i=0;i<45&&game.Life.Transport.ActiveFire<1;i++)yield return null;
+        if(game.Life.Transport.ActiveFire<1||!game.Life.Transport.TestActiveResponder(EmergencyVehicleVisual.Service.Fire,out _,out _)){Log("FAILED fire-engine dispatch");Application.Quit(1);yield break;}
+        // Capture actual active vehicles with the game camera at street scale,
+        // retaining camera state and the gameplay HUD for subsequent tests.
+        bool CaptureResponder(EmergencyVehicleVisual.Service service,string name)
+        {
+            if(!game.Life.Transport.TestActiveResponder(service,out var at,out var forward))return false;
+            var cam=hero.View;var pos=cam.transform.position;var rot=cam.transform.rotation;float fov=cam.fieldOfView;
+            var target=cam.targetTexture;var previous=RenderTexture.active;
+            var rt=RenderTexture.GetTemporary(1280,720,24,RenderTextureFormat.ARGB32);
+            Texture2D image=null;
+            try{
+                var side=Vector3.Cross(Vector3.up,forward).normalized;
+                float range=service==EmergencyVehicleVisual.Service.Fire?8.0f:5.0f;
+                var place=at+forward*range*.85f+side*range+Vector3.up*(service==EmergencyVehicleVisual.Service.Fire?3.4f:2.25f);
+                cam.transform.SetPositionAndRotation(place,Quaternion.LookRotation(at+Vector3.up*1.2f-place));
+                cam.fieldOfView=48;cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;
+                image=new Texture2D(1280,720,TextureFormat.RGB24,false);image.ReadPixels(new Rect(0,0,1280,720),0,0);image.Apply();
+                File.WriteAllBytes(Path.Combine(dir,name+".png"),image.EncodeToPNG());return true;
+            }
+            finally{if(image)Destroy(image);cam.targetTexture=target;RenderTexture.active=previous;cam.fieldOfView=fov;cam.transform.SetPositionAndRotation(pos,rot);RenderTexture.ReleaseTemporary(rt);}
+        }
+        yield return new WaitForEndOfFrame();
+        if(!CaptureResponder(EmergencyVehicleVisual.Service.Police,"25a_police_cruiser")||!CaptureResponder(EmergencyVehicleVisual.Service.Ambulance,"25b_ambulance")||!CaptureResponder(EmergencyVehicleVisual.Service.Fire,"25c_fire_engine")){Log("FAILED responder visual capture");Application.Quit(1);yield break;}
+        Log("realistic emergency equipment, alternating lights, original sirens and yield OK");
         Log("police and emergency responder routing OK");yield return Shot("25_street_response");
         // Controlled combat target; no story mode.
         game.Travel(new Vector3(-1900,650,-5200));hero.TestPose(0,0,true,Vector2.zero,false);

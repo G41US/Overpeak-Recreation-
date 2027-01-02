@@ -31,7 +31,7 @@ public static class CityDistricts
     // A preference, not an exact restriction; traffic still traverses the existing city graph.
     public static float VehiclePreference(Kind zone,string model,bool trailer)
     {
-        string n=model??"";bool truck=n.Contains("Truck")||n.Contains("Van"),premium=n.Contains("Flux")||n.Contains("Ponziac")||n.Contains("Krish")||n.Contains("BlackSedan"),taxi=n.Contains("Taxi"), compact=n.Contains("Kooper")||n.Contains("Panda")||n.Contains("Compact"),police=n.Contains("Police");
+        string n=model??"";bool truck=n.Contains("Truck")||n.Contains("Van")||n.Contains("Furgone"),premium=n.Contains("Flux")||n.Contains("Ponziac")||n.Contains("Krish")||n.Contains("BlackSedan")||n.Contains("Corsa")||n.Contains("Falco")||n.Contains("Strale")||n.Contains("Rocca"),taxi=n.Contains("Taxi"), compact=n.Contains("Kooper")||n.Contains("Panda")||n.Contains("Compact")||n.Contains("Livia"),police=n.Contains("Police");
         if(trailer)return zone==Kind.Industrial?4:zone==Kind.Waterfront?2:.15f;
         if(zone==Kind.Industrial)return truck?3:premium?.65f:1;
         if(zone==Kind.Luxury)return premium?3:truck?.45f:1;
