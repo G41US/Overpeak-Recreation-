@@ -135,6 +135,7 @@ jobs:
           grep -q "PeakTest: recovered transport routes OK" shots/player.log
           grep -q "PeakTest: facade bridge vehicle and bounded recovered debris OK" shots/player.log
           grep -q "PeakTest: police and emergency responder routing OK" shots/player.log
+          grep -q "PeakTest: charged punch lock, laser overheat and release-to-rearm OK" shots/player.log
           grep -q "PeakTest: combo charge laser and three-phase boss OK" shots/player.log
           grep -q "PeakTest: weather and bounded rain effects OK" shots/player.log
           grep -q "PeakTest. DONE" shots/player.log

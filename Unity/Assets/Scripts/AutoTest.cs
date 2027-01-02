@@ -450,9 +450,32 @@ public sealed class AutoTest : MonoBehaviour
         hero.TestMelee(false);if(hero.ComboCount!=2||hero.LastMeleeDamage<=melee){Log("FAILED second combo");Application.Quit(1);yield break;}
         hero.TestMelee(false);if(hero.ComboCount!=3||hero.LastMeleeHits!=1){Log("FAILED third combo");Application.Quit(1);yield break;}
         hero.TestMelee(true);if(hero.ComboCount!=0||hero.LastMeleeDamage<=melee*1.5f){Log("FAILED charged punch");Application.Quit(1);yield break;}
-        Destroy(enemy);for(int i=0;i<35;i++)yield return null;
-        hero.TestCombatBeam(4,true);if(!hero.BeamCooling||hero.BeamEnergy>.01f){Log("FAILED laser overheat");Application.Quit(1);yield break;}
-        hero.TestCombatBeam(2,false);hero.TestCombatBeam(.1f,false);if(hero.BeamCooling||hero.BeamEnergy<.35f){Log("FAILED laser recharge");Application.Quit(1);yield break;}
+        Destroy(enemy);
+        // The recovered charged-punch clip owns the combat lock for its complete
+        // duration. Verify that lock, then test the beam after it actually expires.
+        float chargeEnds=hero.AttackTime;
+        if(chargeEnds>Time.time+.035f){
+            hero.TestHoldBeam(true);yield return null;
+            if(hero.BeamActive||hero.BeamLinesActive){Log("FAILED laser bypassed active charged punch");Application.Quit(1);yield break;}
+        }
+        hero.TestHoldBeam(false);
+        float waitEnds=Time.time+8;
+        while(Time.time<=chargeEnds&&Time.time<waitEnds)yield return null;
+        if(Time.time<chargeEnds||hero.MeleeImpactPending){Log("FAILED charged punch never released laser lock");Application.Quit(1);yield break;}
+        hero.TestHoldBeam(true);yield return null;yield return new WaitForEndOfFrame();
+        if(!hero.BeamActive||!hero.BeamLinesActive||hero.BeamEnergy>=1){Log("FAILED laser did not activate after charge lock: energy="+hero.BeamEnergy+" attackEnds="+chargeEnds+" now="+Time.time);Application.Quit(1);yield break;}
+        // Advance the actual energy policy in bounded frame-sized steps without
+        // rendering another four seconds of identical frames on the CI runner.
+        for(int i=0;i<125&&!hero.BeamCooling;i++)hero.TestCombatBeam(1f/30f,true);
+        if(!hero.BeamCooling||hero.BeamEnergy>.01f||hero.BeamActive){Log("FAILED laser overheat: active="+hero.BeamActive+" cooling="+hero.BeamCooling+" energy="+hero.BeamEnergy);Application.Quit(1);yield break;}
+        for(int i=0;i<60;i++)hero.TestCombatBeam(1f/30f,true);
+        if(!hero.BeamCooling||hero.BeamActive||hero.BeamEnergy<.35f){Log("FAILED laser held during cooling");Application.Quit(1);yield break;}
+        hero.TestHoldBeam(false);yield return null;
+        if(hero.BeamCooling||hero.BeamEnergy<.35f){Log("FAILED laser release to recharge");Application.Quit(1);yield break;}
+        hero.TestHoldBeam(true);yield return null;yield return new WaitForEndOfFrame();
+        if(!hero.BeamActive||!hero.BeamLinesActive){Log("FAILED laser did not rearm after release");Application.Quit(1);yield break;}
+        hero.TestHoldBeam(false);yield return null;
+        Log("charged punch lock, laser overheat and release-to-rearm OK");
         if(!game.Patrol.StartBossEncounter()){Log("FAILED start boss challenge");Application.Quit(1);yield break;}
         for(int i=0;i<90;i++){yield return null;if(game.Patrol.Drone&&game.Patrol.Drone.IsBoss)break;}
         var boss=game.Patrol.Drone;
