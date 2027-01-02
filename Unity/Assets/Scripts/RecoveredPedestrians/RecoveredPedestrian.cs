@@ -12,7 +12,7 @@ public sealed class RecoveredPedestrian : MonoBehaviour
     [Serializable] sealed class MotionPack { public Motion[] tracks; }
     [Serializable] sealed class Motion { public string name;public int source,frames;public float duration;public float[] rotations; }
     [Serializable] sealed class Bone { public string name; public int parent; public float[] p,q,s; }
-    sealed class Asset { public Model data;public MotionPack motion,actions;public Mesh[] meshes;public Material material;public float height;public Vector3 baseOffset; }
+    sealed class Asset { public Model data;public MotionPack motion,actions,carry;public Mesh[] meshes;public Material material;public float height;public Vector3 baseOffset; }
     sealed class Rig { public Transform[] joints; public Dictionary<string,int> names;public Quaternion[] rest;public SkinnedMeshRenderer skin; }
     static readonly Dictionary<string,Asset> cached=new Dictionary<string,Asset>();
     static Index index;
@@ -20,6 +20,10 @@ public sealed class RecoveredPedestrian : MonoBehaviour
     readonly Dictionary<string,Motion> actions=new Dictionary<string,Motion>();
     Motion action;float actionTime,actionBlend,actionWeight,nextAmbient,photoFlashUntil;
     bool ambientAction,passenger,carryUpper;static int ambientCount;
+    Motion heroCarryClip;bool heroCarried;float heroCarryStarted;
+    readonly Quaternion[] heroCarryFrom=new Quaternion[25];
+    public bool HeroCarried=>heroCarried;
+    public int HeroCarrySource=>heroCarried&&heroCarryClip!=null?heroCarryClip.source:0;
     GameObject heldProp;MeshFilter propFilter;MeshRenderer propRenderer;MaterialPropertyBlock propColor;
     string propName="";int photoEvents;
     public string CurrentAction=>action?.name??"";
@@ -60,6 +64,11 @@ public sealed class RecoveredPedestrian : MonoBehaviour
             if(valid)foreach(var track in pack.tracks)valid&=!string.IsNullOrEmpty(track.name)&&track.frames>1&&track.duration>0&&track.rotations?.Length==track.frames*25*4;
             if(valid)a.actions=pack;
         }catch(Exception ex){Debug.LogWarning("NPC action fallback: "+ex.Message);}
+        var carryAsset=Resources.Load<TextAsset>("RecoveredPedestrians/"+name+"Carry");
+        if(carryAsset)try{
+            var pack=JsonUtility.FromJson<MotionPack>(carryAsset.text);
+            if(pack.tracks!=null&&pack.tracks.Length==1&&pack.tracks[0].source==1768&&pack.tracks[0].frames>1&&pack.tracks[0].duration>0&&pack.tracks[0].rotations?.Length==pack.tracks[0].frames*25*4)a.carry=pack;
+        }catch(Exception ex){Debug.LogWarning("NPC carry fallback: "+ex.Message);}
         a.material.SetFloat("_Glossiness",.15f);
         for(int l=0;l<data.lods.Length;l++)
         {
@@ -111,6 +120,7 @@ public sealed class RecoveredPedestrian : MonoBehaviour
         phase=UnityEngine.Random.value*6.28f;motionPhase=phase/6.28f;
         if(a.motion!=null)foreach(var track in a.motion.tracks){if(track.name=="idle")idle=track;else if(track.name=="walk")walk=track;else if(track.name=="run")run=track;}
         if(a.actions!=null)foreach(var track in a.actions.tracks)actions[track.name]=track;
+        if(a.carry!=null)heroCarryClip=a.carry.tracks[0];
         nextAmbient=Time.time+UnityEngine.Random.Range(3f,10f);
         if(actions.Count!=0)Debug.Log("PeakPed: 25 sampled original BasePed action clips "+a.data.name);
         if(idle!=null&&walk!=null&&run!=null)Debug.Log("PeakPed: sampled original gait source 1782/1834/1829 "+a.data.name);
@@ -118,6 +128,51 @@ public sealed class RecoveredPedestrian : MonoBehaviour
     }
     float pendingPoseTime;bool forcePose=true,wasVisible;
     public void SetSuspended(bool value){suspended=value;pendingPoseTime=0;if(value)StopAction();else forcePose=true;}
+    // Held civilian is posed by the carrier after the hero's own animation,
+    // while ordinary ambient updates and the independent ragdoll are suspended.
+    public void SetHeroCarried(bool value)
+    {
+        heroCarried=value;if(!Ready)return;
+        if(!value){forcePose=true;return;}
+        if(visible!=0){rigs[visible].skin.gameObject.SetActive(false);visible=0;rigs[0].skin.gameObject.SetActive(true);}
+        heroCarryStarted=Time.time;
+        var r=rigs[0];for(int i=0;i<25;i++)heroCarryFrom[i]=r.joints[i].localRotation;
+    }
+    public bool TryHeroCarryContact(int sign,out Vector3 point)
+    {
+        point=Vector3.zero;if(!Ready||!heroCarried)return false;
+        var r=rigs[0];
+        if(sign>0)
+        {
+            if(!r.names.TryGetValue("Spine2",out int rib)&&!r.names.TryGetValue("Spine1",out rib))return false;
+            point=r.joints[rib].position-transform.forward*.10f;return true;
+        }
+        if(!r.names.TryGetValue("LeftUpLeg",out int left)||!r.names.TryGetValue("RightUpLeg",out int right)||
+           !r.names.TryGetValue("LeftLeg",out int leftKnee)||!r.names.TryGetValue("RightLeg",out int rightKnee))return false;
+        point=Vector3.Lerp((r.joints[left].position+r.joints[right].position)*.5f,(r.joints[leftKnee].position+r.joints[rightKnee].position)*.5f,.4f)-transform.forward*.09f;
+        return true;
+    }
+    public void ApplyHeroCarryPose(bool flying)
+    {
+        if(!Ready||!heroCarried)return;
+        var r=rigs[0];float elapsed=Time.time-heroCarryStarted,w=Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/.26f));
+        if(heroCarryClip!=null)
+        {
+            float time=Mathf.Repeat(elapsed/Mathf.Max(.1f,heroCarryClip.duration),1);
+            for(int i=0;i<25;i++)r.joints[i].localRotation=Quaternion.Slerp(heroCarryFrom[i],SampleClamped(heroCarryClip,i,time),w);
+        }
+        else
+        {
+            // The one anatomically unvalidated original rig uses this bounded
+            // curled brace rather than applying incompatible avatar axes.
+            for(int i=0;i<25;i++)r.joints[i].localRotation=r.rest[i];
+            Bend(r,"LeftArm",Vector3.forward,55);Bend(r,"RightArm",Vector3.forward,-55);
+            Bend(r,"LeftForeArm",Vector3.right,-50);Bend(r,"RightForeArm",Vector3.right,-50);
+            Bend(r,"LeftUpLeg",Vector3.right,-22);Bend(r,"RightUpLeg",Vector3.right,-22);
+            Bend(r,"LeftLeg",Vector3.right,40);Bend(r,"RightLeg",Vector3.right,40);
+            for(int i=0;i<25;i++)r.joints[i].localRotation=Quaternion.Slerp(heroCarryFrom[i],r.joints[i].localRotation,w);
+        }
+    }
     void OnDisable(){StopAction();nextAmbient=Time.time+UnityEngine.Random.Range(3f,8f);}
     void OnDestroy(){StopAction();}
     // NPC life driver: the lane follower multiplies movement by the result; reserved/flight-held actors cannot socialize.

@@ -134,6 +134,10 @@ public sealed class PeakPlayer : MonoBehaviour
     bool wasBeam;
     public float Strafe { get; private set; }
     PatrolDrone heldDrone; CityInteractable heldWorld;
+    float carryThrowAt,carryThrowStarted,carryBlockedAt;
+    Vector3 carryThrowDirection;
+    public float CarryThrowBlend=>carryThrowAt>0?Mathf.Clamp01((Time.time-carryThrowStarted)/Mathf.Max(.01f,carryThrowAt-carryThrowStarted)):0;
+    string HeldAnimation=>heldWorld&&(heldWorld.Type==CityInteractable.Kind.Person||heldWorld.Type==CityInteractable.Kind.Prop&&heldWorld.CarryBounds.size.y<1.1f&&heldWorld.CarryBounds.size.z<1.6f)?"flygrab":"carlift";
     LineRenderer ray, rayRight, ring;
     Material energy;
     readonly List<RaycastResult> overUi = new List<RaycastResult>();
@@ -206,6 +210,7 @@ public sealed class PeakPlayer : MonoBehaviour
     {
         if(takeoff)takeoff.ResetEffect();
         if(heldWorld){heldWorld.Release(Vector3.zero);heldWorld=null;}
+        carryThrowAt=carryThrowStarted=carryBlockedAt=0;
         if(heldDrone){heldDrone.IsHeld=false;heldDrone=null;}
         body.enabled = false;
         transform.SetPositionAndRotation(place, Quaternion.identity);
@@ -226,7 +231,7 @@ public sealed class PeakPlayer : MonoBehaviour
     }
 
     // Called when a menu opens: fingers that are still down must not keep steering afterwards.
-    public void ReleaseInput() { aerial.Reset();stuntFinger=-1; if(takeoff){if(takeoff.Preparing){Flying=false;vertical=0;velocity=Vector3.zero;}takeoff.ResetEffect();} fingers.Clear(); joystickFinger=-1;locked=stickExtended=FlightEngaged=wasEngaged=launchEventSent=false;ResetFlightLockDwell();launchAt=groundLaunchAt=uturnAt=uturnUntil=reactionUntil=0; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose=Holding?"carlift":"";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false;
+    public void ReleaseInput() { if(carryThrowAt>0&&heldWorld){carryThrowAt=0;PosePower(HeldAnimation,.15f);}aerial.Reset();stuntFinger=-1; if(takeoff){if(takeoff.Preparing){Flying=false;vertical=0;velocity=Vector3.zero;}takeoff.ResetEffect();} fingers.Clear(); joystickFinger=-1;locked=stickExtended=FlightEngaged=wasEngaged=launchEventSent=false;ResetFlightLockDwell();launchAt=groundLaunchAt=uturnAt=uturnUntil=reactionUntil=0; movement=touchMovement=stickVisual=glide=Vector2.zero; turnSide=0; mouseDown=false; beam=false;meleeHeld=meleeWasHeld=padMelee=impactPending=false;if(PowerPose=="chargewindup"||PowerPose=="laserstart")PowerPose=Holding?HeldAnimation:"";if(ray)ray.enabled=false;if(rayRight)rayRight.enabled=false;if(beamGlow)beamGlow.enabled=false;if(beamGlowRight)beamGlowRight.enabled=false;wasBeam=false;
 #if PEAK_AUTOTEST
         testGestureHeld=testGestureWasHeld=testFlightLockTap=testStuntHeld=testStuntWasHeld=testStuntPicked=false;
 #endif
@@ -458,6 +463,7 @@ public sealed class PeakPlayer : MonoBehaviour
             if(!testGesture){movement=testStick;stickVisual=testStick;FlightEngaged=Flying&&testStick.sqrMagnitude>.01f;turbo=testTurbo;}
             else {movement=touchMovement;turbo=false;FlightEngaged=Flying&&(usingStick?stickExtended:locked);}
             beam=testBeamHeld;lift=drop=pulse=punch=reset=meleeHeld=false;
+            pulse=testCarryPulse;testCarryPulse=false;
             if(!testGesture||testGesturePad!=Pad.Fly)toggleFlight=false;
         }
 #endif
@@ -515,6 +521,7 @@ public sealed class PeakPlayer : MonoBehaviour
             aerial.Tick(dt,stuntAllowed,safeRoll,safeDive,transform.position.y<890,Speed);
             if(aerial.Braking){turbo=false;Turbo=false;}
             float maxSpeed=FlightLaunchReady?(turbo?105:boost?45:32)*PeakProgression.FlightMultiplier*Mathf.Clamp(FlightSpeedMultiplier,.1f,5):HoverSpeed;
+            if(heldWorld)maxSpeed*=heldWorld.CarrySpeedScale;
             Vector3 desiredVelocity=UTurnActive&&uturnAt>0?Vector3.zero:Vector3.ClampMagnitude(wish,1)*maxSpeed;
             if(!FlightLaunchReady)desiredVelocity.y=0;
             if(aerial.Braking)velocity=PeakAerialManeuvers.BrakeVelocity(velocity,dt);
@@ -524,7 +531,7 @@ public sealed class PeakPlayer : MonoBehaviour
             }
         } else {
             aerial.Reset();
-            velocity=Vector3.MoveTowards(Vector3.ProjectOnPlane(velocity,Vector3.up),wish*(boost?15:6),100*dt);
+            velocity=Vector3.MoveTowards(Vector3.ProjectOnPlane(velocity,Vector3.up),wish*(boost?15:6)*(heldWorld?heldWorld.CarrySpeedScale:1),100*dt);
             vertical=body.isGrounded && vertical<=0 ? (jump?10:-2) : Mathf.Max(-70,vertical-27*dt);
             velocity.y=vertical;
         }
@@ -603,7 +610,7 @@ public sealed class PeakPlayer : MonoBehaviour
         CameraTargetFov=CameraObstructed?PeakCameraFraming.TuckedFov(framing.Fov,CameraActualDistance/Mathf.Max(.01f,offset.magnitude)):framing.Fov;
         View.transform.SetPositionAndRotation(at,aim);
         beamAimPosition=at;beamAimDirection=aim*Vector3.forward;
-        if(beam&&!wasBeam)PosePower("laserstart",2f);else if(!beam&&wasBeam&&PowerPose=="laserstart")PowerPose=Holding?"carlift":"";wasBeam=beam;
+        if(beam&&!wasBeam)PosePower("laserstart",2f);else if(!beam&&wasBeam&&PowerPose=="laserstart")PowerPose=Holding?HeldAnimation:"";wasBeam=beam;
         View.nearClipPlane=Mathf.Clamp(CameraActualDistance*.1f,.08f,.6f); // a far plane of 8 km needs the near plane as deep as possible
 #if PEAK_AUTOTEST
         if(TestSide){var middle=transform.position+Vector3.up*TestAim;View.transform.position=middle+Quaternion.Euler(0,heading+TestAngle,0)*Vector3.forward*TestRange+Vector3.up*TestRange*.17f;View.transform.LookAt(middle);View.fieldOfView=50;return;}
@@ -612,35 +619,93 @@ public sealed class PeakPlayer : MonoBehaviour
 
         if(impactPending&&approachAt>0&&Time.time>=approachAt){approachAt=0;EmitAnimationEvent("MoveToTarget");}
         if(impactPending&&Time.time>=impactAt){impactPending=false;LastMeleeImpactTime=Time.time;EmitAnimationEvent("Hit");ResolveMelee();}
-        // Lift/throw interacts with actual traffic, civilians, street props and patrol targets.
-        if(pulse&&Time.time>=nextPulse){
-            AttackTime=Time.time+.75f;nextPulse=Time.time+.4f;
-            if(heldWorld){PosePower("carthrow",1.1f);if(!heldWorld.Reserved)CityGame.Instance?.Life?.ReportCrime(heldWorld.transform.position,heldWorld.Type==CityInteractable.Kind.Person?90:55);heldWorld.Release(View.transform.forward*(heldWorld.Type==CityInteractable.Kind.Person?8:36)*PeakProgression.LiftMultiplier*Mathf.Clamp(LiftMultiplier,.1f,5)+Vector3.up*3);heldWorld=null;}
-            else if(heldDrone){PosePower("carthrow",1.1f);heldDrone.IsHeld=false;heldDrone.Hit(100);heldDrone=null;}
+        // Physical grab requires close contact, even though the camera can
+        // see further. Actual hand attachment is updated after hero animation.
+        if(heldWorld&&carryThrowAt>0&&Time.time>=carryThrowAt)CompleteCarryThrow();
+        if(pulse&&Time.time>=nextPulse)
+        {
+            nextPulse=Time.time+.40f;
+            if(heldWorld)
+            {
+                if(carryThrowAt<=0)
+                {
+                    if(heldWorld.Type==CityInteractable.Kind.Person&&TrySafeCarrySetDown()){}
+                    else
+                    {
+                        carryThrowStarted=Time.time;
+                        carryThrowAt=Time.time+(heldWorld.HeavyCarry?.52f:heldWorld.Type==CityInteractable.Kind.Vehicle?.37f:.24f);
+                        carryThrowDirection=View.transform.forward;
+                        AttackTime=Time.time+1.1f;PosePower("carthrow",1.1f);
+                    }
+                }
+            }
+            else if(heldDrone){AttackTime=Time.time+.75f;PosePower("carthrow",1.1f);heldDrone.IsHeld=false;heldDrone.Hit(100);heldDrone=null;}
             else if(!PeakPowerLoadout.TrySignature(this))
             {
                 var r=new Ray(View.transform.position,View.transform.forward);
                 if(Physics.SphereCast(r,.8f,out RaycastHit hit,100,Mask,QueryTriggerInteraction.Ignore))
                 {
                     var candidate=hit.collider.GetComponentInParent<CityInteractable>();
-                    if(candidate && candidate.TryHold()){PosePower("carlift",.85f);heldWorld=candidate;CityGame.Instance?.Life?.ScareNearby(candidate.transform.position,12);}
-                    else {heldDrone=hit.collider.GetComponentInParent<PatrolDrone>();if(heldDrone&&!heldDrone.IsBoss){PosePower("carlift",.85f);heldDrone.IsHeld=true;}else heldDrone=null;}
+                    if(candidate)
+                    {
+                        float reach=Flying?7.5f:5f;
+                        if((hit.collider.ClosestPoint(focus)-focus).sqrMagnitude<=reach*reach)BeginCarry(candidate);
+                        else CityGame.Instance?.Say("Move closer to grab");
+                    }
+                    else {heldDrone=hit.collider.GetComponentInParent<PatrolDrone>();if(heldDrone&&!heldDrone.IsBoss){AttackTime=Time.time+.75f;PosePower("carlift",.85f);heldDrone.IsHeld=true;}else heldDrone=null;}
                 }
             }
-        }
-        if(heldWorld)
-        {
-            float reach=heldWorld.Type==CityInteractable.Kind.Vehicle?6:3.1f;
-            var facing=Quaternion.Euler(0,yaw,0);
-            Vector3 spot=focus+View.transform.forward*reach+(heldWorld.Type==CityInteractable.Kind.Person?Vector3.down*.45f:Vector3.up*.35f);
-            // Avoid aiming held actors through nearby buildings.
-            if(Physics.Linecast(focus,spot,out RaycastHit obstacle,Mask,QueryTriggerInteraction.Ignore))spot=obstacle.point-View.transform.forward*.8f;
-            heldWorld.Follow(spot,facing,Time.deltaTime);
         }
         if(heldDrone&&heldDrone.health>0)heldDrone.transform.position=Vector3.Lerp(heldDrone.transform.position,focus+View.transform.forward*12,1-Mathf.Exp(-12*Time.deltaTime));
         if(ring)ring.enabled=false;
     }
 
+    bool BeginCarry(CityInteractable actor)
+    {
+        if(Holding||!actor||!actor.TryHold())return false;
+        heldWorld=actor;carryThrowAt=carryThrowStarted=carryBlockedAt=0;
+        AttackTime=Time.time+actor.LiftWindup;PosePower(HeldAnimation,actor.LiftWindup);
+        if(!actor.Reserved)CityGame.Instance?.Life?.ScareNearby(actor.transform.position,actor.Type==CityInteractable.Kind.Person?7:12);
+        return true;
+    }
+    bool TrySafeCarrySetDown()
+    {
+        if(!heldWorld||heldWorld.Type!=CityInteractable.Kind.Person)return false;
+        // Look for a level, collision-free surface within easy reach of the
+        // hero. At altitude the throw remains deliberate, never an auto-drop.
+        var root=transform.position;const int mask=Physics.DefaultRaycastLayers&~(1<<2)&~(1<<4);
+        for(int i=0;i<4;i++)
+        {
+            float angle=i==0?0:i==1?85:i==2?-85:180;
+            Vector3 spot=root+Quaternion.Euler(0,angle,0)*transform.forward*1.65f;
+            if(!Physics.Raycast(spot+Vector3.up,Vector3.down,out var floor,3.1f,mask,QueryTriggerInteraction.Ignore)||floor.normal.y<.65f)continue;
+            spot=floor.point+Vector3.up*.06f;
+            if(heldWorld.CarryPlacementClear(spot,Quaternion.Euler(0,heading,0)))return ReleaseHeldAt(heldWorld,spot);
+        }
+        return false;
+    }
+    void CompleteCarryThrow()
+    {
+        if(!heldWorld){carryThrowAt=0;return;}
+        var actor=heldWorld;
+        if(!actor.Reserved)CityGame.Instance?.Life?.ReportCrime(actor.transform.position,actor.Type==CityInteractable.Kind.Person?90:55);
+        Vector3 drive=carryThrowDirection.normalized*actor.ThrowSpeed*PeakProgression.LiftMultiplier*Mathf.Clamp(LiftMultiplier,.1f,5);
+        Vector3 inherit=Vector3.ClampMagnitude(Velocity*.25f,actor.Type==CityInteractable.Kind.Person?3:12);
+        actor.Release(drive+inherit+Vector3.up*(actor.HeavyCarry?1.6f:3));heldWorld=null;carryThrowAt=carryBlockedAt=0;
+    }
+    public void CarryPlacementResult(bool clear)
+    {
+        if(!heldWorld)return;
+        if(clear){carryBlockedAt=0;return;}
+        if(carryBlockedAt<=0)carryBlockedAt=Time.time;
+        // Don't pull a massive held object through a roof/wall, or teleport a
+        // civilian through it while traversing fast. Release at the last clear position.
+        if(Time.time-carryBlockedAt>.35f)
+        {
+            if(!TrySafeCarrySetDown()){heldWorld.Release(Vector3.down*.5f);heldWorld=null;PosePower("carunlift",.40f);}
+            carryThrowAt=carryBlockedAt=0;
+        }
+    }
     // Called only by EyeLaserPass, after all pose/root/foot corrections and camera effects.
     public void RenderEyeBeams()
     {
@@ -775,7 +840,7 @@ public sealed class PeakPlayer : MonoBehaviour
     public bool ReleaseHeldAt(CityInteractable target,Vector3 point)
     {
         if(!heldWorld||target!=heldWorld)return false;
-        heldWorld.SafeRelease(point);heldWorld=null;PosePower("carunlift",beamHero?beamHero.ClipDuration("carunlift",1):1);return true;
+        heldWorld.SafeRelease(point);heldWorld=null;carryThrowAt=carryBlockedAt=0;PosePower("carunlift",beamHero?beamHero.ClipDuration("carunlift",1):1);return true;
     }
     void OnControllerColliderHit(ControllerColliderHit collision)
     {
@@ -801,7 +866,9 @@ public sealed class PeakPlayer : MonoBehaviour
     public void TestMelee(bool charged){nextPunch=0;QueueMelee(charged);if(impactPending){impactPending=false;LastMeleeImpactTime=Time.time;ResolveMelee();}}
     public void TestQueueMelee(bool charged){nextPunch=0;QueueMelee(charged);}
     public void TestCombatBeam(float dt,bool pressed){beam=pressed;TickCombatInput(dt);}
-    public bool TestHold(CityInteractable actor){if(!actor.TryHold())return false;heldWorld=actor;return true;}
+    public bool TestHold(CityInteractable actor)=>BeginCarry(actor);
+    bool testCarryPulse;
+    public void TestCarryPress(){testing=true;testCarryPulse=true;}
     public void TestPose(float y,float p,bool fly,Vector2 stick,bool fast){aerial.Reset();testStuntHeld=testStuntWasHeld=testStuntPicked=false;testing=true;testGesture=testGestureHeld=testGestureWasHeld=testFlightLockTap=testBeamHeld=false;stickExtended=locked=false;ResetFlightLockDwell();yaw=heading=y;pitch=p;glide=Vector2.zero;turnSide=0;Flying=fly;testStick=stick;testTurbo=fast;}
     // point in top-left-origin pixels, matching PadRect. Call with held:false to release.
     public void TestJoystickPointer(Vector2 point,bool held){testing=true;testGesture=true;testGesturePoint=point;testGestureHeld=held;}

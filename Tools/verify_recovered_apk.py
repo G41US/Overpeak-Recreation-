@@ -15,6 +15,7 @@ npc=source.parent/"RecoveredPedestrians"
 npc_names=json.loads((npc/"index.json").read_bytes())["names"]
 assert len(npc_names)==11
 npc_files=[n+".json" for n in npc_names]+[n+"Motion.json" for n in npc_names if n!="Male_06"]+[n+"Actions.json" for n in npc_names if n!="Male_06"]
+npc_files += [n+"Carry.json" for n in npc_names if n!="Male_06"]
 npc_expected={Path(n).stem:(npc/n).read_bytes() for n in npc_files}
 wardrobe=root/"Unity/Assets/Resources/Wardrobe/Icons"
 wardrobe_icons={p.stem for p in wardrobe.glob("*.png")}
@@ -69,7 +70,8 @@ with zipfile.ZipFile(path) as z:
     for name in ("Hero","Tracks"):
         assert assets[name]==(source/(name+".json")).read_bytes(), name+" APK data differs from restored checkpoint"
     assert len(json.loads(assets["Hero"])["rig"])==65
-    assert len(json.loads(assets["Tracks"])["tracks"])==63
+    assert len(json.loads(assets["Tracks"])["tracks"])==64
+    assert any(t["name"]=="flygrab" and t["source"]==1767 for t in json.loads(assets["Tracks"])["tracks"])
     assert npc_seen==set(npc_expected), "Original pedestrian mesh/motion payload differs from checked-in staging"
     assert set(npc_names)<=sprites
     assert wardrobe_icons<=sprites
@@ -78,4 +80,4 @@ with zipfile.ZipFile(path) as z:
     assert {"Original_Bench","Original_MailBox","Original_GasPump","Original_SingleCone"}<=game_objects
     assert {"Original_Train","Original_Airliner","Original_Helicopter","Original_SpeedBoat","Original_SportBoat","Original_JetSki","Original_Biplane"}<=game_objects
     assert {"Suit_Alt","Eye","Button_Hover","Button_Attack","Button_Boost","Button_Laser","Button_Force","Tutorial_Button_FlightLock","Knob","Circle_Low","SkylineBackdrop"}<=sprites
-print(f"APK VERIFIED: {version} / {code}, 65 original bones, 63 recovered tracks, 11 vehicle+4 prop+7 transport prefabs, 11 civilian rigs and 10 original gait packs, 14 outfit icons, ten alternate mesh packs, 25 NPC actions per validated rig, original rooms, ambients and 35 adapted flight routes, original textures and controls, six exact Strada vehicle packets, Skyline backdrop and pose, gameplay effects, release signature; sha256="+hashlib.sha256(path.read_bytes()).hexdigest())
+print(f"APK VERIFIED: {version} / {code}, 65 original bones, 64 recovered tracks, original airborne grab and ten NPC carry samples, 11 vehicle+4 prop+7 transport prefabs, 11 civilian rigs and 10 original gait packs, 14 outfit icons, ten alternate mesh packs, 25 NPC actions per validated rig, original rooms, ambients and 35 adapted flight routes, original textures and controls, six exact Strada vehicle packets, Skyline backdrop and pose, gameplay effects, release signature; sha256="+hashlib.sha256(path.read_bytes()).hexdigest())
