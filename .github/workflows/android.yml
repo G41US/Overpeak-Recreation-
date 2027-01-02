@@ -101,7 +101,7 @@ jobs:
           cp Unity/Build/Android/PeakSandbox.apk "$RUNNER_TEMP/" && cd "$RUNNER_TEMP" && sha256sum PeakSandbox.apk > PeakSandbox.apk.sha256
           gh release create "$tag" PeakSandbox.apk PeakSandbox.apk.sha256 --target "$GITHUB_SHA" --title "Peak $version" --notes "Peak $version for Android" --prerelease --latest=false
   install:
-    if: github.ref == 'refs/heads/dot/flight-polish-1.0.7'
+    if: github.ref == 'refs/heads/dot/flight-polish-1.0.7' || github.ref == 'refs/heads/dot/flight-polish-1.0.7-ui'
     needs: android
     permissions:
       contents: read
