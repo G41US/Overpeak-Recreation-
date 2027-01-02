@@ -190,7 +190,7 @@ public sealed class LivingCityTransport : MonoBehaviour
         var mission=CityGame.Instance?.Missions;bool hasMission=mission&&mission.Active;
         if(hasMission&&!lastMission&&mission.CurrentKind!=SideMissionDirector.MissionKind.Pursuit)ReportEmergency(mission.Target.transform.position,mission.CurrentKind==SideMissionDirector.MissionKind.ClearDebris);
         lastMission=hasMission;
-        foreach(var r in rails){bool trainClose=false;foreach(var car in carriers)if(car.kind=="Train"&&car.t.gameObject.activeSelf&&(car.t.position-r.transform.position).sqrMagnitude<35*35){trainClose=true;break;}r.Tick(p,trainClose);}
+        foreach(var r in rails){bool trainClose=false;foreach(var car in carriers)if(car.kind=="Train"&&car.t.gameObject.activeSelf&&(car.t.position-r.transform.position).sqrMagnitude<9*9){trainClose=true;break;}r.Tick(p,trainClose);}
         foreach(var c in carriers)
         {
             if(c.physical&&c.physical.Actor.Detached)
@@ -269,6 +269,10 @@ void OnDestroy(){foreach(var m in localMaterials)if(m)Destroy(m);}
         actor=null;physical=null;point=Vector3.zero;return false;
     }
     public PeakRailSection TestRail()=>rails.Count>2?rails[rails.Count/2]:null;
+    public bool TestRailStops(PeakRailSection r)
+    {
+        var train=carriers.Find(c=>c.kind=="Train");return r&&r.Broken&&train!=null&&RailBlocked(train,r.Distance-15,true)&&RailBlocked(train,r.Distance+15,false)&&!RailBlocked(train,r.Distance-100,true);
+    }
 
     public bool TestResponderFleet()
     {

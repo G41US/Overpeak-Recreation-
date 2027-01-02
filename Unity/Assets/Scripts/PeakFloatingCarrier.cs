@@ -122,7 +122,7 @@ public sealed class PeakRailSection : MonoBehaviour
     }
     public void Tick(Vector3 hero, bool trainClose)
     {
-        if(Broken&&Time.time>=until&&!trainClose){until=0;health=105;intact.gameObject.SetActive(true);damaged.gameObject.SetActive(false);}
+        if(Broken&&Time.time>=until&&(!trainClose||Time.time>=until+6)){until=0;health=105;intact.gameObject.SetActive(true);damaged.gameObject.SetActive(false);}
         bool near=(hero-transform.position).sqrMagnitude<950*950;if(gameObject.activeSelf!=near)gameObject.SetActive(near);
         shape.enabled=near&&!Broken;
     }

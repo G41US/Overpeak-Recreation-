@@ -51,7 +51,7 @@ public static class PeakWaterLandmarkAutotest
         game.Travel(rail.transform.position+Vector3.up*5-rail.transform.forward*8);hero.TestPose(Mathf.Atan2(rail.transform.forward.x,rail.transform.forward.z)*Mathf.Rad2Deg,18,true,Vector2.zero,false);
         for(int i=0;i<18;i++)yield return null;
         var railCollider=rail.GetComponent<BoxCollider>();if(!rail.gameObject.activeSelf||!railCollider.enabled){log("FAILED rail near collision");Application.Quit(1);yield break;}
-        rail.Hit(250);if(!rail.Broken||railCollider.enabled||transport.BrokenRailCount<1){log("FAILED localized railway gap");Application.Quit(1);yield break;}
+        rail.Hit(250);if(!rail.Broken||railCollider.enabled||transport.BrokenRailCount<1||!transport.TestRailStops(rail)){log("FAILED localized railway gap");Application.Quit(1);yield break;}
         yield return shot("95_rail_gap");log("actual boat hold and release, wreck mesh and localized railway damage OK");
         if(!transport.TestCarrier("Balloon",out var balloon,out var fabric,out var balloonPoint)){log("FAILED moving balloon");Application.Quit(1);yield break;}
         game.Travel(balloonPoint+Vector3.back*63+Vector3.up*12);hero.TestPose(0,-2,true,Vector2.zero,false);for(int i=0;i<18;i++)yield return null;
