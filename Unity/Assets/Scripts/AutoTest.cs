@@ -37,6 +37,27 @@ public sealed class AutoTest : MonoBehaviour
             game.Travel(road+Vector3.up*.3f);hero.TestPose(25,4,false,stick,false);for(int i=0;i<35;i++)yield return null;
             for(int i=0;i<4;i++){yield return Look(name+"_"+i,i<3?100:160,3.6f,1);Log(name+" state="+recovered.CurrentState+" speed="+hero.Speed+" gap="+recovered.SoleGap);yield return null;yield return null;}
         }
+        // Sample actual recovered sprint cycles, stance corrections and source
+        // arm swing instead of assuming that selecting the clip means it looks right.
+        bool leftStance=false,rightStance=false,aerial=false;float rawDrift=0,plantedDrift=0,maxCorrection=0;
+        Vector2 armMin=new Vector2(float.MaxValue,float.MaxValue),armMax=-armMin;
+        int stepsBefore=PeakFoley.Instance?PeakFoley.Instance.FootstepCount:0;
+        for(int i=0;i<24;i++){
+            yield return null;var arms=recovered.TestGaitArmSwing();armMin=Vector2.Min(armMin,arms);armMax=Vector2.Max(armMax,arms);
+            leftStance|=recovered.GaitSupportSide==0;rightStance|=recovered.GaitSupportSide==1;aerial|=recovered.GaitAerialClearance>.018f;
+            rawDrift+=recovered.GaitUncorrectedDrift;plantedDrift+=recovered.GaitPlantedDrift;maxCorrection=Mathf.Max(maxCorrection,recovered.GaitFootCorrection);
+            if(recovered.CurrentClip!=1729||recovered.GaitRootLean>25||recovered.SoleGap<-.035f||recovered.SoleGap>.18f){Log("FAILED running pose/contact clip="+recovered.CurrentClip+" lean="+recovered.GaitRootLean+" sole="+recovered.SoleGap);Application.Quit(1);yield break;}
+        }
+        if(!leftStance||!rightStance||!aerial||maxCorrection<.01f||maxCorrection>.221f||rawDrift<.02f||plantedDrift>=rawDrift*.9f||Mathf.Min((armMax-armMin).x,(armMax-armMin).y)<.20f
+            ||recovered.AnimationDuration<.55f||recovered.AnimationDuration>.60f||recovered.GaitPlaybackRate<1.15f||!PeakFoley.Instance||PeakFoley.Instance.FootstepCount<=stepsBefore){
+            Log("FAILED sprint gait period="+recovered.AnimationDuration+" pace="+recovered.GaitPlaybackRate+" stance="+leftStance+"/"+rightStance+" aerial="+aerial+" drift="+plantedDrift+"/"+rawDrift+" arm="+(armMax-armMin));Application.Quit(1);yield break;
+        }
+        yield return Look("44_run_footplant",85,3.3f,.95f);
+        hero.TestPose(25,4,false,new Vector2(0,.45f),false);for(int i=0;i<14;i++)yield return null;
+        if(recovered.CurrentClip!=1888||recovered.SoleGap<-.035f){Log("FAILED run to walk transition "+recovered.CurrentState);Application.Quit(1);yield break;}
+        hero.TestPose(25,4,false,Vector2.up,false);for(int i=0;i<14;i++)yield return null;
+        if(recovered.CurrentClip!=1729){Log("FAILED walk to run transition "+recovered.CurrentState);Application.Quit(1);yield break;}
+        Log("recovered sprint cadence posture footplant and walk transition OK");
         var feel=hero.GetComponent<FlightEffects>();
         if(!feel||!PeakFlightResponse.PolicySelfTest()){Log("FAILED flight response policy");Application.Quit(1);yield break;}
         int landingBefore=feel.LandingImpactCount;
