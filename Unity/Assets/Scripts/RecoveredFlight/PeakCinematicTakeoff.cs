@@ -70,7 +70,7 @@ public sealed class PeakCinematicTakeoff : MonoBehaviour
     {
         if(!player||!Floor(transform.position,out var hit)||(!grounded&&Mathf.Abs(transform.position.y-hit.point.y)>.13f)||Mathf.Abs(player.Velocity.y)>3||hit.collider.GetComponentInParent<CityInteractable>())return false;
         CancelMotion();
-        anchor=hit.point;started=now;nextPressure=now;
+        anchor=hit.point;started=now;nextPressure=now;if(dust)dust.transform.position=anchor;
         var surface=player.city?player.city.AudioSurface(anchor):FoleySurface.Unknown;
         canCrack=surface!=FoleySurface.Water&&surface!=FoleySurface.Sand&&!hit.collider.GetComponentInParent<CityInteractable>();
         dustTint=surface==FoleySurface.Water?new Color(.73f,.87f,.95f,.45f):
@@ -222,7 +222,7 @@ public sealed class PeakCinematicTakeoff : MonoBehaviour
         yield return PressFly();
         for(int i=0;i<11;i++)yield return null;
         if(!fx.Preparing||fx.Pressure<.3f||fx.LaunchCount!=before||hero.CurrentClip!=1867||
-            Mathf.Abs(player.transform.position.y-origin.y)>.18f||fx.DustParticles==0||count!=0)
+            Mathf.Abs(player.transform.position.y-origin.y)>.18f||Mathf.Abs(hero.SoleGap)>.10f||fx.DustParticles==0||count!=0)
         {
             Debug.Log("PeakTest: FAILED grounded windup planted boost clip="+hero.CurrentClip+" pressure="+fx.Pressure+" particles="+fx.DustParticles);player.AnimationEvent-=OnMarker;Application.Quit(1);yield break;
         }
