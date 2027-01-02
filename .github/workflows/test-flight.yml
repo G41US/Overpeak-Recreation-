@@ -110,6 +110,10 @@ jobs:
             grep -q "PeakTest: recovered city traffic and birds OK" shots/player.log
             grep -q "PeakTest: recovered interior destruction and beam contacts OK" shots/player.log
             grep -q "PeakTest: Foley policy and bounded voices OK" shots/player.log
+            grep -q "PeakTest: water entry splash, submerged motion/camera, buoyancy, surface swim and exit OK" shots/player.log
+            grep -q "PeakTest: actual boat hold and release, wreck mesh and localized railway damage OK" shots/player.log
+            grep -q "PeakTest: moving balloon/wreck, animated lit wheel and walkable medical pavilion OK" shots/player.log
+            for picture in 93a_water_entry 93b_underwater 93c_surface_swim 94a_held_boat 94b_boat_wreck 95_rail_gap 96a_balloon 96b_balloon_wreck 97a_wheel_day 97b_wheel_night 98a_hospital_entry 98b_hospital_interior; do test -s "shots/$picture.png"; done
             grep -q "PeakTest: DONE world" shots/player.log
             exit
           fi

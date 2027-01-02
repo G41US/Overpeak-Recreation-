@@ -501,6 +501,7 @@ public sealed class AutoTest : MonoBehaviour
         var foley=PeakFoley.Instance;if(!foley||!PeakFoley.PolicySelfTest()||foley.VoiceCap!=16||foley.ActiveVehicleVoices>4){Log("FAILED Foley source policy");Application.Quit(1);yield break;}
         int impacts=foley.ImpactCount;for(int i=0;i<4;i++)yield return null;PeakFoley.EmitImpact(hero.transform.position,50);if(foley.ImpactCount!=impacts+1){Log("FAILED actual Foley impact event");Application.Quit(1);yield break;}
         Log("Foley policy and bounded voices OK");
+        yield return PeakWaterLandmarkAutotest.Run(game,hero,Shot,Log);
     }
     IEnumerator Start()
     {

@@ -250,6 +250,7 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         direction=Vector2.Lerp(direction,player.Flying?Vector2.ClampMagnitude(new Vector2(push.x,moving?Mathf.Clamp(player.Velocity.y/Mathf.Max(speed,1)*2,-1,1):push.z),1):Vector2.zero,smoothing);
         glide=Mathf.Lerp(glide,player.Flying&&player.FlightEngaged&&moving?Mathf.Clamp01((speed-10)/35):0,smoothing);
         lastYaw=player.Yaw;turn=Mathf.Lerp(turn,Mathf.Clamp01(delta/Mathf.Max(.01f,dt*135)),1-Mathf.Exp(-7*dt));
+        if(player.Swimming){airTime=0;return speed>1.4f?"flight":"hover";}
         if(!player.Flying)
         {
             if(player.ReactionState=="pushback")return "pushback";
@@ -426,6 +427,7 @@ public sealed class RecoveredFlightHero : MonoBehaviour
         // contact until the source event actually launches the controller.
         bool down=player.GroundTakeoffPreparing||(!player.Flying&&state!="fall");float ease=1-Mathf.Exp(-(state.EndsWith("land")?40:14)*dt);
         standing=Mathf.Lerp(standing,down?1:0,ease);firm=Mathf.Lerp(firm,down&&(state=="idle"||state.EndsWith("land"))?1:0,ease);
+        if(player.Swimming){standing=firm=0;floor=float.NegativeInfinity;ResetStance();return;}
         floor=Physics.Raycast(player.transform.position+Vector3.up*.7f,Vector3.down,out var hit,4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)?hit.point.y:float.NegativeInfinity;
         if(float.IsNegativeInfinity(floor)){ResetStance();return;}
         if(firm>.01f)foreach(var leg in legs)Flatten(leg);

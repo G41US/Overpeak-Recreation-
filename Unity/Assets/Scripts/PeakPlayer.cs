@@ -12,6 +12,9 @@ public sealed class PeakPlayer : MonoBehaviour
     public float lookSpeed = 1;
     public bool Flying { get; private set; } = true;
     PeakCinematicTakeoff takeoff;
+    PeakWaterMovement water;
+    public bool Swimming=>water&&water.InWater;
+    public bool Submerged=>water&&water.Submerged;
     public bool GroundTakeoffPreparing=>takeoff&&takeoff.Preparing;
     public float GroundTakeoffPressure=>takeoff?takeoff.Pressure:0;
     public float GroundTakeoffThrust=>takeoff?takeoff.Thrust:0;
@@ -183,6 +186,7 @@ public sealed class PeakPlayer : MonoBehaviour
         }
         gameObject.AddComponent<EyeLaserPass>();
         takeoff=gameObject.AddComponent<PeakCinematicTakeoff>();
+        water=gameObject.AddComponent<PeakWaterMovement>();water.Begin(this,body);
         Respawn();
     }
 
@@ -205,6 +209,7 @@ public sealed class PeakPlayer : MonoBehaviour
     public void MoveTo(Vector3 place)
     {
         if(takeoff)takeoff.ResetEffect();
+        if(water)water.ResetWater();
         if(heldWorld){heldWorld.Release(Vector3.zero);heldWorld=null;}
         if(heldDrone){heldDrone.IsHeld=false;heldDrone=null;}
         body.enabled = false;
@@ -473,6 +478,7 @@ public sealed class PeakPlayer : MonoBehaviour
         ReadInput();
         if (reset || transform.position.y < -20) { Respawn(); return; }
         float dt=Mathf.Min(Time.deltaTime,.08f);
+        Vector3 priorWaterVelocity=velocity;
         LandingImpactSpeed=0;
         TickCombatInput(dt);
         yaw=Mathf.Repeat(yaw+Steering.Glide(ref glide.x,drag.x*lookSpeed,dt),360);
@@ -531,6 +537,7 @@ public sealed class PeakPlayer : MonoBehaviour
         // Keep the recovered ground windup stationary, then blend a short upward
         // impulse into normal flight. CharacterController still handles all contacts.
         if(takeoff&&Flying)velocity=takeoff.ResolveVelocity(velocity);
+        if(water){velocity=water.ShapeVelocity(velocity,priorWaterVelocity,wish,Flying,FlightEngaged,Turbo,dt);if(water.InWater){aerial.Cancel();vertical=velocity.y;}}
         // Never outrun the loader into a building that is not solid yet.
         if (city && !city.IsSolid(transform.position+velocity*.3f)) velocity*=Mathf.Exp(-9*dt);
         Vector3 before=transform.position;
@@ -541,6 +548,7 @@ public sealed class PeakPlayer : MonoBehaviour
         if(!groundedBefore&&(flags&CollisionFlags.Below)!=0&&descending>=PeakFlightResponse.LandingThreshold)LandingImpactSpeed=descending;
         velocity=(transform.position-before)/dt;
         Speed=velocity.magnitude;
+        if(water)water.AfterMove(before,Speed);
         if ((flags & CollisionFlags.Above)!=0){vertical=Mathf.Min(vertical,0);if(takeoff)takeoff.StopThrust();}
         if(Flying&&(flags&CollisionFlags.Below)!=0&&(wish.y<-.2f||stuntBeforeCollision)){
             velocity.y=0;
@@ -682,7 +690,7 @@ public sealed class PeakPlayer : MonoBehaviour
         point=default;const float water=-1.5f;if(from.y<=water||end.y>water)return false;
         point=Vector3.Lerp(from,end,(from.y-water)/Mathf.Max(.001f,from.y-end.y));
         // Only classify the near loaded city: a closer actual solid surface would already end the ray above water.
-        return city&&city.IsSolid(point);
+        return city&&city.IsSolid(point)&&city.IsBackdropWater(point);
     }
     static Vector3 EyeContact(Vector3 from,Vector3 aim,out RaycastHit hit)
     {
@@ -692,10 +700,16 @@ public sealed class PeakPlayer : MonoBehaviour
     }
 
     // Moves the camera along a step as far as there is room; tuck remembers how much of the step is still held back.
-    static Vector3 Reach(Vector3 from,Vector3 step,float radius,ref float tuck)
+    readonly RaycastHit[] waterCameraHits=new RaycastHit[24];
+    Vector3 Reach(Vector3 from,Vector3 step,float radius,ref float tuck)
     {
         float full=step.magnitude;if(full<.001f){tuck=0;return from;}
-        float blocked=Physics.SphereCast(from,radius,step/full,out RaycastHit wall,full,Mask&~(1<<4),QueryTriggerInteraction.Ignore)?full-Mathf.Max(0,wall.distance-.06f):0;
+        float blocked;
+        if(water&&water.InWater){
+            float nearest=full;int count=Physics.SphereCastNonAlloc(from,radius,step/full,waterCameraHits,full,Mask&~(1<<4),QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++){var hit=waterCameraHits[i];if(hit.collider&&!water.IsSafety(hit.collider))nearest=Mathf.Min(nearest,hit.distance-.06f);}
+            blocked=full-Mathf.Max(0,nearest);
+        }else blocked=Physics.SphereCast(from,radius,step/full,out RaycastHit wall,full,Mask&~(1<<4),QueryTriggerInteraction.Ignore)?full-Mathf.Max(0,wall.distance-.06f):0;
         tuck=Mathf.Max(blocked,Mathf.Lerp(tuck,blocked,1-Mathf.Exp(-5*Time.deltaTime)));
         return from+step/full*Mathf.Max(0,full-tuck);
     }

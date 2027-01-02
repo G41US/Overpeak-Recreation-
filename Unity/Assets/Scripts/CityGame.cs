@@ -18,6 +18,7 @@ public sealed class CityGame : MonoBehaviour
     public SideMissionDirector Missions { get; private set; }
     public FlightChallengeDirector Challenges {get;private set;}
     public PeakFreeRoamExtras Extras {get;private set;}
+    public PeakLivingLandmarks LivingLandmarks {get;private set;}
     public void Say(string text)=>hud?.Say(text);
     public MobilePerformanceController Performance { get; private set; }
     public Rect MapArea { get; private set; } // world metres covered by the map picture
@@ -60,7 +61,7 @@ public sealed class CityGame : MonoBehaviour
         var hero=new GameObject("Hero",typeof(CharacterController));Player=hero.AddComponent<PeakPlayer>();Player.city=City;Player.spawn=start;Player.lookSpeed=PlayerPrefs.GetFloat("peak.look",1);yield return null;
         var restored=RecoveredFlightHero.Attach(Player);if(!restored.Ready||hero.GetComponentInChildren<HeroBody>())throw new InvalidOperationException("Recovered player hero did not initialize");PeakWardrobe.Attach(hero);Look=new GameObject("Look").AddComponent<CityLook>();Look.Begin(Player,City);
         hero.AddComponent<LowAltitudeFlightEffects>();
-        Life.player=Player;Life.Populate();Patrol=new GameObject("Patrol").AddComponent<Patrol>();Patrol.player=Player;
+        Life.player=Player;Life.Populate();LivingLandmarks=gameObject.AddComponent<PeakLivingLandmarks>();LivingLandmarks.Begin(this);Patrol=new GameObject("Patrol").AddComponent<Patrol>();Patrol.player=Player;
         IncidentFx=new GameObject("Street impact pool").AddComponent<CityIncidentEffects>();
         Props=new GameObject("Interactive street props").AddComponent<CityStreetProps>();Props.Begin(Life,Player);
         Missions=new GameObject("City incidents").AddComponent<SideMissionDirector>();Missions.Begin(this);
